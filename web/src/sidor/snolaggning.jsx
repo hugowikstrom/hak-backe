@@ -5,6 +5,7 @@ import { Lank, useJag } from '../app.jsx';
 import { Bricka, Kort, Lada, Linjegraf, Nyckeltal, Ruta, Text, Tomt, useHamta, useNotis, Val, Vanta } from '../delar/bitar.jsx';
 import { Tabell } from '../delar/tabell.jsx';
 import { Prognos } from '../delar/prognos.jsx';
+import { Uppmatt } from '../delar/uppmatt.jsx';
 import {
   grader, initialer, KLARTECKEN, klarteckenLokalt, klockslag, minstRoll, sedan, tal,
   tidpunkt, UTRUSTNINGSTYP, wetbulbLokalt,
@@ -176,6 +177,10 @@ export function Snolaggning() {
           )}
         </Kort>
       </div>
+
+      {/* Ordningen är inte slumpmässig: mätningen i backen står före
+          prognosen, för en uppmätt grad väger mer än en prognostiserad. */}
+      <Uppmatt senasteMatning={nulage.data.senasteMatning} />
 
       <Prognos />
 

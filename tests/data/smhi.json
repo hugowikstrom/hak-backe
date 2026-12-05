@@ -1,0 +1,93 @@
+{
+ "createdTime": "2026-12-01T17:45:00Z",
+ "referenceTime": "2026-12-01T17:00:00Z",
+ "geometry": {
+  "type": "Point",
+  "coordinates": [
+   [
+    17.93,
+    62.62
+   ]
+  ]
+ },
+ "timeSeries": [
+  {
+   "time": "2026-12-01T18:00:00Z",
+   "data": {
+    "air_temperature": -0.8,
+    "relative_humidity": 88,
+    "wind_speed": 3.4,
+    "wind_from_direction": 298,
+    "air_pressure_at_mean_sea_level": 1008.4,
+    "cloud_area_fraction": 35,
+    "precipitation_amount_mean_deterministic": 0,
+    "symbol_code": 3
+   }
+  },
+  {
+   "time": "2026-12-01T19:00:00Z",
+   "data": {
+    "air_temperature": -2.4,
+    "relative_humidity": 82,
+    "wind_speed": 3.6,
+    "wind_from_direction": 298,
+    "air_pressure_at_mean_sea_level": 1008.4,
+    "cloud_area_fraction": 35,
+    "precipitation_amount_mean_deterministic": 0,
+    "symbol_code": 3
+   }
+  },
+  {
+   "time": "2026-12-01T20:00:00Z",
+   "data": {
+    "air_temperature": -4.1,
+    "relative_humidity": 76,
+    "wind_speed": 3.8,
+    "wind_from_direction": 298,
+    "air_pressure_at_mean_sea_level": 1008.4,
+    "cloud_area_fraction": 35,
+    "precipitation_amount_mean_deterministic": 0,
+    "symbol_code": 3
+   }
+  },
+  {
+   "time": "2026-12-01T21:00:00Z",
+   "data": {
+    "air_temperature": -5.7,
+    "relative_humidity": 68,
+    "wind_speed": 4,
+    "wind_from_direction": 298,
+    "air_pressure_at_mean_sea_level": 1008.4,
+    "cloud_area_fraction": 35,
+    "precipitation_amount_mean_deterministic": 0,
+    "symbol_code": 3
+   }
+  },
+  {
+   "time": "2026-12-01T22:00:00Z",
+   "data": {
+    "air_temperature": -6.6,
+    "relative_humidity": 63,
+    "wind_speed": 4.2,
+    "wind_from_direction": 298,
+    "air_pressure_at_mean_sea_level": 1008.4,
+    "cloud_area_fraction": 35,
+    "precipitation_amount_mean_deterministic": 0,
+    "symbol_code": 3
+   }
+  },
+  {
+   "time": "2026-12-01T23:00:00Z",
+   "data": {
+    "air_temperature": -4.8,
+    "relative_humidity": 72,
+    "wind_speed": 4.4,
+    "wind_from_direction": 298,
+    "air_pressure_at_mean_sea_level": 1008.4,
+    "cloud_area_fraction": 35,
+    "precipitation_amount_mean_deterministic": 0,
+    "symbol_code": 3
+   }
+  }
+ ]
+}

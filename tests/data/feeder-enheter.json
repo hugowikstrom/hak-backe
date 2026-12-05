@@ -1,0 +1,685 @@
+{
+ "feeder-01": {
+  "detalj": {
+   "device_id": "feeder-01",
+   "label": "Grisstall Nattviken",
+   "created_at": 1787389304,
+   "last_seen": 1795997033,
+   "fw_version": "v36 · 2026-08-25 07:07 · wifi+4g+gnss",
+   "service_until": 0,
+   "link": "wifi",
+   "link_via": "Hugo",
+   "link_rssi": -59,
+   "schedule": {
+    "spec": {
+     "total_seconds": 600,
+     "occasions": 3,
+     "window_start": "06:00",
+     "window_end": "20:00",
+     "enabled": false,
+     "batches": 6,
+     "batch_pause_s": 360,
+     "follow_sun": false,
+     "follow_weather": false,
+     "batch_pause_min": 6
+    },
+    "slots": [],
+    "updated_at": 1792312709,
+    "acked_at": null
+   },
+   "online": false
+  },
+  "telemetri": [
+   {
+    "ts": 1795988428,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3372,
+    "rssi": 16,
+    "power": "battery"
+   },
+   {
+    "ts": 1795987521,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3356,
+    "rssi": 16,
+    "power": "battery"
+   },
+   {
+    "ts": 1795986614,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3406,
+    "rssi": 17,
+    "power": "battery"
+   },
+   {
+    "ts": 1795985707,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3414,
+    "rssi": 14,
+    "power": "battery"
+   },
+   {
+    "ts": 1795984800,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3390,
+    "rssi": 14,
+    "power": "battery"
+   },
+   {
+    "ts": 1795983201,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3436,
+    "rssi": 15,
+    "power": "battery"
+   },
+   {
+    "ts": 1795982294,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3366,
+    "rssi": 15,
+    "power": "battery"
+   },
+   {
+    "ts": 1795981387,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3456,
+    "rssi": 15,
+    "power": "battery"
+   },
+   {
+    "ts": 1795980480,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3468,
+    "rssi": 15,
+    "power": "battery"
+   },
+   {
+    "ts": 1795979573,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3454,
+    "rssi": 15,
+    "power": "battery"
+   },
+   {
+    "ts": 1795978666,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3490,
+    "rssi": 15,
+    "power": "battery"
+   },
+   {
+    "ts": 1795977760,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3464,
+    "rssi": 15,
+    "power": "battery"
+   },
+   {
+    "ts": 1795976853,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3484,
+    "rssi": 15,
+    "power": "battery"
+   },
+   {
+    "ts": 1795975946,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3522,
+    "rssi": 14,
+    "power": "battery"
+   },
+   {
+    "ts": 1795975039,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3530,
+    "rssi": 14,
+    "power": "battery"
+   },
+   {
+    "ts": 1795974132,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3554,
+    "rssi": 15,
+    "power": "battery"
+   },
+   {
+    "ts": 1795973225,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3562,
+    "rssi": 15,
+    "power": "battery"
+   },
+   {
+    "ts": 1795972319,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3562,
+    "rssi": 15,
+    "power": "battery"
+   },
+   {
+    "ts": 1795971412,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3572,
+    "rssi": 14,
+    "power": "battery"
+   },
+   {
+    "ts": 1795970505,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3580,
+    "rssi": 15,
+    "power": "battery"
+   },
+   {
+    "ts": 1795969598,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3592,
+    "rssi": 15,
+    "power": "battery"
+   },
+   {
+    "ts": 1795968691,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3594,
+    "rssi": 14,
+    "power": "battery"
+   },
+   {
+    "ts": 1795966458,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3612,
+    "rssi": 13,
+    "power": "battery"
+   },
+   {
+    "ts": 1795965551,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 3588,
+    "rssi": 15,
+    "power": "battery"
+   }
+  ],
+  "batteri": {
+   "state": "okänd",
+   "text": "Inget mätvärde ännu."
+  },
+  "positioner": [
+   {
+    "ts": 1788196626,
+    "lat": 62.77,
+    "lon": 17.914,
+    "accuracy_m": 2.4,
+    "source": "gnss"
+   },
+   {
+    "ts": 1788196626,
+    "lat": 62.77,
+    "lon": 17.914,
+    "accuracy_m": 2.4,
+    "source": "gnss"
+   },
+   {
+    "ts": 1788196626,
+    "lat": 62.77,
+    "lon": 17.914,
+    "accuracy_m": 2.4,
+    "source": "gnss"
+   }
+  ]
+ },
+ "vader-backen1": {
+  "detalj": {
+   "device_id": "vader-backen1",
+   "label": "Väderstation slalombacken",
+   "created_at": 1795529601,
+   "last_seen": 1795580434,
+   "fw_version": null,
+   "service_until": 0,
+   "link": null,
+   "link_via": null,
+   "link_rssi": null,
+   "schedule": {
+    "spec": null,
+    "slots": [],
+    "updated_at": null,
+    "acked_at": null
+   },
+   "online": false
+  },
+  "telemetri": [
+   {
+    "ts": 1795580453,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4237,
+    "rssi": -82,
+    "power": "battery"
+   },
+   {
+    "ts": 1795579553,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4237,
+    "rssi": -82,
+    "power": "battery"
+   },
+   {
+    "ts": 1795578653,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4237,
+    "rssi": -82,
+    "power": "battery"
+   },
+   {
+    "ts": 1795577753,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4237,
+    "rssi": -82,
+    "power": "battery"
+   },
+   {
+    "ts": 1795576851,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4233,
+    "rssi": -52,
+    "power": "battery"
+   },
+   {
+    "ts": 1795575951,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4233,
+    "rssi": -52,
+    "power": "battery"
+   },
+   {
+    "ts": 1795575051,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4233,
+    "rssi": -52,
+    "power": "battery"
+   },
+   {
+    "ts": 1795574151,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4233,
+    "rssi": -52,
+    "power": "battery"
+   },
+   {
+    "ts": 1795573268,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4236,
+    "rssi": -52,
+    "power": "battery"
+   },
+   {
+    "ts": 1795572368,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4236,
+    "rssi": -52,
+    "power": "battery"
+   },
+   {
+    "ts": 1795571468,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4236,
+    "rssi": -52,
+    "power": "battery"
+   },
+   {
+    "ts": 1795570568,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4236,
+    "rssi": -52,
+    "power": "battery"
+   },
+   {
+    "ts": 1795569706,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4232,
+    "rssi": -83,
+    "power": "battery"
+   },
+   {
+    "ts": 1795568806,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4232,
+    "rssi": -83,
+    "power": "battery"
+   },
+   {
+    "ts": 1795567906,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4232,
+    "rssi": -83,
+    "power": "battery"
+   },
+   {
+    "ts": 1795567006,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4232,
+    "rssi": -83,
+    "power": "battery"
+   },
+   {
+    "ts": 1795566104,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4228,
+    "rssi": -53,
+    "power": "battery"
+   },
+   {
+    "ts": 1795565204,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4228,
+    "rssi": -53,
+    "power": "battery"
+   },
+   {
+    "ts": 1795564304,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4228,
+    "rssi": -53,
+    "power": "battery"
+   },
+   {
+    "ts": 1795563404,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4228,
+    "rssi": -53,
+    "power": "battery"
+   },
+   {
+    "ts": 1795562542,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4233,
+    "rssi": -52,
+    "power": "battery"
+   },
+   {
+    "ts": 1795561642,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4233,
+    "rssi": -52,
+    "power": "battery"
+   },
+   {
+    "ts": 1795560742,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4233,
+    "rssi": -52,
+    "power": "battery"
+   },
+   {
+    "ts": 1795559842,
+    "temperature": null,
+    "humidity": null,
+    "battery_mv": 4233,
+    "rssi": -52,
+    "power": "battery"
+   }
+  ],
+  "batteri": {
+   "state": "okänd",
+   "text": "Inget mätvärde ännu."
+  },
+  "positioner": []
+ },
+ "_lista": [
+  {
+   "device_id": "feeder-01",
+   "label": "Grisstall Nattviken",
+   "created_at": 1787389304,
+   "last_seen": 1795997033,
+   "fw_version": "v36 · 2026-08-25 07:07 · wifi+4g+gnss",
+   "service_until": 0
+  },
+  {
+   "device_id": "vader-backen1",
+   "label": "Väderstation slalombacken",
+   "created_at": 1795529601,
+   "last_seen": 1795580434,
+   "fw_version": null,
+   "service_until": 0
+  }
+ ],
+ "feeder-01-med-temp": [
+  {
+   "ts": 1792339633,
+   "temperature": 0.0,
+   "humidity": 91.0,
+   "battery_mv": 4180,
+   "rssi": 15,
+   "power": "mains"
+  },
+  {
+   "ts": 1792338733,
+   "temperature": 0.9,
+   "humidity": 88.6,
+   "battery_mv": 4202,
+   "rssi": 14,
+   "power": "mains"
+  },
+  {
+   "ts": 1792337344,
+   "temperature": 1.9,
+   "humidity": 86.2,
+   "battery_mv": 4250,
+   "rssi": 16,
+   "power": "mains"
+  },
+  {
+   "ts": 1792336444,
+   "temperature": 2.5,
+   "humidity": 85.6,
+   "battery_mv": 4262,
+   "rssi": 16,
+   "power": "mains"
+  },
+  {
+   "ts": 1792335543,
+   "temperature": 4.5,
+   "humidity": 77.1,
+   "battery_mv": 4296,
+   "rssi": 14,
+   "power": "mains"
+  },
+  {
+   "ts": 1792334643,
+   "temperature": 6.4,
+   "humidity": 75.5,
+   "battery_mv": 4240,
+   "rssi": 14,
+   "power": "mains"
+  },
+  {
+   "ts": 1792333743,
+   "temperature": 8.0,
+   "humidity": 72.0,
+   "battery_mv": 4238,
+   "rssi": 15,
+   "power": "mains"
+  },
+  {
+   "ts": 1792332843,
+   "temperature": 8.6,
+   "humidity": 70.6,
+   "battery_mv": 4246,
+   "rssi": 13,
+   "power": "mains"
+  },
+  {
+   "ts": 1792331943,
+   "temperature": 8.9,
+   "humidity": 70.9,
+   "battery_mv": 4240,
+   "rssi": 13,
+   "power": "mains"
+  },
+  {
+   "ts": 1792331043,
+   "temperature": 8.8,
+   "humidity": 69.9,
+   "battery_mv": 4244,
+   "rssi": 13,
+   "power": "mains"
+  },
+  {
+   "ts": 1792330143,
+   "temperature": 9.1,
+   "humidity": 69.5,
+   "battery_mv": 4240,
+   "rssi": 16,
+   "power": "mains"
+  },
+  {
+   "ts": 1792329243,
+   "temperature": 9.4,
+   "humidity": 69.5,
+   "battery_mv": 4246,
+   "rssi": 15,
+   "power": "mains"
+  },
+  {
+   "ts": 1792328343,
+   "temperature": 9.4,
+   "humidity": 70.4,
+   "battery_mv": 4236,
+   "rssi": 15,
+   "power": "mains"
+  },
+  {
+   "ts": 1792327443,
+   "temperature": 8.8,
+   "humidity": 72.1,
+   "battery_mv": 4244,
+   "rssi": 15,
+   "power": "mains"
+  },
+  {
+   "ts": 1792326542,
+   "temperature": 8.5,
+   "humidity": 72.3,
+   "battery_mv": 4240,
+   "rssi": 14,
+   "power": "mains"
+  },
+  {
+   "ts": 1792325642,
+   "temperature": 8.2,
+   "humidity": 70.1,
+   "battery_mv": 4244,
+   "rssi": 15,
+   "power": "mains"
+  },
+  {
+   "ts": 1792324742,
+   "temperature": 8.0,
+   "humidity": 70.7,
+   "battery_mv": 4238,
+   "rssi": 14,
+   "power": "mains"
+  },
+  {
+   "ts": 1792323842,
+   "temperature": 8.2,
+   "humidity": 70.1,
+   "battery_mv": 4240,
+   "rssi": 15,
+   "power": "mains"
+  },
+  {
+   "ts": 1792322942,
+   "temperature": 8.4,
+   "humidity": 69.1,
+   "battery_mv": 4234,
+   "rssi": 14,
+   "power": "mains"
+  },
+  {
+   "ts": 1792322042,
+   "temperature": 8.8,
+   "humidity": 69.8,
+   "battery_mv": 4238,
+   "rssi": 15,
+   "power": "mains"
+  },
+  {
+   "ts": 1792321142,
+   "temperature": 8.4,
+   "humidity": 68.5,
+   "battery_mv": 4244,
+   "rssi": 15,
+   "power": "mains"
+  },
+  {
+   "ts": 1792320242,
+   "temperature": 8.6,
+   "humidity": 68.3,
+   "battery_mv": 4244,
+   "rssi": 15,
+   "power": "mains"
+  },
+  {
+   "ts": 1792319342,
+   "temperature": 9.7,
+   "humidity": 87.3,
+   "battery_mv": 4252,
+   "rssi": 14,
+   "power": "mains"
+  },
+  {
+   "ts": 1792081033,
+   "temperature": 9.7,
+   "humidity": 86.7,
+   "battery_mv": 4250,
+   "rssi": -92,
+   "power": "mains"
+  }
+ ]
+}

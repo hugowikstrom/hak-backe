@@ -1326,3 +1326,38 @@ CREATE TABLE IF NOT EXISTS genvag (
   aktiv    INTEGER NOT NULL DEFAULT 1,
   skapad   TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Givare: kopplingen mellan en extern IoT-enhet och en punkt i backen.
+--
+-- Mätvärdena bor INTE här. De ligger kvar hos källan (feeder- och
+-- vader-servern) och läses live med kort cache — en kopia i Backis
+-- hade blivit en andra sanning som genast börjar glida ifrån den
+-- första. Det som bor här är det källan inte kan veta: VAR givaren
+-- står och om den får räknas som backens temperatur.
+--
+-- Rollen är avsiktligt restriktiv. `referens` visas men används
+-- aldrig till snöläggningens klartecken; `backen` gör det. En nyss
+-- upptäckt enhet får alltid `referens`, för annars hade givaren i
+-- grisstallet 16 km bort kunnat bli backens gällande temperatur bara
+-- genom att råka finnas i feeder. Den skillnaden är inte kosmetisk:
+-- 2,3 °C fel i det kalla bandet avgör om vattnet ska öppnas eller inte.
+CREATE TABLE IF NOT EXISTS givare (
+  id          INTEGER PRIMARY KEY,
+  kalla       TEXT NOT NULL,                      -- feeder | vader
+  extern_id   TEXT NOT NULL,                      -- device_id hos källan
+  namn        TEXT NOT NULL,
+  roll        TEXT NOT NULL DEFAULT 'referens',   -- backen | referens
+  -- Meter över havet. Höjden är det som gör flera givare värda mer än
+  -- en: utan den går ingen gradient att räkna och inversionen syns inte.
+  hojd        REAL,
+  snoplats_id INTEGER REFERENCES snoplats(id) ON DELETE SET NULL,
+  -- Manuell position för givare utan GNSS. Enhetens egen position
+  -- vinner när den finns — den är mätt, den här är skriven.
+  lat         REAL,
+  lon         REAL,
+  anteckning  TEXT,
+  aktiv       INTEGER NOT NULL DEFAULT 1,
+  skapad      TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(kalla, extern_id)
+);
+CREATE INDEX IF NOT EXISTS idx_givare_roll ON givare(roll, aktiv);

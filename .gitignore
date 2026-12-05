@@ -1,5 +1,11 @@
 node_modules/
 data/
+# ...men inte testernas fixturer. `data/` utan snedstreck först matchar
+# katalogen var den än ligger, så regeln ovan svalde tests/data/ och
+# lämnade testsviten okörbar från en ren klon: fyra testfiler läser
+# fixturer därifrån. Fixturerna är små och hör till koden.
+!tests/data/
+!tests/data/**
 web/dist/
 *.log
 .env

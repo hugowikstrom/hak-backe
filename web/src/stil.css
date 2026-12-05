@@ -1127,3 +1127,133 @@ ul.passagerare li { padding: 1px 0; }
    behöver leta i en kolumn långt till höger. */
 table.data tr.sakerhetsrad td:first-child { box-shadow: inset 2px 0 0 var(--fara); }
 table.data tr.sakerhetsrad { background: color-mix(in srgb, var(--fara) 5%, transparent); }
+
+/* ---------- Karta ---------- */
+/* Brickorna ligger absolut placerade i en duk som flyttas vid drag.
+   Ingen overflow-scroll: dragningen är vår egen, och en scrollbar hade
+   både sett fel ut och krockat med den. */
+.karta {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--ram);
+  border-radius: 10px;
+  background: var(--natt-mjuk);
+  touch-action: none;             /* annars drar telefonen sidan i stället */
+  user-select: none;
+}
+.karta.tom { display: grid; place-items: center; }
+.kartatom { color: var(--text-svag); font-size: 13px; }
+
+.kartduk { position: absolute; inset: 0; cursor: grab; }
+.kartduk:active { cursor: grabbing; }
+.kartduk > img {
+  position: absolute;
+  width: 256px; height: 256px;
+  /* Brickor möts pixel mot pixel; utan detta syns ett hårstrecks glipa
+     mellan dem på vissa zoomnivåer. */
+  outline: 1px solid transparent;
+  pointer-events: none;
+}
+
+/* Nålen: en prick med namnet under. Namnet bär en egen platta, för en
+   text rakt på kartan går inte att läsa över en skog. */
+.kartnal {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 14px; height: 14px; padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--klubb);
+  box-shadow: 0 1px 4px rgb(0 0 0 / .45);
+  cursor: pointer;
+  z-index: 2;
+}
+.kartnal.backen { background: var(--klubb-djup); width: 18px; height: 18px; }
+.kartnal.givare { background: var(--ok); }
+.kartnal.referens { background: var(--info); }
+.kartnal.tyst { background: var(--text-svagare); }
+.kartnal.vald { box-shadow: 0 0 0 4px var(--ring), 0 1px 4px rgb(0 0 0 / .45); z-index: 3; }
+.kartnal:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+
+.nalnamn {
+  position: absolute;
+  top: 16px; left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font: 600 11px/1.3 var(--sans);
+  color: var(--text);
+  background: color-mix(in srgb, var(--yta) 88%, transparent);
+  border: 1px solid var(--ram);
+  border-radius: 5px;
+  padding: 1px 5px;
+  pointer-events: none;
+}
+.kartnal.backen .nalnamn { top: 18px; }
+
+.kartknappar {
+  position: absolute; top: 8px; right: 8px;
+  display: flex; flex-direction: column; gap: 4px;
+  z-index: 4;
+}
+.kartknappar button {
+  width: 30px; height: 30px; padding: 0;
+  display: grid; place-items: center;
+  font-size: 16px; line-height: 1;
+  background: var(--yta);
+  border: 1px solid var(--ram-stark);
+  border-radius: 7px;
+  box-shadow: var(--skugga);
+  cursor: pointer;
+}
+.kartknappar button:hover:not(:disabled) { background: var(--hover); }
+.kartknappar button:disabled { opacity: .4; cursor: default; }
+
+.kartskala {
+  position: absolute; bottom: 8px; left: 8px;
+  z-index: 4;
+  font: 600 10px/1 var(--sans);
+  color: var(--text);
+  text-align: center;
+  padding-bottom: 3px;
+  border: 1px solid var(--text);
+  border-top: 0;
+  background: color-mix(in srgb, var(--yta) 80%, transparent);
+}
+
+.kartupphov {
+  position: absolute; bottom: 0; right: 0;
+  z-index: 4;
+  font-size: 10px;
+  padding: 1px 5px;
+  background: color-mix(in srgb, var(--yta) 85%, transparent);
+  border-top-left-radius: 5px;
+}
+.kartupphov a { color: var(--text-svag); text-decoration: none; }
+.kartupphov a:hover { text-decoration: underline; }
+
+/* Nålarnas färgnyckel under kartan. */
+.kartnyckel { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; font-size: 12px; color: var(--text-svag); }
+.kartnyckel span { display: inline-flex; align-items: center; gap: 5px; }
+.kartnyckel i {
+  width: 10px; height: 10px; border-radius: 50%;
+  border: 1.5px solid #fff; box-shadow: 0 0 0 1px var(--ram);
+}
+
+/* ---------- Givarrad på snöläggningssidan ---------- */
+/* En bit per givare som räknas. Vågrät lista och inte tabell: de är
+   sällan fler än en handfull, och poängen är att se dem jämte varandra. */
+.givarrad { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.givarbit {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--ram);
+  border-radius: 8px;
+  background: var(--bak);
+  font-size: 12.5px;
+}
+.givarbit .namn { font-weight: 600; }
+.givarbit .num { font-variant-numeric: tabular-nums; }
+
+/* Anläggningens egen etikett läggs ovanför nålen. En givare står ofta
+   nästan på samma punkt, och då skriver två etiketter över varandra. */
+.kartnal[data-over='1'] .nalnamn { top: auto; bottom: 18px; }

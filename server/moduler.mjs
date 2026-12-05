@@ -39,6 +39,9 @@ import { rutter as samakning } from './api/samakning.mjs';
 import { rutter as projekt } from './api/projekt.mjs';
 import { rutter as arbetsstalle } from './api/arbetsstalle.mjs';
 import { rutter as kontroll } from './api/kontroll.mjs';
+import { rutter as enheter } from './api/enheter.mjs';
+import { rutter as givare } from './api/givare.mjs';
+import { rutter as karta } from './api/karta.mjs';
 
 // Rutterna kopplas på metadatan i moduldata.mjs. Lägg till modulen där,
 // och dess rutter här.
@@ -53,7 +56,8 @@ const RUTTER = {
   underhall: underhall,
   incidenter: incident,
   checklistor: [...checklistor, ...kontroll],
-  snolaggning: [...sno, ...vader, ...platser],
+  snolaggning: [...sno, ...vader, ...platser, ...givare],
+  enheter: [...enheter, ...karta],
   mitt: mitt,
   bemanning: bemanning,
   snoplan: snoplan,

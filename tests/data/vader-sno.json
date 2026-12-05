@@ -1,0 +1,179 @@
+{
+  "punkter": [
+    {
+      "device_id": "vk-botten",
+      "namn": "Vårdkasbacken – botten",
+      "hojd": 170.0,
+      "roll": "central",
+      "ts": 1764599880,
+      "alder_s": 120,
+      "temp": -1.5,
+      "hum": 78.0,
+      "tryck": 1002.0,
+      "marktemp": 1.8,
+      "battery_v": 3.9,
+      "rssi": -78,
+      "via": null,
+      "sim": false,
+      "lat": null,
+      "lon": null,
+      "wetbulb": -2.6,
+      "wetbulb_beraknad": true,
+      "klartecken": {
+        "niva": "marginellt",
+        "text": "Marginellt. Minimal vattenmängd, bevaka kvaliteten.",
+        "vatten": 35,
+        "wetbulb": -2.6
+      }
+    },
+    {
+      "device_id": "vk-mitt",
+      "namn": "Vårdkasbacken – mitt",
+      "hojd": 215.0,
+      "roll": "station",
+      "ts": 1764599880,
+      "alder_s": 120,
+      "temp": -2.6,
+      "hum": 74.0,
+      "tryck": 996.5,
+      "marktemp": -0.4,
+      "battery_v": 3.9,
+      "rssi": -78,
+      "via": null,
+      "sim": false,
+      "lat": null,
+      "lon": null,
+      "wetbulb": -3.9,
+      "wetbulb_beraknad": true,
+      "klartecken": {
+        "niva": "ok",
+        "text": "Produktion går. Håll nere vattenmängden.",
+        "vatten": 55,
+        "wetbulb": -3.9
+      }
+    },
+    {
+      "device_id": "vk-sat1",
+      "namn": "Lans 4",
+      "hojd": 230.0,
+      "roll": "satellit",
+      "ts": 1764599880,
+      "alder_s": 120,
+      "temp": -3.0,
+      "hum": 72.0,
+      "tryck": null,
+      "marktemp": -0.6,
+      "battery_v": 3.9,
+      "rssi": -78,
+      "via": "vk-botten",
+      "sim": false,
+      "lat": null,
+      "lon": null,
+      "wetbulb": -4.3,
+      "wetbulb_beraknad": true,
+      "klartecken": {
+        "niva": "ok",
+        "text": "Produktion går. Håll nere vattenmängden.",
+        "vatten": 55,
+        "wetbulb": -4.3
+      }
+    },
+    {
+      "device_id": "vk-topp",
+      "namn": "Vårdkasbacken – toppen",
+      "hojd": 265.0,
+      "roll": "station",
+      "ts": 1764599880,
+      "alder_s": 120,
+      "temp": -3.8,
+      "hum": 70.0,
+      "tryck": 991.0,
+      "marktemp": -1.2,
+      "battery_v": 3.9,
+      "rssi": -78,
+      "via": null,
+      "sim": false,
+      "lat": null,
+      "lon": null,
+      "wetbulb": -5.2,
+      "wetbulb_beraknad": true,
+      "klartecken": {
+        "niva": "bra",
+        "text": "Bra produktion. Normal vattenmängd.",
+        "vatten": 75,
+        "wetbulb": -5.2
+      }
+    }
+  ],
+  "antal": 4,
+  "antal_med_varde": 4,
+  "kallast": {
+    "namn": "Vårdkasbacken – toppen",
+    "wetbulb": -5.2,
+    "hojd": 265.0
+  },
+  "varmast": {
+    "namn": "Vårdkasbacken – botten",
+    "wetbulb": -2.6,
+    "hojd": 170.0
+  },
+  "medel": -4.0,
+  "klartecken": {
+    "niva": "ok",
+    "text": "Produktion går. Håll nere vattenmängden.",
+    "vatten": 55,
+    "wetbulb": -4.0
+  },
+  "gradient": {
+    "per_100m": -2.74,
+    "lutning_per_m": -0.027419354838709678,
+    "intercept": 2.032258064516129,
+    "punkter": 4,
+    "hojdspann": 95.0,
+    "wetbulb_hogst": -5.2,
+    "wetbulb_lagst": -2.6,
+    "skillnad": -2.6,
+    "inversion": false,
+    "text": "2.7 °C kallare per 100 höjdmeter uppåt. Toppen når produktionsgräns först — börja snölägg högt."
+  },
+  "kan_producera": [
+    "Vårdkasbacken – botten",
+    "Vårdkasbacken – mitt",
+    "Lans 4",
+    "Vårdkasbacken – toppen"
+  ],
+  "kan_inte_producera": [],
+  "spridning": 2.6,
+  "uppdaterad": 1764600000,
+  "farskhet_s": 7200,
+  "ej_med": [
+    {
+      "device_id": "nod-20261125-01",
+      "namn": "nod-20261125-01",
+      "alder_s": 114965,
+      "sim": true,
+      "skal": "simulerade värden"
+    },
+    {
+      "device_id": "testnod-1",
+      "namn": "testnod-1",
+      "alder_s": 590945,
+      "sim": true,
+      "skal": "simulerade värden"
+    },
+    {
+      "device_id": "vk-dod",
+      "namn": "Skogskanten",
+      "alder_s": 200000,
+      "sim": false,
+      "skal": "för gammal"
+    }
+  ],
+  "mark": {
+    "varmast": 1.8,
+    "kallast": -1.2,
+    "antal": 4,
+    "fruset": false,
+    "text": "Marken är upp till 1.8 °C. Sulan kan smälta underifrån tills marken hunnit frysa."
+  }
+}
