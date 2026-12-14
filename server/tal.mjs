@@ -35,10 +35,32 @@ export async function transkribera(bytes, filnamn = 'ide.webm') {
   }
 }
 
+/** Filändelsen som hör till en ljudtyp. Whisper bryr sig, disken också. */
+const andelsen = (typ) =>
+  typ.includes('ogg') ? 'ogg' : typ.includes('mp4') ? 'mp4'
+    : typ.includes('mpeg') ? 'mp3' : typ.includes('wav') ? 'wav' : 'webm';
+
+/**
+ * Lägger råa ljudbytes på disk och ger filnamnet.
+ *
+ * Den direkta vägen: klienten skickar ljudet som ljud, och det går rakt
+ * vidare till Whisper. Ingen base64, ingen data-URL, ingen tredjedel extra
+ * över mobilnätet.
+ */
+export function sparaBytes(bytes, typ = 'audio/webm') {
+  if (!bytes?.length) throw fel(400, 'Tom inspelning');
+  if (bytes.length > 25_000_000) throw fel(413, 'Inspelningen är för lång');
+  const namn = `${randomBytes(10).toString('hex')}.${andelsen(String(typ))}`;
+  mkdirSync(LJUDKATALOG, { recursive: true });
+  writeFileSync(join(LJUDKATALOG, namn), bytes);
+  return { namn, bytes };
+}
+
 /**
  * Tar emot en inspelning som data-URL och lägger den på disk.
- * Delas av idélådan och driftjournalen: ljudet är originalhandlingen och
- * sparas även när transkriberingen misslyckas.
+ *
+ * Den äldre vägen, kvar för idélådan och driftjournalen. Nya klienter ska
+ * skicka ljudet som ljud – se `sparaBytes`.
  */
 export function sparaLjud(dataUrl) {
   const m = /^data:(audio\/[a-z0-9.+-]+);base64,(.+)$/is.exec(String(dataUrl || ''));
@@ -46,10 +68,5 @@ export function sparaLjud(dataUrl) {
   const bytes = Buffer.from(m[2], 'base64');
   if (!bytes.length) throw fel(400, 'Tom inspelning');
   if (bytes.length > 25_000_000) throw fel(413, 'Inspelningen är för lång');
-  const andelse = m[1].includes('ogg') ? 'ogg' : m[1].includes('mp4') ? 'mp4'
-    : m[1].includes('wav') ? 'wav' : 'webm';
-  const namn = `${randomBytes(10).toString('hex')}.${andelse}`;
-  mkdirSync(LJUDKATALOG, { recursive: true });
-  writeFileSync(join(LJUDKATALOG, namn), bytes);
-  return { namn, bytes };
+  return sparaBytes(bytes, m[1]);
 }

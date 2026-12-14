@@ -94,12 +94,16 @@ export function Snorond() {
 
   const d = lage.data;
 
-  const beratta = async ({ ljud = null, egen = null }) => {
-    const kropp = { ljud, text: egen ?? (text.trim() || null) };
-    if (!kropp.ljud && !kropp.text) return notis('Spela in eller skriv något först', 'fel');
-    sattSteg(ljud ? 'Skriver av inspelningen …' : 'Tolkar …');
+  const beratta = async ({ blob = null, egen = null }) => {
+    const kropp = { text: egen ?? (text.trim() || null) };
+    if (!blob && !kropp.text) return notis('Spela in eller skriv något först', 'fel');
+    sattSteg(blob ? 'Skriver av inspelningen …' : 'Tolkar …');
     try {
-      const r = await api.skapa('/api/snorond/tal', { ...kropp, kalla: 'mobil' });
+      // Ljudet går som ljud, rakt in och vidare till Whisper. Texten går
+      // som JSON – den har inget att vinna på en egen väg.
+      const r = blob
+        ? await api.ljud('/api/snorond/ljud?kalla=mobil', blob)
+        : await api.skapa('/api/snorond/tal', { ...kropp, kalla: 'mobil' });
       if (r.stt_fel) notis(`Ljudet sparades men kunde inte skrivas av: ${r.stt_fel}`, 'fel');
       // "Ring jour" är inte en rond. Då kommer numret fram i stället.
       if (r.jour) sattJourrop((n) => n + 1);
@@ -111,7 +115,10 @@ export function Snorond() {
       sattRond(r);
     } catch (e) {
       if (e instanceof NatverksFel) {
-        koa(kropp);
+        // Kön går den äldre vägen: en data-URL är text och överlever i
+        // localStorage, vilket en Blob inte gör. Kostnaden tas bara när
+        // täckningen redan svikit.
+        koa({ ...kropp, ljud: blob ? await tillDataUrl(blob) : null });
         notis('Ingen täckning – ronden ligger i telefonen och skickas sedan', 'info');
         mik.nollstall();
         sattText('');
@@ -122,6 +129,14 @@ export function Snorond() {
       sattSteg(null);
     }
   };
+
+  // Stoppad inspelning skickas av sig själv. Att trycka en gång till för
+  // att "skicka" är ett steg som bara kan glömmas bort – man har redan
+  // sagt det man ville säga.
+  useEffect(() => {
+    if (mik.blob && !mik.spelar && !steg && !rond && !klart) beratta({ blob: mik.blob });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mik.blob]);
 
   if (klart) return <Klar {...klart} igen={() => { sattKlart(null); lage.uppdatera(); }} />;
 
@@ -180,23 +195,14 @@ export function Snorond() {
         </button>
       </div>
 
-      {mik.ljud && !mik.spelar && (
-        <div className="kolumn">
-          <button className="knapp stor primar" onClick={() => beratta({ ljud: mik.ljud })} disabled={!!steg}>
-            {steg || `Skicka inspelningen (${klockslag(mik.sekunder)})`}
-          </button>
-          <button className="tom mitten" onClick={mik.nollstall} disabled={!!steg}>
-            Spela in igen
-          </button>
-        </div>
-      )}
-
       {!!steg && (
         <p className="liten svag mitten" style={{ margin: 0 }}>
-          Avskriften görs på klubbens egen server och tar en stund – ljudet
-          lämnar aldrig huset. Ingen mätning sparas förrän du bekräftat.
+          {steg} Avskriften görs på klubbens egen server – ljudet lämnar
+          aldrig huset. Ingen mätning sparas förrän du bekräftat.
         </p>
       )}
+
+      {mik.fel && <p className="meddelande fel" style={{ margin: 0 }}>{mik.fel}</p>}
 
       {/* Allt nedanför är tyst: det ska finnas, men inte stå i vägen. */}
       <Mera
@@ -237,6 +243,15 @@ export function Snorond() {
     </>
   );
 }
+
+/** Blob till data-URL. Bara för kön: localStorage rymmer text, inte Blob. */
+const tillDataUrl = (blob) =>
+  new Promise((klar, fel) => {
+    const lasare = new FileReader();
+    lasare.onerror = () => fel(new Error('Kunde inte läsa inspelningen'));
+    lasare.onload = () => klar(lasare.result);
+    lasare.readAsDataURL(blob);
+  });
 
 /**
  * Det som inte ryms i två val, bakom ett tryck.
@@ -563,26 +578,22 @@ function Kurva({ punkter, skala = null, hojd = 92 }) {
 
 const GRANS = -2.5;
 
+/**
+ * Timme för timme, platt.
+ *
+ * Förut stod här tre tal och en stapel per timme. Trenden syns lika bra i
+ * ett tal, prognosen står i ord ovanför och kurvorna ligger ett tryck bort
+ * – resten var utfyllnad på en skärm som ska läsas på två sekunder.
+ */
 function Fyra({ punkter }) {
-  const visade = punkter.slice(0, 6);
-  const mest = Math.max(1, ...visade.map((p) => (p.wetbulb == null ? 0 : GRANS - p.wetbulb)));
   return (
     <div className="timmar" aria-label="Timme för timme framåt">
-      {visade.map((p) => {
-        const marginal = p.wetbulb == null ? 0 : GRANS - p.wetbulb;
-        return (
-          <div key={p.tid} className={`timme ${marginal > 0 ? 'kor' : 'stopp'}`}>
-            <span className="mini">{tid(p.tid)}</span>
-            <strong className="num">{komma(p.wetbulb)}</strong>
-            <span
-              className="stapel"
-              style={{ height: `${Math.max(3, Math.round(Math.max(0, marginal) / mest * 30))}px` }}
-              title={marginal > 0 ? `${komma(marginal)} °C marginal till stoppgränsen` : 'För varmt'}
-            />
-            <span className="liten svag num">{komma(p.temp)}°</span>
-          </div>
-        );
-      })}
+      {punkter.slice(0, 6).map((p) => (
+        <div key={p.tid} className={`timme ${p.wetbulb != null && p.wetbulb < GRANS ? 'kor' : 'stopp'}`}>
+          <span className="mini">{tid(p.tid)}</span>
+          <strong className="num">{komma(p.wetbulb)}</strong>
+        </div>
+      ))}
     </div>
   );
 }
@@ -710,8 +721,8 @@ function Granska({ svar, lage, klar, avbryt }) {
     <section className="kort">
       <header>
         <h2>Stämmer det här?</h2>
-        <p className="liten svag" style={{ margin: '4px 0 12px' }}>
-          Ingen mätning är sparad än. Rätta det som blivit fel.
+        <p className="liten svag" style={{ margin: '3px 0 10px' }}>
+          Inget är sparat än.
         </p>
       </header>
       <div className="kropp" style={{ paddingTop: 0 }}>

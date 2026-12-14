@@ -1,12 +1,18 @@
 // Mikrofonen, delad av idélådan och driftjournalen.
 //
-// Hooken sköter bara inspelningen: den lämnar tillbaka ljudet som data-URL
-// och håller reda på hur länge det spelats. Vad ljudet blir avgör sidan.
+// Hooken sköter bara inspelningen: den lämnar tillbaka ljudet och håller
+// reda på hur länge det spelats. Vad ljudet blir avgör sidan.
+//
+// Två former, med flit. `blob` är ljudet som ljud och är det nya klienter
+// ska skicka – rakt in i servern och vidare till Whisper. `ljud` är samma
+// sak base64-kodat till en data-URL: en tredjedel större och en kodning i
+// vägen, men det är vad idélådan och driftjournalen ännu tar emot.
 import { useEffect, useRef, useState } from 'react';
 
 export function useInspelning() {
   const [spelar, sattSpelar] = useState(false);
   const [ljud, sattLjud] = useState(null);
+  const [blob, sattBlob] = useState(null);
   const [sekunder, sattSekunder] = useState(0);
   const [fel, sattFel] = useState(null);
   const inspelare = useRef(null);
@@ -30,10 +36,11 @@ export function useInspelning() {
       bitar.current = [];
       spelare.ondataavailable = (e) => e.data.size && bitar.current.push(e.data);
       spelare.onstop = () => {
-        const blob = new Blob(bitar.current, { type: spelare.mimeType || 'audio/webm' });
+        const inspelat = new Blob(bitar.current, { type: spelare.mimeType || 'audio/webm' });
+        sattBlob(inspelat);
         const lasare = new FileReader();
         lasare.onload = () => sattLjud(lasare.result);
-        lasare.readAsDataURL(blob);
+        lasare.readAsDataURL(inspelat);
         for (const spar of strom.getTracks()) spar.stop();
       };
       spelare.start();
@@ -54,11 +61,12 @@ export function useInspelning() {
 
   const nollstall = () => {
     sattLjud(null);
+    sattBlob(null);
     sattSekunder(0);
     sattFel(null);
   };
 
-  return { spelar, ljud, sekunder, fel, starta, stoppa, nollstall, finns: !!navigator.mediaDevices };
+  return { spelar, ljud, blob, sekunder, fel, starta, stoppa, nollstall, finns: !!navigator.mediaDevices };
 }
 
 export const klockslag = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;

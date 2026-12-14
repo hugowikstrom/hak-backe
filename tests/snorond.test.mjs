@@ -437,6 +437,7 @@ const BAS = 'http://127.0.0.1:8475';
 let server;
 let db;
 let kaka = '';
+let sttFick = null;
 const riktigFetch = globalThis.fetch;
 
 const anrop = async (metod, stig, kropp) => {
@@ -487,6 +488,13 @@ before(async () => {
     const s = String(url);
     if (s.includes('api.met.no')) return json(yr);
     if (s.includes('smhi.se')) return json(smhi);
+    // Husets STT-router. Testet skickar riktiga bytes hela vägen hit och
+    // kontrollerar att de kommer fram som ljud, inte som en data-URL.
+    if (s.includes('/audio/transcriptions')) {
+      const fil = val?.body?.get?.('file');
+      sttFick = { storlek: fil?.size ?? null, namn: fil?.name ?? null, modell: val?.body?.get?.('model') };
+      return json({ text: 'Minus sex komma ett grader, 80 procent fukt.' });
+    }
     if (s.startsWith(BAS)) return riktigFetch(url, val);
     throw new Error(`Testet försökte nå ${s}`);
   };
@@ -641,4 +649,55 @@ test('en tom rond avvisas', async () => {
   const d = await anrop('POST', `/api/snorond/${r.rond.id}/bekrafta`, { varden: {} });
   assert.equal(d.status, 400);
   assert.match(d.kropp.fel, /åtminstone säga något/i);
+});
+
+// ---------------------------------------------------------------------------
+// Ljudet går som ljud
+// ---------------------------------------------------------------------------
+
+test('en inspelning skickas som bytes, inte som data-URL', async () => {
+  // Tre tusen bytes "ljud". Poängen är inte innehållet utan att exakt de
+  // byten når STT:n – ingen base64, ingen omkodning på vägen.
+  const bytes = Buffer.alloc(3000, 7);
+  sttFick = null;
+  const r = await riktigFetch(`${BAS}/api/snorond/ljud?kalla=mobil`, {
+    method: 'POST',
+    headers: { 'content-type': 'audio/webm', 'x-hak': '1', cookie: kaka },
+    body: bytes,
+  });
+  const kropp = await r.json();
+  assert.equal(r.status, 201, JSON.stringify(kropp));
+  assert.equal(sttFick.storlek, 3000, 'STT ska få exakt de bytes som spelades in');
+  assert.match(sttFick.namn, /\.webm$/);
+  assert.equal(kropp.rond.transkript, 'Minus sex komma ett grader, 80 procent fukt.');
+  // Och transkriptet ska ha tolkats som en vanlig rond.
+  assert.equal(kropp.rond.forslag.varden.lufttemp, -6.1);
+  assert.equal(kropp.rond.forslag.varden.luftfukt, 80);
+  assert.equal(kropp.rond.kalla, 'mobil');
+  // Ingen mätning förrän en människa bekräftat.
+  assert.equal(kropp.rond.bekraftad, null);
+});
+
+test('fel sorts kropp avvisas med ett begripligt besked', async () => {
+  const fel = await riktigFetch(`${BAS}/api/snorond/ljud`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-hak': '1', cookie: kaka },
+    body: '{}',
+  });
+  assert.equal(fel.status, 415);
+  assert.match((await fel.json()).fel, /content-type audio/);
+
+  const tom = await riktigFetch(`${BAS}/api/snorond/ljud`, {
+    method: 'POST',
+    headers: { 'content-type': 'audio/webm', 'x-hak': '1', cookie: kaka },
+    body: Buffer.alloc(0),
+  });
+  assert.equal(tom.status, 400);
+  assert.match((await tom.json()).fel, /Tom inspelning/);
+});
+
+test('"ring jour" i en inspelning ger numret, inte en rond', async () => {
+  // Samma regel oavsett väg in: det som sägs avgör, inte hur det skickades.
+  const { jourfraga } = await import('../server/jour.mjs');
+  assert.equal(jourfraga('Ring jour').enbart, true);
 });

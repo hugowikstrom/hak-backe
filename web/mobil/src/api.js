@@ -23,8 +23,37 @@ export async function anrop(metod, stig, kropp) {
   return data;
 }
 
+/**
+ * Skickar ljud som ljud.
+ *
+ * Inte som data-URL i JSON: base64 gör begäran en tredjedel större, lägger
+ * en kodning och en avkodning i vägen, och ger fel som handlar om URL:er
+ * till någon som bara tryckte på en knapp i backen.
+ */
+export async function skickaLjud(stig, blob) {
+  let r;
+  try {
+    r = await fetch(stig, {
+      method: 'POST',
+      headers: { 'content-type': blob.type || 'audio/webm', 'x-hak': '1' },
+      body: blob,
+    });
+  } catch {
+    throw new NatverksFel('Ingen kontakt med servern');
+  }
+  const typ = r.headers.get('content-type') || '';
+  const data = typ.includes('json') ? await r.json() : await r.text();
+  if (!r.ok) {
+    const e = new Error(data?.fel || `Fel ${r.status}`);
+    e.status = r.status;
+    throw e;
+  }
+  return data;
+}
+
 export const api = {
   hamta: (s) => anrop('GET', s),
+  ljud: skickaLjud,
   skapa: (s, k) => anrop('POST', s, k ?? {}),
   spara: (s, k) => anrop('PUT', s, k ?? {}),
   tabort: (s) => anrop('DELETE', s),

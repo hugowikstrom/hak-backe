@@ -249,6 +249,25 @@ Därför tre saker, i den ordningen, och inget mer:
    inget hänt. Inget tredje: en knapp till är en knapp att välja bort, och
    det valet kostar tid man inte har med en slang i handen.
 
+### Ljudet går som ljud
+
+Mobilen skickar inspelningen till `POST /api/snorond/ljud` som rå ljudkropp,
+med `content-type: audio/webm`. Inte som base64 i JSON: det gör begäran en
+tredjedel större över ett mobilnät i backen, lägger en kodning och en
+avkodning i vägen, och gav felmeddelandet *"Ljudet måste skickas som
+data-URL"* till någon som bara tryckte på en knapp. Bytes går rakt in,
+på disk, och vidare till Whisper.
+
+Data-URL-vägen (`POST /api/snorond/tal` med `ljud`) står kvar för idélådan
+och driftjournalen. Båda vägarna möts i `taEmotRond()`, så jourfrågan,
+utkastet och den obekräftade driftposten fungerar likadant oavsett hur
+ljudet kom in.
+
+Och inspelningen skickas av sig själv när man stoppar. Att trycka en gång
+till för att "skicka" är ett steg som bara kan glömmas bort – man har redan
+sagt det man ville säga. Går avskriften fel finns ljudet kvar och fälten
+står tomma att fylla i: ronden går aldrig förlorad.
+
 ### Prognosen i ord
 
 `prognosord()` kokar ner timserien till tre eller fyra meningar, ur ett

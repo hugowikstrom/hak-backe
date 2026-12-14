@@ -12,7 +12,7 @@
 import { aktuellForening, alla, en, kor, spara, uppdatera } from '../db.mjs';
 import { aiPa, matchaUtrustning, tolka, utrustningskandidater } from '../ai.mjs';
 import { fel, heltal, num, rutt, svar, txt } from '../http.mjs';
-import { sparaLjud, talPa, transkribera } from '../tal.mjs';
+import { sparaBytes, sparaLjud, talPa, transkribera } from '../tal.mjs';
 import { maskinPa, platser } from '../platser.mjs';
 import { plats, prognos } from '../vader.mjs';
 import { kompletteraMatning, klartecken, wetbulb } from '../snoteknik.mjs';
@@ -300,6 +300,59 @@ export const hamtaRond = (id) =>
     id
   ));
 
+/**
+ * Det som händer med en rond oavsett om den talats, skrivits eller spelats
+ * in: jourfrågan först, sedan utkastet, sedan en obekräftad driftpost.
+ *
+ * Ingen mätning skapas här. Mätserien är det snöläggningen styrs ur, och
+ * ingen siffra hamnar i den utan att en människa sett den.
+ */
+async function taEmotRond({ res, medlem, transkript, ljudfil, stt_fel, kalla }) {
+  if (!transkript && !ljudfil) throw fel(400, 'Spela in eller skriv något först');
+
+  // "Ring jour" är inte en rond. Sades bara det ska ingen mätning och
+  // inget utkast uppstå av det – bara numret fram. Sades det mitt i en
+  // rond gäller båda: ronden skrivs, och jouren följer med svaret.
+  //
+  // Har klubben ingen jourmodul är "ring jour" bara ord i ronden. Att
+  // tysta ronden då hade kastat bort det någon sagt, för ett svar appen
+  // ändå inte kan ge.
+  const jour = modulPa(aktuellForening(), 'jour')
+    ? jourfraga(transkript)
+    : { begard: false, enbart: false };
+  if (jour.begard && jour.enbart) {
+    svar(res, 200, { jour: jourNulage(), rond: null, transkript, stt_fel, tal_pa: talPa() });
+    return;
+  }
+
+  const forra = foregaende();
+  const forslag = transkript
+    ? await byggUtkast({ transkript, forra: forra?.duger_att_kopiera ? forra : null })
+    : null;
+
+  const id = spara('driftpost', {
+    tid: nu(),
+    slag: 'rond',
+    av_id: medlem?.id ?? null,
+    pass_id: null,
+    transkript,
+    ljudfil,
+    forslag: forslag ? JSON.stringify(forslag) : null,
+    ai_modell: forslag?.ai_modell ?? null,
+    bekraftad: null,
+    kalla: kalla === 'mobil' ? 'mobil' : 'webb',
+  });
+
+  svar(res, 201, {
+    rond: hamtaRond(id),
+    forra,
+    stt_fel,
+    ai_fel: forslag?.ai_fel ?? null,
+    tal_pa: talPa(),
+    jour: jour.begard ? jourNulage() : null,
+  });
+}
+
 export const rutter = [
   rutt('GET', '/api/snorond/lage', 'medlem', async ({ res, fraga }) =>
     svar(res, 200, await lage({
@@ -335,50 +388,51 @@ export const rutter = [
       if (r.text) transkript = r.text;
       stt_fel = r.fel;
     }
-    if (!transkript && !ljudfil) throw fel(400, 'Spela in eller skriv något först');
-
-    // "Ring jour" är inte en rond. Sades bara det ska ingen mätning och
-    // inget utkast uppstå av det – bara numret fram. Sades det mitt i en
-    // rond gäller båda: ronden skrivs, och jouren följer med svaret.
-    //
-    // Har klubben ingen jourmodul är "ring jour" bara ord i ronden. Att
-    // tysta ronden då hade kastat bort det någon sagt, för ett svar appen
-    // ändå inte kan ge.
-    const jour = modulPa(aktuellForening(), 'jour')
-      ? jourfraga(transkript)
-      : { begard: false, enbart: false };
-    if (jour.begard && jour.enbart) {
-      svar(res, 200, { jour: jourNulage(), rond: null, transkript, stt_fel, tal_pa: talPa() });
-      return;
-    }
-
-    const forra = foregaende();
-    const forslag = transkript
-      ? await byggUtkast({ transkript, forra: forra?.duger_att_kopiera ? forra : null })
-      : null;
-
-    const id = spara('driftpost', {
-      tid: nu(),
-      slag: 'rond',
-      av_id: medlem?.id ?? null,
-      pass_id: null,
-      transkript,
-      ljudfil,
-      forslag: forslag ? JSON.stringify(forslag) : null,
-      ai_modell: forslag?.ai_modell ?? null,
-      bekraftad: null,
-      kalla: kropp.kalla === 'mobil' ? 'mobil' : 'webb',
-    });
-
-    svar(res, 201, {
-      rond: hamtaRond(id),
-      forra,
-      stt_fel,
-      ai_fel: forslag?.ai_fel ?? null,
-      tal_pa: talPa(),
-      jour: jour.begard ? jourNulage() : null,
-    });
+    await taEmotRond({ res, medlem, transkript, ljudfil, stt_fel, kalla: kropp.kalla });
   }),
+
+  /**
+   * Samma sak, men med ljudet som ljud.
+   *
+   * Mobilen spelar in en Blob. Att base64-koda den till en data-URL och
+   * packa den i JSON gör begäran en tredjedel större, lägger en kodning
+   * och en avkodning i vägen, och ger felmeddelandet "Ljudet måste
+   * skickas som data-URL" till någon som bara tryckte på en knapp i
+   * backen. Här går bytes rakt in och vidare till Whisper.
+   *
+   * Data-URL-vägen ovan står kvar: idélådan och driftjournalen går den,
+   * och de ska inte behöva skrivas om för den här knappens skull.
+   */
+  rutt(
+    'POST',
+    '/api/snorond/ljud',
+    'medlem',
+    async ({ req, res, fraga, medlem }) => {
+      const typ = String(req.headers['content-type'] || '').split(';')[0].trim();
+      if (!/^audio\//.test(typ)) throw fel(415, 'Skicka ljudet med content-type audio/…');
+
+      const bitar = [];
+      let n = 0;
+      for await (const b of req) {
+        n += b.length;
+        if (n > 25_000_000) throw fel(413, 'Inspelningen är för lång');
+        bitar.push(b);
+      }
+      const bytes = Buffer.concat(bitar);
+      if (!bytes.length) throw fel(400, 'Tom inspelning');
+
+      const { namn } = sparaBytes(bytes, typ);
+      const r = await transkribera(bytes, namn);
+      await taEmotRond({
+        res, medlem,
+        transkript: r.text || null,
+        ljudfil: namn,
+        stt_fel: r.fel,
+        kalla: fraga.get('kalla'),
+      });
+    },
+    { ravkropp: true }
+  ),
 
   /** Samma tolkning utan att något sparas – för att rätta och räkna om. */
   rutt('POST', '/api/snorond/tolka', 'medlem', async ({ res, kropp }) => {
