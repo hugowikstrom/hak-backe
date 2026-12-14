@@ -5,13 +5,14 @@
 // till. Inget annat ska ta plats här.
 import { useState } from 'react';
 import { api, hamtaMedCache } from '../api.js';
-import { useJag } from '../app.jsx';
+import { useJag, useRuta } from '../app.jsx';
 import { Bricka, Post, Tomt, useHamta, useNotis, Vanta } from '../delar.jsx';
 
 const idag = () => new Date().toLocaleDateString('sv-SE');
 
 export function Passet() {
   const jag = useJag();
+  const { ga } = useRuta();
   const notis = useNotis();
   const dagens = useHamta(() => hamtaMedCache(`/api/snoplan/idag?datum=${idag()}`));
   const fragor = useHamta(() => api.hamta('/api/snoplan/mina-forfragningar'));
@@ -37,6 +38,14 @@ export function Passet() {
 
   return (
     <>
+      <button className="genvag" onClick={() => ga('snorond')}>
+        <span className="fig" aria-hidden="true">◗</span>
+        <span className="txt">
+          <strong>Snöläggningsronden</strong>
+          <span className="liten svag">Läget i backen, och ronden sagd på tio sekunder.</span>
+        </span>
+      </button>
+
       {!!(fragor.data?.forfragningar || []).length && (
         <section className="kort">
           <header>

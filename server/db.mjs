@@ -38,10 +38,17 @@ export function stang(sokvag) {
 
 export const oppnaDatabaser = () => [...oppnade.keys()];
 
-/** Standarddatabasen: den enda föreningen, eller den som skript kör mot. */
-const standardSokvag = process.env.HAK_DB || join(ROT, 'data', 'hak.db');
+/**
+ * Standarddatabasen: den enda föreningen, eller den som skript kör mot.
+ *
+ * Sökvägen läses vid första användningen, inte när modulen laddas. Ett test
+ * som sätter HAK_DB efter sina importer ska inte kunna råka öppna driften –
+ * importkedjan drar in db.mjs via moduler man inte tänker på, och felet
+ * syns först som rader i fel databas.
+ */
+export const standardSokvag = () => process.env.HAK_DB || join(ROT, 'data', 'hak.db');
 let standard = null;
-const standarddb = () => (standard ??= oppna(standardSokvag));
+const standarddb = () => (standard ??= oppna(standardSokvag()));
 
 /**
  * Kör fn i en förenings skal: dess databas och dess konfiguration. All kod
@@ -174,6 +181,13 @@ function migrera(db) {
     // bara körningen.
     ['arende', 'punkt_id', 'INTEGER'],
     ['matning', 'snoplats_id', 'INTEGER'],
+    // Snöläggningsronden. "Inga avvikelser" låter driftvärdena stå kvar, och
+    // då måste raden säga att de står kvar – vilka fält som kopierats och
+    // från vilken mätning. En kopierad siffra är inte en mätning, och
+    // journalen får aldrig se ut som om någon gått ut och mätt om.
+    ['matning', 'kopierat', 'TEXT'],
+    ['matning', 'fran_matning_id', 'INTEGER'],
+    ['matning', 'kalla', "TEXT NOT NULL DEFAULT 'webb'"],
     ['checklistkorning', 'snoplats_id', 'INTEGER'],
     // Mätarställningen när kontrollen gjordes. En kontroll som ska göras
     // var 500:e drifttimme måste veta vilka timmar den senast gjordes

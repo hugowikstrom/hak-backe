@@ -7,7 +7,9 @@ import { fel } from './http.mjs';
 
 export const LJUDKATALOG = join(ROT, 'data', 'ljud');
 
-const URL_STT = process.env.HAK_STT_URL || 'http://127.0.0.1:8115/v1/audio/transcriptions';
+// Husets STT-router, inte en modell direkt: modellvalet är ett val av port,
+// och routern håller kön. Adressen sätts med HAK_STT_URL i drift/hak.env.
+const URL_STT = process.env.HAK_STT_URL || 'http://127.0.0.1:8084/v1/audio/transcriptions';
 const MODELL = process.env.HAK_STT_MODELL || 'kb-sv';
 
 export const talPa = () => !!URL_STT;

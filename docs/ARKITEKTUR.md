@@ -127,6 +127,80 @@ ställning till `driftklar` eller `ej_driftklar`. Appen räknar inte ut om en
 lift får öppna. Den skriver ner vem som bestämde, när, och på vilket
 underlag.
 
+## Snöläggningsronden
+
+Rapporten från den som går vallen under ett snöpass: temperatur, fukt,
+tryck, flöde, vad som ändrats på vilken kanon och vad som avviker. Den sägs
+med handskarna på, ofta i mörker, var annan timme hela natten.
+
+Tre steg, aldrig fler: **säg ronden, läs igenom, bekräfta.** Ingen mätning
+uppstår i steget däremellan – mätserien är det snöläggningen styrs ur.
+
+Ronden äger ingen egen tabell. Mätvärdena hör hemma i `matning`,
+berättelsen i `driftpost` med slag `rond`, och avvikelser blir ärenden.
+
+**Siffrorna läses i kod, inte av modellen.** `server/snorond.mjs` är ren
+och testbar. Den plockar ut tal med enhet ur det som sagts, åt båda hållen
+("85 procent fukt" och "fukten är 85 procent"), och håller tre regler:
+
+- **Tolka aldrig till.** Ett värde som inte sägs blir null. "Sju bar" utan
+  att det sägs om det är vattnet eller luften hamnar i `ohanterat` och
+  ställs som en fråga till människan – inte i ett fält på en gissning.
+- **Luckan mellan nyckelord och tal får inte passera en satsgräns.** Annars
+  läser "fukt, sex bar på vattnet" fuktigheten som sex procent och tappar
+  trycket.
+- **Orimliga värden kastas, de justeras aldrig.** Gränserna står i
+  `GRANSER`, och både tolkningen och bekräftelsen håller dem.
+
+Det enda stället där ett värde placeras utan att enheten sagts är ett ensamt
+minustal – i en rond kan bara temperaturen sägas så. Antagandet redovisas i
+klienten innan ronden bekräftas.
+
+### "Inga avvikelser"
+
+Har ingenting hänt räcker två ord. Då står **driftvärdena** kvar från förra
+ronden – tryck, flöde, snökvalitet, vindriktning. **Vädret kopieras aldrig:**
+temperaturen står inte kvar för att ingen rört den.
+
+Kopian märks i `matning.kopierat` (vilka fält) och `matning.fran_matning_id`
+(vilken rad). Journalen ska aldrig kunna se ut som om någon gått ut och mätt
+om. Det rapportören säger vinner alltid över kopian, och en rond äldre än
+tolv timmar kopieras inte alls – då är det inte längre sant att ingenting
+ändrats.
+
+### Prognosen, positionen och omslaget
+
+`prognos()` tar numera en punkt. Ronden frågar för **där telefonen är**, men
+bara när den är i närheten av backen – en prognos för soffan i en annan stad
+får inte se ut som en prognos för backen. Koordinaten rundas till fyra
+decimaler innan den lämnar huset: met.no ber om det, prognosrutan är ändå
+kilometerstor, och exakt var en medlem står är inte en uppgift frågan
+behöver. Saknas positionen gäller backens mittpunkt.
+
+`nastaOmslag()` svarar på den fråga man faktiskt har klockan två på natten:
+*håller det här, eller slår det om?* Den söker nästa gång wetbulbn korsar
+produktionsgränsen i hela den prognos som finns, säger hur långt dit det är
+och hur länge perioden som börjar då räcker. Slår det inte om sägs det rakt
+ut.
+
+### Talvägen
+
+Ljud → `server/tal.mjs` → husets egen STT-router (whisper.cpp bakom en
+OpenAI-fasad, modellen `kb-sv`). **Ljudet lämnar aldrig maskinen**, och det
+sparas även när avskriften misslyckas – inspelningen är originalhandlingen.
+Adressen sätts med `HAK_STT_URL`.
+
+AI:n används bara till det som inte är siffror: vad som ändrats, vad som
+avviker och hur allvarligt. Fälten den fyller i märks `fran_ai` i klienten,
+och den får bara fylla luckor som talregeln lämnat tomma. Är AI:n avstängd
+fungerar ronden ändå – siffrorna kommer ur talregeln, och berättelsen ligger
+kvar i transkriptet.
+
+Varje siffra på granskningsskärmen bär varifrån den kommer: *sagt*,
+*oförändrat*, *tolkat*, *antaget*, *från givaren* eller *rättat*. Den som
+bekräftar ska se skillnad på vad hen själv sagt och vad appen fyllt i, utan
+att leta.
+
 ## Position och maskin
 
 Den viktigaste skillnaden i hela anläggningsdelen, och den som är lättast

@@ -10,18 +10,33 @@ export const plats = () => instans('plats', { namn: 'Backen', lat: 62.627, lon: 
 const AGENT = process.env.HAK_VADER_AGENT || 'Backis/1.0 (+https://backis.nattviken.com)';
 const TTL_MINUTER = Number(process.env.HAK_VADER_TTL || 30);
 
+/**
+ * Punkten prognosen hämtas för. Backen är normalfallet, men ronden i
+ * telefonen frågar för där den som går vallen faktiskt står.
+ *
+ * Koordinaten rundas till fyra decimaler – met.no ber uttryckligen om det,
+ * och prognosrutan är ändå kilometerstor. Finare än så skulle bara göra
+ * cachen oanvändbar och lämna ifrån sig mer om var någon står än frågan
+ * behöver.
+ */
+const punkten = (punkt) => {
+  const p = punkt || plats();
+  const runda = (v) => Math.round(Number(v) * 1e4) / 1e4;
+  return { lat: runda(p.lat), lon: runda(p.lon), hojd: Math.round(Number(p.hojd ?? plats().hojd)) };
+};
+
 const KALLOR = {
   yr: {
     namn: 'YR (met.no)',
-    url: () =>
-      `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${plats().lat}&lon=${plats().lon}&altitude=${Math.round(plats().hojd)}`,
+    url: (p) =>
+      `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${p.lat}&lon=${p.lon}&altitude=${p.hojd}`,
     huvuden: { 'user-agent': AGENT, accept: 'application/json' },
     tolka: tolkaYr,
   },
   smhi: {
     namn: 'SMHI',
-    url: () =>
-      `https://opendata-download-metfcst.smhi.se/api/category/snow1g/version/1/geotype/point/lon/${plats().lon}/lat/${plats().lat}/data.json`,
+    url: (p) =>
+      `https://opendata-download-metfcst.smhi.se/api/category/snow1g/version/1/geotype/point/lon/${p.lon}/lat/${p.lat}/data.json`,
     huvuden: { 'user-agent': AGENT, accept: 'application/json' },
     tolka: tolkaSmhi,
   },
@@ -192,31 +207,32 @@ export const fonster = (punkter, timmar, nu = new Date()) => {
 
 // ---- hämtning och cache ----
 const cache = new Map();
-const cachenyckel = (nyckel) => `${nyckel}@${plats().lat},${plats().lon}`;
+const cachenyckel = (nyckel, p) => `${nyckel}@${p.lat},${p.lon},${p.hojd}`;
 
-async function hamtaKalla(nyckel) {
+async function hamtaKalla(nyckel, p) {
   const k = KALLOR[nyckel];
-  const sparad = cache.get(cachenyckel(nyckel));
+  const sparad = cache.get(cachenyckel(nyckel, p));
   if (sparad && Date.now() - sparad.hamtad < TTL_MINUTER * 60e3) return sparad;
   try {
-    const svar = await fetch(k.url(), { headers: k.huvuden, signal: AbortSignal.timeout(15000) });
+    const svar = await fetch(k.url(p), { headers: k.huvuden, signal: AbortSignal.timeout(15000) });
     if (!svar.ok) throw new Error(`${k.namn} svarade ${svar.status}`);
     const punkter = k.tolka(await svar.json());
     if (!punkter.length) throw new Error(`${k.namn} gav inga tidsteg`);
     const ny = { nyckel, namn: k.namn, hamtad: Date.now(), punkter, fel: null };
-    cache.set(cachenyckel(nyckel), ny);
+    cache.set(cachenyckel(nyckel, p), ny);
     return ny;
   } catch (e) {
     const fel = { nyckel, namn: k.namn, hamtad: sparad?.hamtad ?? 0, punkter: sparad?.punkter ?? [], fel: String(e.message || e) };
-    if (sparad) cache.set(cachenyckel(nyckel), { ...sparad, fel: fel.fel });
+    if (sparad) cache.set(cachenyckel(nyckel, p), { ...sparad, fel: fel.fel });
     return fel;
   }
 }
 
 /** Hela prognosen: timserie, fönster och dygn. */
-export async function prognos({ tvinga = false } = {}) {
+export async function prognos({ tvinga = false, punkt = null } = {}) {
   if (tvinga) cache.clear();
-  const hamtade = await Promise.all(Object.keys(KALLOR).map(hamtaKalla));
+  const p = punkten(punkt);
+  const hamtade = await Promise.all(Object.keys(KALLOR).map((nyckel) => hamtaKalla(nyckel, p)));
   const serier = Object.fromEntries(hamtade.filter((h) => h.punkter.length).map((h) => [h.nyckel, h.punkter]));
   const punkter = Object.keys(serier).length ? slaIhop(serier) : [];
   const nu = new Date();
@@ -233,7 +249,8 @@ export async function prognos({ tvinga = false } = {}) {
   };
 
   return {
-    plats: plats(),
+    // Punkten prognosen faktiskt gäller, med namnet anroparen gav den.
+    plats: { ...plats(), ...p, ...(punkt?.namn ? { namn: punkt.namn } : {}) },
     uppdaterad: new Date().toISOString(),
     kallor: hamtade.map((h) => ({
       nyckel: h.nyckel, namn: h.namn, fel: h.fel,

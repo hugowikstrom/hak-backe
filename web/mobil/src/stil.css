@@ -469,3 +469,31 @@ input[type='checkbox'] { width: 24px; height: 24px; min-height: 0; accent-color:
 .punktkort .foregaende { margin-top: 10px; color: var(--text-svag); font-size: 15px; text-align: right; }
 /* En punkt som bara samlar in ett värde har ingen avvikelseknapp. */
 .svarsblock.ensam { grid-template-columns: 1fr; }
+
+/* ---------- Snöläggningsronden ---------- */
+/* Fyra timmar framåt, timme för timme. Remsan ska gå att läsa i mörker på
+   en armlängds avstånd: siffran först, stapeln som form, graden sist. */
+.timmar { display: flex; gap: 6px; margin: 12px 0 0; }
+.timme {
+  flex: 1 1 0; min-width: 0; display: flex; flex-direction: column;
+  align-items: center; gap: 3px; padding: 8px 2px 7px;
+  border-radius: var(--radie-s); background: var(--bak-2);
+}
+.timme.kor { background: var(--klubb-mjuk); }
+.timme.stopp { background: var(--varning-mjuk); }
+.timme strong { font-size: 15px; letter-spacing: -.02em; }
+.timme .stapel { width: 6px; border-radius: 3px; background: var(--text-svagare); }
+.timme.kor .stapel { background: var(--klubb); }
+.timme.stopp .stapel { background: var(--varning); }
+
+/* Brickan sitter i fältets etikett och säger varifrån siffran kommer.
+   Den får inte trycka upp texten – etiketten är en rad, inte två. */
+.matvarden .falt > span { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.matvarden .falt + .falt { margin-top: 10px; }
+.nobryt { white-space: nowrap; flex: none; }
+.rondavvikelse {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 11px 12px; margin: 0 0 10px;
+  border: 1px solid var(--fara-mjuk); border-radius: var(--radie-s);
+  background: color-mix(in srgb, var(--fara-mjuk) 35%, var(--yta));
+}

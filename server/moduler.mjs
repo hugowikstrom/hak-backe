@@ -16,6 +16,7 @@ import { rutter as hjalp } from './api/hjalp.mjs';
 import { rutter as bilder } from './api/bilder.mjs';
 import { rutter as oversikt } from './api/oversikt.mjs';
 import { rutter as sno } from './api/sno.mjs';
+import { rutter as snorond } from './api/snorond.mjs';
 import { rutter as vader } from './api/vader.mjs';
 import { rutter as checklistor } from './api/checklistor.mjs';
 import { rutter as arenden } from './api/arenden.mjs';
@@ -56,7 +57,7 @@ const RUTTER = {
   underhall: underhall,
   incidenter: incident,
   checklistor: [...checklistor, ...kontroll],
-  snolaggning: [...sno, ...vader, ...platser, ...givare],
+  snolaggning: [...sno, ...snorond, ...vader, ...platser, ...givare],
   enheter: [...enheter, ...karta],
   mitt: mitt,
   bemanning: bemanning,

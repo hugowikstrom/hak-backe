@@ -7,7 +7,7 @@
 // Servern avgör ordningen (server/mitt.mjs) – telefonen ritar den.
 import { useState } from 'react';
 import { api, hamtaMedCache } from '../api.js';
-import { useRuta } from '../app.jsx';
+import { minstRoll, useJag, useRuta } from '../app.jsx';
 import { nyRond, synka } from '../ko.js';
 import { Bricka, Post, Tomt, useHamta, useNotis, Vanta } from '../delar.jsx';
 
@@ -36,6 +36,7 @@ const omTid = (minuter) => {
 
 export function Mitt() {
   const { ga } = useRuta();
+  const jag = useJag();
   const notis = useNotis();
   const d = useHamta(() => hamtaMedCache('/api/mitt'));
   const [arbetar, sattArbetar] = useState(null);
@@ -147,6 +148,20 @@ export function Mitt() {
           <h1>Inget just nu</h1>
           <p className="under">{kvot.text || 'Inga pass bokade, inget som väntar.'}</p>
         </section>
+      )}
+
+      {/* Snöläggningsronden ligger överst när man står på pass: den sägs
+          var annan timme hela natten, och ska inte behöva letas upp. */}
+      {(lage === 'pa_pass' || minstRoll(jag, 'backansvarig')) && (
+        <button className="genvag" onClick={() => ga('snorond')}>
+          <span className="fig" aria-hidden="true">◗</span>
+          <span className="txt">
+            <strong>Snöläggningsronden</strong>
+            <span className="liten svag">
+              Säg temperatur, fukt och tryck – eller bara ”inga avvikelser”.
+            </span>
+          </span>
+        </button>
       )}
 
       {/* ---- Ronderna som hör till passet ---- */}

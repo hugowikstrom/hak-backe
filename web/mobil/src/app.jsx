@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api } from './api.js';
 import { laddaRonder, prenumerera, startaSynk } from './ko.js';
+import { startaKo } from './snoronder.js';
 import { Marke, Notiser, useNat, Vanta } from './delar.jsx';
 import { Inlogg } from './sidor/inlogg.jsx';
 import { Hem } from './sidor/hem.jsx';
@@ -11,6 +12,7 @@ import { Mallar } from './sidor/mallar.jsx';
 import { Konto } from './sidor/konto.jsx';
 import { Handelse } from './sidor/handelse.jsx';
 import { Passet } from './sidor/passet.jsx';
+import { Snorond } from './sidor/snorond.jsx';
 import { Mitt } from './sidor/mitt.jsx';
 import { Utlagg } from './sidor/utlagg.jsx';
 import { Kontrollvy } from './kontroll/index.jsx';
@@ -65,6 +67,8 @@ export function App() {
 
   useEffect(() => prenumerera(sattRonder), []);
   useEffect(() => (medlem ? startaSynk() : undefined), [medlem]);
+  // Snöläggningsronder som sagts utan täckning skickas när den kommer igen.
+  useEffect(() => (medlem ? startaKo() : undefined), [medlem]);
 
   // Telefonens bakåtknapp ska stänga vyn, inte appen.
   useEffect(() => {
@@ -142,7 +146,7 @@ export function App() {
 
   const Sida = {
     mitt: Mitt, hem: Hem, rond: Rond, historik: Historik, mallar: Mallar, konto: Konto,
-    handelse: Handelse, passet: Passet, utlagg: Utlagg,
+    handelse: Handelse, passet: Passet, utlagg: Utlagg, snorond: Snorond,
   }[vy.namn] || Mitt;
 
   // Fyra flikar för en medlem. Den som har ansvar för backen får de två
@@ -170,7 +174,7 @@ export function App() {
         <Notiser>
           <div className="skal">
             <header className="topp">
-              {['rond', 'mall', 'handelse', 'utlagg'].includes(vy.namn) ? (
+              {['rond', 'mall', 'handelse', 'utlagg', 'snorond'].includes(vy.namn) ? (
                 <button className="tillbaka" onClick={tillbaka} aria-label="Tillbaka">‹</button>
               ) : null}
               {/* Under en rond är det checklistan man är inne i, inte
@@ -178,6 +182,8 @@ export function App() {
               <div className="marke">
                 {vy.namn === 'rond' ? (
                   <span>{ronder.find((r) => r.lokalId === vy.lokalId)?.mallnamn || 'Kontroll'}</span>
+                ) : vy.namn === 'snorond' ? (
+                  <span>Snöläggningsronden</span>
                 ) : (
                   <>
                     <Marke storlek={34} />

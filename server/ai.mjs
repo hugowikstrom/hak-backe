@@ -131,17 +131,44 @@ export function stadaJson(s) {
 const SIFFEROND = {
   noll: 0, ett: 1, tva: 2, 'två': 2, tre: 3, fyra: 4, fem: 5, sex: 6, sju: 7,
   atta: 8, 'åtta': 8, nio: 9, tio: 10, elva: 11, tolv: 12, tretton: 13, fjorton: 14, femton: 15,
+  sexton: 16, sjutton: 17, arton: 18, aderton: 18, nitton: 19,
+};
+
+/**
+ * Tiotalen, och sammansättningarna de bildar. Snöläggningsronden talar om
+ * fuktighet i procent, och "åttiofem procent" är inte ett ord som får bli
+ * en siffra först när någon skriver det med handskarna av.
+ */
+const TIOTAL = {
+  tjugo: 20, trettio: 30, fyrtio: 40, fyratio: 40, femtio: 50,
+  sextio: 60, sjuttio: 70, 'åttio': 80, attio: 80, nittio: 90,
+};
+// Entalet i en sammansättning: här är "ett" entydigt ett tal.
+const ENTAL = {
+  ett: 1, en: 1, 'två': 2, tva: 2, tre: 3, fyra: 4, fem: 5,
+  sex: 6, sju: 7, 'åtta': 8, atta: 8, nio: 9,
 };
 
 // \b duger inte: det räknar å, ä och ö som ordgränser, så "två" aldrig
 // hade matchat. Lookaround på bokstav eller siffra gör det rätt.
-const ORDGRANS = new RegExp(
-  `(?<![\\p{L}\\d])(${Object.keys(SIFFEROND).join('|')})(?![\\p{L}\\d])`,
-  'gu'
+const ordgrans = (kropp) => new RegExp(`(?<![\\p{L}\\d])(?:${kropp})(?![\\p{L}\\d])`, 'gu');
+
+const ORDGRANS = ordgrans(`(?<enkel>${Object.keys(SIFFEROND).join('|')})`);
+// Tiotalet först, annars hade "åttio" i "åttiofem" ätits upp på egen hand.
+const SAMMANSATT = ordgrans(
+  `(?<tiotal>${Object.keys(TIOTAL).join('|')})(?<ental>${Object.keys(ENTAL).join('|')})?`
 );
+const HUNDRA = ordgrans('(?<hundra>hundra|etthundra|ett hundra)');
 
 export const siffror = (text) =>
-  String(text).toLowerCase().replace(ORDGRANS, (ord) => String(SIFFEROND[ord]));
+  String(text)
+    .toLowerCase()
+    .replace(HUNDRA, '100')
+    .replace(SAMMANSATT, (_, ...rest) => {
+      const g = rest.at(-1);
+      return String(TIOTAL[g.tiotal] + (g.ental ? ENTAL[g.ental] : 0));
+    })
+    .replace(ORDGRANS, (_, ...rest) => String(SIFFEROND[rest.at(-1).enkel]));
 
 /**
  * Hittar utrustningen som talet syftar på, men bara när det är entydigt.
