@@ -7,7 +7,8 @@
 // Servern avgör ordningen (server/mitt.mjs) – telefonen ritar den.
 import { useState } from 'react';
 import { api, hamtaMedCache } from '../api.js';
-import { minstRoll, useJag, useRuta } from '../app.jsx';
+import { minstRoll, useJag, useModul, useRuta } from '../app.jsx';
+import { Jourknapp } from '../jour.jsx';
 import { nyRond, synka } from '../ko.js';
 import { Bricka, Post, Tomt, useHamta, useNotis, Vanta } from '../delar.jsx';
 
@@ -38,6 +39,7 @@ export function Mitt() {
   const { ga } = useRuta();
   const jag = useJag();
   const notis = useNotis();
+  const harJour = useModul('jour');
   const d = useHamta(() => hamtaMedCache('/api/mitt'));
   const [arbetar, sattArbetar] = useState(null);
   // Fyra ronder räcker på skärmen; resten bakom ett tryck.
@@ -149,6 +151,10 @@ export function Mitt() {
           <p className="under">{kvot.text || 'Inga pass bokade, inget som väntar.'}</p>
         </section>
       )}
+
+      {/* Jouren står nära toppen av samma skäl som ronden: när man behöver
+          den har något redan gått sönder, och då letar man inte. */}
+      {harJour && <Jourknapp />}
 
       {/* Snöläggningsronden ligger överst när man står på pass: den sägs
           var annan timme hela natten, och ska inte behöva letas upp. */}

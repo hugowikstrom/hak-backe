@@ -22,12 +22,18 @@ export const minstRoll = (m, roll) => (RANG[m?.roll] ?? 0) >= RANG[roll];
 
 const JagKontext = createContext(null);
 export const useJag = () => useContext(JagKontext);
+
+// Vilka moduler föreningen har på. En knapp till en avstängd modul är
+// värre än ingen knapp: den lovar något som svarar 404.
+const ModulKontext = createContext([]);
+export const useModul = (nyckel) => useContext(ModulKontext).includes(nyckel);
 const RutaKontext = createContext({ ga: () => {} });
 export const useRuta = () => useContext(RutaKontext);
 
 export function App() {
   const [medlem, sattMedlem] = useState(undefined);
   const [forening, sattForening] = useState(null);
+  const [moduler, sattModuler] = useState([]);
   // Värdnamnet väljer vy. Ett sparat val vinner, så att den som hittat
   // hit från fel adress slipper leta tillbaka.
   const [kontrollvy] = useState(() => {
@@ -57,12 +63,19 @@ export function App() {
   }, [kontrollvy]);
 
   const [vy, sattVy] = useState({ namn: 'mitt' });
+  const [landat, sattLandat] = useState(false);
   const [ronder, sattRonder] = useState(laddaRonder);
   const online = useNat();
 
   useEffect(() => {
     api.hamta('/api/jag').then((d) => sattMedlem(d.medlem)).catch(() => sattMedlem(null));
-    api.hamta('/api/plattform').then((d) => sattForening(d.forening)).catch(() => {});
+    api
+      .hamta('/api/plattform')
+      .then((d) => {
+        sattForening(d.forening);
+        sattModuler((d.moduler || []).map((m) => m.nyckel ?? m));
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => prenumerera(sattRonder), []);
@@ -77,12 +90,32 @@ export function App() {
     return () => window.removeEventListener('popstate', vid);
   }, []);
 
+  /**
+   * Var en inloggning landar i appen.
+   *
+   * Webben har sidor med adresser; appen har vyer. `medlem.startsida` är en
+   * adress, och den här tabellen är översättningen. Står adressen inte här
+   * landar man på Mitt, som förut – en okänd startsida får aldrig ge en tom
+   * skärm.
+   */
+  const STARTVY = { '/snolaggning': 'snorond', '/jour': 'mitt' };
+
   const ga = useCallback((namn, data = {}) => {
     const ny = { namn, ...data };
     window.history.pushState({ vy: ny }, '');
     sattVy(ny);
   }, []);
   const tillbaka = useCallback(() => window.history.back(), []);
+
+  // Landningen sker en gång, när medlemmen är känd. Byter man vy sedan ska
+  // appen inte dra tillbaka en dit hen kom ifrån.
+  useEffect(() => {
+    if (landat || !medlem) return;
+    sattLandat(true);
+    const vald = STARTVY[medlem.startsida];
+    if (vald && vald !== 'mitt') ga(vald);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [medlem, landat]);
 
   if (medlem === undefined) return <Vanta>Startar …</Vanta>;
   if (!medlem) return <Inlogg klar={sattMedlem} kontrollvy={kontrollvy} />;
@@ -98,6 +131,7 @@ export function App() {
     const Egen = { rond: Rond, konto: Konto, handelse: Handelse, utlagg: Utlagg }[vy.namn];
     return (
       <JagKontext.Provider value={medlem}>
+        <ModulKontext.Provider value={moduler}>
         <RutaKontext.Provider value={{ vy, ga, tillbaka }}>
           <Notiser>
             {/* Kontrollvyn monteras alltid: lämnar man ronden ska man
@@ -136,6 +170,7 @@ export function App() {
             ) : null}
           </Notiser>
         </RutaKontext.Provider>
+        </ModulKontext.Provider>
       </JagKontext.Provider>
     );
   }
@@ -170,6 +205,7 @@ export function App() {
 
   return (
     <JagKontext.Provider value={medlem}>
+      <ModulKontext.Provider value={moduler}>
       <RutaKontext.Provider value={{ vy, ga, tillbaka }}>
         <Notiser>
           <div className="skal">
@@ -224,6 +260,7 @@ export function App() {
           </div>
         </Notiser>
       </RutaKontext.Provider>
+      </ModulKontext.Provider>
     </JagKontext.Provider>
   );
 }

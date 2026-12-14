@@ -10,7 +10,8 @@
 // man hunnit trycka på någonting.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, NatverksFel } from '../api.js';
-import { useRuta } from '../app.jsx';
+import { useModul, useRuta } from '../app.jsx';
+import { Jourknapp } from '../jour.jsx';
 import { Bricka, Omrade, Text, Val, useHamta, useNotis, Vanta } from '../delar.jsx';
 import { klockslag, useInspelning } from '../../../delad/inspelning.js';
 import { koa, laddaVantande, prenumerera, skicka, tom } from '../snoronder.js';
@@ -82,6 +83,10 @@ export function Snorond() {
   const [rond, sattRond] = useState(null);
   const [klart, sattKlart] = useState(null);
   const [vantande, sattVantande] = useState(laddaVantande);
+  // Sades "ring jour" öppnas jourarket i stället för en rond. Räknaren gör
+  // att det öppnas igen om man säger det en andra gång.
+  const [jourrop, sattJourrop] = useState(0);
+  const harJour = useModul('jour');
 
   const fragestrang = pos ? `?lat=${pos.lat}&lon=${pos.lon}${pos.hojd != null ? `&hojd=${pos.hojd}` : ''}` : '';
   const lage = useHamta(() => api.hamta(`/api/snorond/lage${fragestrang}`), [fragestrang]);
@@ -100,6 +105,13 @@ export function Snorond() {
     try {
       const r = await api.skapa('/api/snorond/tal', { ...kropp, kalla: 'mobil' });
       if (r.stt_fel) notis(`Ljudet sparades men kunde inte skrivas av: ${r.stt_fel}`, 'fel');
+      // "Ring jour" är inte en rond. Då kommer numret fram i stället.
+      if (r.jour) sattJourrop((n) => n + 1);
+      if (!r.rond) {
+        mik.nollstall();
+        sattText('');
+        return;
+      }
       sattRond(r);
     } catch (e) {
       if (e instanceof NatverksFel) {
@@ -218,6 +230,11 @@ export function Snorond() {
             rows={3}
             placeholder="Minus sju komma två grader, 85 procent fukt, 36 bar på vattnet och 7 bar luft."
           />
+          {harJour && (
+            <p className="liten svag" style={{ margin: '-4px 0 10px' }}>
+              Säger du ”ring jour” kommer numret fram i stället för en rond.
+            </p>
+          )}
           {!!text.trim() && (
             <button className="knapp stor primar" onClick={() => beratta({})} disabled={!!steg}>
               {steg || 'Fortsätt'}
@@ -231,6 +248,13 @@ export function Snorond() {
           )}
         </div>
       </section>
+
+      {harJour && (
+        <Jourknapp
+          oppenFran={jourrop || null}
+          stangd={() => sattJourrop(0)}
+        />
+      )}
 
       {!!d?.forra && <Forra forra={d.forra} />}
     </>

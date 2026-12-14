@@ -1257,3 +1257,19 @@ table.data tr.sakerhetsrad { background: color-mix(in srgb, var(--fara) 5%, tran
 /* Anläggningens egen etikett läggs ovanför nålen. En givare står ofta
    nästan på samma punkt, och då skriver två etiketter över varandra. */
 .kartnal[data-over='1'] .nalnamn { top: auto; bottom: 18px; }
+
+/* Raden som gäller just nu. Jourschemat läses för att hitta den – den ska
+   inte behöva letas upp genom att jämföra datum i huvudet. */
+.tabell tr.aktuell > td { background: var(--klubb-mjuk); }
+
+/* Deltagarna i en jourrotation. `.kryssrad` är en rad med några få val;
+   här är det hela matrikeln, och då måste listan brytas och kunna rullas –
+   annars växer lådan ut ur fönstret och knappen går inte att nå. */
+.jourdeltagare {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 4px 12px; max-height: 240px; overflow: auto;
+  padding: 8px; border: 1px solid var(--ram); border-radius: var(--radie-s);
+}
+.jourdeltagare label { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.jourdeltagare label.svag { opacity: .55; }
+.jourdeltagare input { width: 17px; height: 17px; flex: none; }

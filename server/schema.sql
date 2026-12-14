@@ -1361,3 +1361,30 @@ CREATE TABLE IF NOT EXISTS givare (
   UNIQUE(kalla, extern_id)
 );
 CREATE INDEX IF NOT EXISTS idx_givare_roll ON givare(roll, aktiv);
+
+-- ---------------------------------------------------------------------------
+-- Jour
+-- ---------------------------------------------------------------------------
+
+-- Vem man ringer när något går sönder, och när.
+--
+-- Egen tabell och inte ett `pass`: bemanningspassen är positioner i backen
+-- med kvoter och rättviseviktning, och de handlar om vem som *arbetar*.
+-- Jouren handlar om vem som svarar i telefon, löper över dygn, och kan vara
+-- någon som inte är medlem – liftleverantörens egen jour är inte en volontär.
+--
+-- Tiderna är lokal tid som text, "YYYY-MM-DD HH:MM". De jämförs som text,
+-- och då kan ingen tidszonsmatematik flytta ett nattpass till fel dygn.
+CREATE TABLE IF NOT EXISTS jourpass (
+  id           INTEGER PRIMARY KEY,
+  fran         TEXT NOT NULL,
+  till         TEXT NOT NULL,
+  medlem_id    INTEGER REFERENCES medlem(id) ON DELETE SET NULL,
+  namn         TEXT,                              -- när jouren inte är en medlem
+  telefon      TEXT,                              -- åsidosätter medlemmens nummer
+  slag         TEXT NOT NULL DEFAULT 'ordinarie', -- ordinarie | reserv
+  anteckning   TEXT,
+  skapad       TEXT NOT NULL DEFAULT (datetime('now')),
+  skapad_av_id INTEGER REFERENCES medlem(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_jourpass_tid ON jourpass(fran, till);

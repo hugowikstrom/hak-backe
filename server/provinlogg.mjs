@@ -58,6 +58,17 @@ export const PROVKONTON = [
     beskrivning: 'Dagens drift: ronder, ärenden och bemanning',
   },
   {
+    // Går raka vägen in i snöläggningsronden. Den som ska prova att säga
+    // ronden ska inte behöva leta sig dit genom en meny först – och den
+    // som går vallen hela natten vill inte heller göra det.
+    anvandarnamn: 'autorond',
+    namn: 'Autorond (prov)',
+    roll: 'backansvarig',
+    text: 'Autorond',
+    beskrivning: 'Rakt in i snöläggningsronden: säg den, läs igenom, bekräfta',
+    startsida: '/snolaggning',
+  },
+  {
     // Kontrollvyns konto. Visas inte i provrutan – vyn har ingen, och
     // den som öppnar checkproof.nattviken.com skriver numret han redan
     // kan utantill.

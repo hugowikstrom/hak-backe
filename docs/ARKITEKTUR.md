@@ -201,6 +201,50 @@ Varje siffra på granskningsskärmen bär varifrån den kommer: *sagt*,
 bekräftar ska se skillnad på vad hen själv sagt och vad appen fyllt i, utan
 att leta.
 
+## Jouren
+
+Frågan ställs klockan två på natten, av någon som står vid en trasig pump
+och inte vet vems vecka det är. Svaret måste vara ett namn och ett nummer,
+eller ett ärligt besked om att ingen är schemalagd. Tre regler håller
+`server/jour.mjs` fast vid:
+
+**Reserven är inte jour.** Klubbens stående nummer (`installning`-nycklarna
+`jour_reserv_namn` och `jour_reserv_telefon`) visas när schemat har en
+lucka, men svaret säger att det *är* en lucka. Den som ringer ska veta om
+hen väcker någon som väntat sig samtalet eller någon som inte gjort det.
+
+**Ett namn utan nummer är inget svar.** Står någon i schemat utan telefon
+sägs det rakt ut, och den man pekas vidare till är nästa i ordningen. Därför
+vägrar `/api/jour` också att lägga in ett pass som inte går att ringa.
+
+**Tiden jämförs som text.** `jourpass.fran` och `.till` är lokal tid skriven
+som `"YYYY-MM-DD HH:MM"`, precis som allt annat i appen. Texten sorterar som
+tiden gör, och då kan ingen tidszonsmatematik flytta ett nattpass till fel
+dygn.
+
+Jourpassen är en egen tabell och inte `pass`. Bemanningspassen är positioner
+i backen med kvoter och rättviseviktning och handlar om vem som *arbetar*;
+jouren handlar om vem som *svarar i telefon*, löper över dygn, och kan vara
+någon som inte är medlem – liftleverantörens egen jour är ingen volontär.
+
+`luckor()` visar hålen innan natten hittar dem. En reserv räknas inte som
+täckning: den backar upp någon som finns. Den sista luckan löper till
+horisonten och märks `slutet: true`, för "997 timmar utan jour" är ingen
+upplysning – "efter den här tiden är inget inlagt" är det.
+
+### Knappen
+
+`Jourknapp` i mobilappen **ringer inte**. Den visar vem som har jour och
+vilket nummer det är; samtalet startar först när man trycker på numret.
+Knappen måste hållas inne 700 ms, och ringen fylls medan man håller, så att
+en ficka inte väcker någon klockan tre. Tangentbord kommer förbi hållkravet
+med Enter – spärren finns mot fickor, inte mot folk.
+
+Säger man ”ring jour” i ronden känner `jourfraga()` igen det. Sades bara
+det skapas ingen rond; sades det mitt i en rond skrivs ronden *och* numret
+följer med svaret. "Jag ringde jouren i går" är en rapport om något som
+hänt och räknas inte som en begäran.
+
 ## Position och maskin
 
 Den viktigaste skillnaden i hela anläggningsdelen, och den som är lättast

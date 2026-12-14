@@ -82,6 +82,16 @@ export const MODULDATA = [
     sidor: [{ nyckel: 'checklistor', grupp: 'backen', text: 'Checklistor', stig: '/checklistor' }],
   },
   {
+    // Vem man ringer när något går sönder. Egen modul, för en klubb som
+    // bara har dagöppet med folk på plats behöver ingen jour – och en som
+    // har det behöver den oavsett om den tillverkar snö.
+    nyckel: 'jour',
+    namn: 'Jour',
+    beskrivning: 'Jourschema och jourknappen: vem som svarar i telefon, och när',
+    beroenden: ['anlaggning'],
+    sidor: [{ nyckel: 'jour', grupp: 'backen', text: 'Jour', stig: '/jour' }],
+  },
+  {
     nyckel: 'snolaggning',
     namn: 'Snöläggning',
     beskrivning: 'Mätningar, wetbulb och väderprognos',

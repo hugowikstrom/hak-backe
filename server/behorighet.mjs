@@ -228,13 +228,13 @@ export const ARBETSYTOR = {
     namn: 'Anläggningen',
     beskrivning: 'Snöläggning, utrustning och backens skick',
     sidor: ['snolaggning', 'enheter', 'snoplan', 'checklistor', 'journal', 'underhall', 'arenden', 'incidenter',
-      'bemanning', 'rapporter', 'register', 'utlagg', 'ideer', 'mina'],
+      'jour', 'bemanning', 'rapporter', 'register', 'utlagg', 'ideer', 'mina'],
   },
   back: {
     namn: 'Backen',
     beskrivning: 'Dagens drift: bemanning, ronder och ärenden',
     sidor: ['bemanning', 'snoplan', 'checklistor', 'journal', 'arenden', 'incidenter', 'snolaggning',
-      'enheter', 'underhall', 'utlagg', 'ideer', 'mina'],
+      'enheter', 'underhall', 'jour', 'utlagg', 'ideer', 'mina'],
   },
   kiosk: {
     namn: 'Kiosken',

@@ -9,7 +9,7 @@
 // Ronden äger ingen egen tabell. Mätvärdena hör hemma i `matning`,
 // berättelsen i `driftpost` med slag `rond`, och avvikelser blir ärenden.
 // Journalen pekar på ronden; den är inte en kopia av den.
-import { alla, en, kor, spara, uppdatera } from '../db.mjs';
+import { aktuellForening, alla, en, kor, spara, uppdatera } from '../db.mjs';
 import { aiPa, matchaUtrustning, tolka, utrustningskandidater } from '../ai.mjs';
 import { fel, heltal, num, rutt, svar, txt } from '../http.mjs';
 import { sparaLjud, talPa, transkribera } from '../tal.mjs';
@@ -19,6 +19,9 @@ import { kompletteraMatning, klartecken, wetbulb } from '../snoteknik.mjs';
 import { nu } from '../tid.mjs';
 import { skapaArende } from './arenden.mjs';
 import { uppmatt } from './givare.mjs';
+import { nulage as jourNulage } from './jour.mjs';
+import { jourfraga } from '../jour.mjs';
+import { modulPa } from '../moduldata.mjs';
 import {
   DRIFTFALT, GRANSER, VADERFALT, nastaOmslag, sammanfatta, tal, utkast, valjPosition,
 } from '../snorond.mjs';
@@ -303,6 +306,21 @@ export const rutter = [
     }
     if (!transkript && !ljudfil) throw fel(400, 'Spela in eller skriv något först');
 
+    // "Ring jour" är inte en rond. Sades bara det ska ingen mätning och
+    // inget utkast uppstå av det – bara numret fram. Sades det mitt i en
+    // rond gäller båda: ronden skrivs, och jouren följer med svaret.
+    //
+    // Har klubben ingen jourmodul är "ring jour" bara ord i ronden. Att
+    // tysta ronden då hade kastat bort det någon sagt, för ett svar appen
+    // ändå inte kan ge.
+    const jour = modulPa(aktuellForening(), 'jour')
+      ? jourfraga(transkript)
+      : { begard: false, enbart: false };
+    if (jour.begard && jour.enbart) {
+      svar(res, 200, { jour: jourNulage(), rond: null, transkript, stt_fel, tal_pa: talPa() });
+      return;
+    }
+
     const forra = foregaende();
     const forslag = transkript
       ? await byggUtkast({ transkript, forra: forra?.duger_att_kopiera ? forra : null })
@@ -327,6 +345,7 @@ export const rutter = [
       stt_fel,
       ai_fel: forslag?.ai_fel ?? null,
       tal_pa: talPa(),
+      jour: jour.begard ? jourNulage() : null,
     });
   }),
 

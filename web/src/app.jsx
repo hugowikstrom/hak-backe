@@ -28,6 +28,7 @@ import { Journal } from './sidor/journal.jsx';
 import { Incidenter } from './sidor/incidenter.jsx';
 import { Underhall } from './sidor/underhall.jsx';
 import { Snoplan } from './sidor/snoplan.jsx';
+import { Jour } from './sidor/jour.jsx';
 import { Projekt } from './sidor/projekt.jsx';
 import { Utlagg } from './sidor/utlagg.jsx';
 import { Planbok } from './sidor/planbok.jsx';
@@ -48,6 +49,9 @@ const SIDOR = [
   { nyckel: 'incidenter', stig: '/incidenter', text: 'Incidenter', komp: Incidenter, behorighet: 'incident' },
   { nyckel: 'bemanning', stig: '/bemanning', text: 'Bemanning', komp: Bemanning },
   { nyckel: 'snoplan', stig: '/snoplan', text: 'Snöplanering', komp: Snoplan, behorighet: 'bemanning' },
+  // Jouren står utan behörighet med flit: den som går ett pass ska kunna
+  // se vem hen får väcka utan att först få en roll.
+  { nyckel: 'jour', stig: '/jour', text: 'Jour', komp: Jour },
   { nyckel: 'underhall', stig: '/underhall', text: 'Underhåll', komp: Underhall, behorighet: 'anlaggning' },
   { nyckel: 'luckan', stig: '/luckan', text: 'Luckan', komp: Luckan, behorighet: 'kassa' },
   { nyckel: 'kassa', stig: '/kassa', text: 'Kassa', komp: Kassa, behorighet: 'kassa' },

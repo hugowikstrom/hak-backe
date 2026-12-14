@@ -497,3 +497,49 @@ input[type='checkbox'] { width: 24px; height: 24px; min-height: 0; accent-color:
   border: 1px solid var(--fara-mjuk); border-radius: var(--radie-s);
   background: color-mix(in srgb, var(--fara-mjuk) 35%, var(--yta));
 }
+
+/* ---------- Jourknappen ---------- */
+/* Knappen ska synas i mörker och tryckas med vante, men inte av en ficka.
+   Ringen fyller medan man håller, så att det syns att något händer. */
+.jourknapp {
+  display: flex; align-items: center; gap: 14px; width: 100%;
+  padding: 14px 16px; min-height: 76px; text-align: left;
+  border: 2px solid var(--fara); border-radius: var(--radie);
+  background: var(--fara-mjuk); color: var(--fara);
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.jourknapp.haller { background: var(--fara); color: #fff; border-color: var(--fara); }
+.jourknapp .txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.jourknapp .txt strong { font-size: 18px; letter-spacing: -.01em; }
+.jourknapp .txt .liten { opacity: .8; }
+.jourknapp .ring {
+  position: relative; flex: none; width: 46px; height: 46px; display: grid; place-items: center;
+}
+.jourknapp .ring .fyllning {
+  position: absolute; inset: 0; border-radius: 50%;
+  /* Konisk gradient som urtavla: andelen är hur länge man hållit. */
+  background: conic-gradient(currentColor calc(var(--andel, 0) * 360deg), color-mix(in srgb, currentColor 22%, transparent) 0);
+}
+.jourknapp .ring .lur {
+  position: relative; display: grid; place-items: center;
+  width: 36px; height: 36px; border-radius: 50%; font-size: 19px;
+  background: var(--yta); color: var(--fara);
+}
+.jourknapp.haller .ring .lur { background: var(--fara-mjuk); }
+
+/* Numret i arket: den enda ytan som faktiskt startar ett samtal. */
+.jourring {
+  display: flex; align-items: center; gap: 14px;
+  padding: 14px 16px; border-radius: var(--radie); text-decoration: none;
+  background: var(--klubb-ren); color: var(--pa-klubb);
+}
+.jourring .fig { font-size: 26px; }
+.jourring .txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.jourring .txt strong { font-size: 18px; }
+.jourring .txt .num { font-family: var(--mono); font-size: 19px; letter-spacing: .02em; }
+.jourring .txt .liten { opacity: .85; }
+.jourrad {
+  display: flex; align-items: center; gap: 10px;
+  padding: 11px 13px; border-radius: var(--radie-s); text-decoration: none;
+  border: 1px solid var(--ram); background: var(--yta); color: var(--text);
+}
