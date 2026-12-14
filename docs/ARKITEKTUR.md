@@ -229,27 +229,35 @@ inte bara inne på kontosidan. Den som öppnar en länk i en chatt landar där,
 och det är då frågan är relevant. Raden går att vifta bort och kommer då
 inte igen.
 
-## Rondskärmens ordning
+## Rondskärmen
 
-Skärmen man håller i handen när man går vallen är ordnad efter vad man
-behöver veta, i den ordningen:
+Ronden går man med vantar på, i mörker, varannan timme hela natten.
+Skärmen ska kunna läsas på två sekunder och tryckas utan att sikta.
+Därför tre saker, i den ordningen, och inget mer:
 
-1. **Öppna avvikelser**, överst och i rött, allvarligast först. Den som går
-   vallen ska se vad som redan är rapporterat innan hen rapporterar det
-   igen – och ska slippa upptäcka en känd säkerhetsrisk med foten.
-2. **Läget i backen**: våtkulan nu, timme för timme framåt, och
-   **snöläggningsfönstren** – perioderna då det faktiskt går att producera.
-   `produktionsfonster()` svarar på det `nastaOmslag()` inte gör: inte bara
-   när det vänder härnäst, utan hur länge fönstret räcker och hur kallt det
-   blir i det. Ett fönster på fyrtio minuter är inte värt att dra igång för;
-   ett på sex timmar är natten. Ett fönster som räcker prognosen ut får
-   ingen påhittad sluttid – det märks `oppet_slut`.
-3. **Förra ronden**, med värdena som sades sist.
-4. **Det här säger du** – vad ronden ska innehålla, i den ordning det är
-   naturligt att säga det, med förra rondens siffror intill. Står det inte
-   någonstans blir ronden det den som går just den natten råkar komma på.
-5. **Säg ronden**: mikrofonen, ”inga avvikelser”, eller skriv.
-6. **Jourknappen**.
+1. **Öppna avvikelser**, överst och i rött, allvarligast först och bara
+   två. Den som går vallen ska se vad som redan är rapporterat innan hen
+   rapporterar det igen – och ska slippa upptäcka en känd säkerhetsrisk med
+   foten. Fler än två blir en vägg man slutar läsa; resten räknas i
+   rubriken och fälls ut på ett tryck. Datumet står inte med: poängen är
+   att det är trasigt *nu*, inte när någon skrev ner det.
+2. **Temperaturen, och hur länge den håller.** Våtkulan stor, en mening
+   under – "Håller till 04:00 – 5,9 timmar kvar" – och sex timmar framåt
+   som staplar. Det är de två sakerna ronden avgörs på. Fukt, barometer,
+   vind och var prognosen gäller står i granskningen eller under *Mera*.
+3. **Två val.** *Spela in ronden* när något hänt, *Inga avvikelser* när
+   inget hänt. Inget tredje: en knapp till är en knapp att välja bort, och
+   det valet kostar tid man inte har med en slang i handen.
+
+`produktionsfonster()` svarar på det `nastaOmslag()` inte gör: inte bara
+när det vänder härnäst, utan hur länge fönstret räcker och hur kallt det
+blir i det. Ett fönster som räcker prognosen ut får ingen påhittad
+sluttid – det märks `oppet_slut`. Siffrorna används av planeringen; på
+rondskärmen kokas de ner till meningen om hur länge det håller.
+
+Att skriva i stället för att tala, vad ronden ska innehålla, förra rondens
+siffror och var prognosen gäller ligger bakom **Mera**. Allt behövs ibland;
+inget behövs varje gång, och varannan timme hela natten är "ibland" sällan.
 
 ## Jouren
 

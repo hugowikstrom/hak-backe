@@ -33,10 +33,6 @@ const ALLVAR = {
   begransar: 'begränsar driften', kosmetisk: 'kosmetiskt',
 };
 
-const NIVAFARG = {
-  utmarkt: 'ok', mycket_bra: 'ok', bra: 'ok', ok: 'info',
-  marginellt: 'varning', nej: 'fara', okant: '',
-};
 
 const tid = (t) => String(t || '').slice(11, 16);
 // Svenska tal: minustecken och decimalkomma, som i resten av appen.
@@ -146,19 +142,71 @@ export function Snorond() {
 
   return (
     <>
-      {/* Det trasiga först, i rött. Den som går vallen ska se vad som redan
-          är rapporterat innan hen rapporterar det igen – och ska slippa
-          upptäcka en känd säkerhetsrisk med foten. */}
+      {/* Tre saker, i den ordningen: vad som är trasigt, hur kallt det är
+          och hur länge, och vad du ska göra. Allt annat ligger under
+          vikningen eller bakom ett tryck. En rond går man med vantar på,
+          i mörker, varannan timme – skärmen ska kunna läsas på två
+          sekunder. */}
       <Avvikelser poster={d?.avvikelser} />
 
       <Laget lage={d} laddar={lage.laddar} fel={lage.fel} />
 
-      <Positionsrad
-        punkt={d?.punkt}
-        nekad={nekad}
-        fragar={fragar}
-        tillfragad={tillfragad}
-        fraga={fraga}
+      {/* Två val. Spela in när något hänt, och två ord när inget hänt. */}
+      <div className="tvaval">
+        <button
+          className={`valknapp spela ${mik.spelar ? 'spelar' : ''}`}
+          onClick={mik.spelar ? mik.stoppa : mik.starta}
+          disabled={!!steg}
+        >
+          <span className="fig" aria-hidden="true">{mik.spelar ? '■' : '●'}</span>
+          <strong>{mik.spelar ? klockslag(mik.sekunder) : 'Spela in ronden'}</strong>
+          <span className="liten">
+            {mik.spelar ? 'Tryck för att stoppa' : 'Temperatur, tryck, flöde, ändringar'}
+          </span>
+        </button>
+
+        <button
+          className="valknapp inga"
+          onClick={() => beratta({ egen: 'Inga avvikelser.' })}
+          disabled={!!steg || mik.spelar}
+        >
+          <span className="fig" aria-hidden="true">✓</span>
+          <strong>Inga avvikelser</strong>
+          <span className="liten">
+            {d?.forra?.duger_att_kopiera
+              ? `Värdena står kvar från ${tid(d.forra.tid)}`
+              : 'Du får fylla i värdena själv'}
+          </span>
+        </button>
+      </div>
+
+      {mik.ljud && !mik.spelar && (
+        <div className="kolumn">
+          <button className="knapp stor primar" onClick={() => beratta({ ljud: mik.ljud })} disabled={!!steg}>
+            {steg || `Skicka inspelningen (${klockslag(mik.sekunder)})`}
+          </button>
+          <button className="tom mitten" onClick={mik.nollstall} disabled={!!steg}>
+            Spela in igen
+          </button>
+        </div>
+      )}
+
+      {!!steg && (
+        <p className="liten svag mitten" style={{ margin: 0 }}>
+          Avskriften görs på klubbens egen server och tar en stund – ljudet
+          lämnar aldrig huset. Ingen mätning sparas förrän du bekräftat.
+        </p>
+      )}
+
+      {/* Allt nedanför är tyst: det ska finnas, men inte stå i vägen. */}
+      <Mera
+        lage={d}
+        text={text}
+        sattText={sattText}
+        beratta={beratta}
+        steg={steg}
+        harJour={harJour}
+        position={{ punkt: d?.punkt, nekad, fragar, tillfragad, fraga }}
       />
 
       {!!vantande.length && (
@@ -180,62 +228,47 @@ export function Snorond() {
         </section>
       )}
 
-      {!!d?.forra && <Forra forra={d.forra} />}
+      {harJour && (
+        <Jourknapp
+          oppenFran={jourrop || null}
+          stangd={() => sattJourrop(0)}
+        />
+      )}
+    </>
+  );
+}
 
-      {/* Vad ronden ska innehålla. Står det inte någonstans blir ronden
-          det den som går just den natten råkar komma på. */}
-      <Rondlistan forra={d?.forra} />
+/**
+ * Det som inte ryms i två val, bakom ett tryck.
+ *
+ * Att skriva i stället för att tala, vad ronden ska innehålla, förra
+ * rondens siffror och var prognosen gäller. Allt behövs ibland; inget
+ * behövs varje gång, och varannan timme hela natten är "ibland" sällan.
+ */
+function Mera({ lage, text, sattText, beratta, steg, harJour, position }) {
+  const [oppen, sattOppen] = useState(false);
+  const forra = lage?.forra;
 
+  if (!oppen)
+    return (
+      <button className="mera" onClick={() => sattOppen(true)}>
+        Skriv i stället, eller se förra ronden
+        {forra ? ` · ${tid(forra.tid)}` : ''}
+      </button>
+    );
+
+  return (
+    <>
       <section className="kort">
         <header>
-          <h2>Säg ronden</h2>
-          <p className="liten svag" style={{ margin: '4px 0 12px' }}>
-            Temperatur, fukt, tryck och flöde – och vad du ändrat på vilken kanon.
-            Du får läsa igenom innan något sparas.
-          </p>
-        </header>
-        <div className="kropp" style={{ paddingTop: 0 }}>
-          <div className="mikrofon">
-            <button
-              className={`stor ${mik.spelar ? 'spelar' : ''}`}
-              onClick={mik.spelar ? mik.stoppa : mik.starta}
-              disabled={!!steg}
-            >
-              <span className="fig" aria-hidden="true">{mik.spelar ? '■' : '●'}</span>
-              {mik.spelar ? `Spelar in ${klockslag(mik.sekunder)} – tryck för att stoppa` : 'Spela in ronden'}
-            </button>
-            {mik.ljud && !mik.spelar && (
-              <p className="liten">
-                <Bricka farg="ok">Inspelning {klockslag(mik.sekunder)}</Bricka>{' '}
-                <button className="tom" onClick={mik.nollstall}>Spela in igen</button>
-              </p>
-            )}
+          <div className="rad-mellan">
+            <h2>Skriv ronden</h2>
+            <button className="tom" onClick={() => sattOppen(false)}>Dölj</button>
           </div>
-
-          {mik.ljud && !mik.spelar && (
-            <button className="knapp stor primar" onClick={() => beratta({ ljud: mik.ljud })} disabled={!!steg}>
-              {steg || 'Skicka inspelningen'}
-            </button>
-          )}
-
-          <button
-            className="genvag"
-            onClick={() => beratta({ egen: 'Inga avvikelser.' })}
-            disabled={!!steg}
-          >
-            <span className="fig" aria-hidden="true">✓</span>
-            <span className="txt">
-              <strong>Inga avvikelser</strong>
-              <span className="liten svag">
-                {d?.forra?.duger_att_kopiera
-                  ? `Tryck, läs igenom och bekräfta. Tryck och flöde står kvar från ${tid(d.forra.tid)}.`
-                  : 'Tryck, så får du fylla i värdena själv.'}
-              </span>
-            </span>
-          </button>
-
+        </header>
+        <div className="kropp" style={{ paddingTop: 4 }}>
           <Omrade
-            etikett="Eller skriv"
+            etikett=""
             varde={text}
             satt={sattText}
             rows={3}
@@ -251,21 +284,12 @@ export function Snorond() {
               {steg || 'Fortsätt'}
             </button>
           )}
-          {!!steg && (
-            <p className="liten svag mitten" style={{ margin: '8px 0 0' }}>
-              Avskriften görs på klubbens egen server och tar en stund – ljudet
-              lämnar aldrig huset. Ingen mätning sparas förrän du bekräftat.
-            </p>
-          )}
         </div>
       </section>
 
-      {harJour && (
-        <Jourknapp
-          oppenFran={jourrop || null}
-          stangd={() => sattJourrop(0)}
-        />
-      )}
+      <Rondlistan forra={forra} />
+      {!!forra && <Forra forra={forra} />}
+      <Positionsrad {...position} />
     </>
   );
 }
@@ -273,13 +297,14 @@ export function Snorond() {
 /**
  * Det som är trasigt, överst och i rött.
  *
- * Allvarligast först. Fler än tre och listan blir en vägg man slutar läsa –
- * resten räknas i stället, med en väg till ärendelistan.
+ * Allvarligast först, och bara två. Rondskärmen ska gå att läsa på två
+ * sekunder – en vägg av fjorton rader slutar man läsa, och då hjälper
+ * ingen av dem. Resten räknas i rubriken och fälls ut på ett tryck.
  */
 function Avvikelser({ poster }) {
   const [alla, sattAlla] = useState(false);
   if (!poster?.length) return null;
-  const visade = alla ? poster : poster.slice(0, 3);
+  const visade = alla ? poster : poster.slice(0, 2);
   const kvar = poster.length - visade.length;
 
   return (
@@ -293,8 +318,10 @@ function Avvikelser({ poster }) {
             <span className={`prick ${a.allvarlighet}`} aria-hidden="true" />
             <span className="vaxa">
               <strong>{a.titel}</strong>
+              {/* Datumet är borta med flit: poängen är att det är trasigt
+                  nu, inte när någon skrev ner det. Det står i ärendet. */}
               <span className="liten svag">
-                {[ALLVAR[a.allvarlighet] || a.allvarlighet, a.utrustning || a.omrade, String(a.skapad).slice(0, 10)]
+                {[ALLVAR[a.allvarlighet] || a.allvarlighet, a.utrustning || a.omrade]
                   .filter(Boolean)
                   .join(' · ')}
               </span>
@@ -359,6 +386,33 @@ function Rondlistan({ forra }) {
 }
 
 /** Läget just nu: wetbulb, nästa omslag och fyra timmar framåt. */
+function Positionsrad({ punkt, nekad, fragar, tillfragad, fraga }) {
+  return (
+    <section className="kort">
+      <div className="kropp rad" style={{ gap: 10 }}>
+        <span className="fig" aria-hidden="true" style={{ fontSize: 20 }}>⌖</span>
+        <span className="vaxa liten">
+          {fragar ? 'Letar position …' : punkt?.text || 'Prognosen gäller backen.'}
+          {nekad && (
+            <span className="svag"> Telefonen delar ingen position – backens mittpunkt gäller.</span>
+          )}
+        </span>
+        {!tillfragad && !fragar && (
+          <button className="tom nobryt" onClick={fraga}>Min position</button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Temperaturen, och hur länge den håller.
+ *
+ * Det är de två sakerna ronden avgörs på: är det kallt nog just nu, och
+ * hur länge till. Allt annat – fukt, barometer, vind, var prognosen gäller
+ * – står i granskningen eller under Mera. Ett kort man ska kunna läsa med
+ * vantar på, i mörker, utan att stanna.
+ */
 function Laget({ lage, laddar, fel }) {
   if (laddar && !lage) return <Vanta>Hämtar läget …</Vanta>;
   if (fel && !lage) return <div className="meddelande fel">Kunde inte hämta läget: {fel}</div>;
@@ -372,60 +426,26 @@ function Laget({ lage, laddar, fel }) {
   // kilometrar. Går de isär är det mätvärdet som är sant.
   const visat = matt?.wetbulb != null ? matt : null;
   const vk = visat?.wetbulb ?? nu?.wetbulb ?? null;
-  const niva = visat?.klartecken?.niva ?? nu?.klartecken?.niva ?? 'okant';
+  const kor = o?.lage === 'kor';
 
   return (
-    <section className="kort">
-      <header>
-        <div className="rad-mellan">
-          <h2>Läget i backen</h2>
-          <Bricka farg={NIVAFARG[niva] || ''}>
-            {(visat?.klartecken?.text || nu?.klartecken?.text || 'Okänt läge').split('.')[0]}
-          </Bricka>
-        </div>
-      </header>
-      <div className="kropp" style={{ paddingTop: 8 }}>
-        <div className="rad" style={{ alignItems: 'baseline', gap: 8 }}>
-          <strong className="num" style={{ fontSize: 40, letterSpacing: '-0.03em' }}>
-            {vk == null ? '–' : komma(vk)}
-          </strong>
-          <span className="svag">°C wetbulb</span>
-          <span className="liten svag vaxa" style={{ textAlign: 'right' }}>
-            {visat
-              ? `uppmätt i backen, ${visat.antal} ${visat.antal === 1 ? 'givare' : 'givare'}`
-              : p ? 'ur prognosen' : 'ingen källa'}
+    <section className={`kort laget ${kor ? 'kor' : o?.lage === 'stillastaende' ? 'varmt' : ''}`}>
+      <div className="kropp">
+        <div className="grad">
+          <strong className="num">{vk == null ? '–' : komma(vk)}</strong>
+          <span className="enhet">°C<br /><span className="liten svag">våtkula</span></span>
+          <span className="kalla liten svag">
+            {visat ? `${visat.antal} givare i backen` : p ? 'ur prognosen' : 'ingen källa'}
           </span>
         </div>
 
-        {nu && (
-          <p className="liten svag" style={{ margin: '2px 0 10px' }}>
-            Prognosen nu: {komma(nu.temp)} °C, {nu.fukt} % fukt
-            {nu.vind != null ? `, ${komma(nu.vind)} m/s` : ''}
-            {' · '}{p.plats?.namn || 'backen'}
-          </p>
-        )}
-
-        {o && (
-          <div className={`meddelande ${o.slag === 'stopp' ? 'varning' : o.slag === 'start' ? 'ok' : 'info'}`}>
-            <strong>{o.lage === 'kor' ? 'Produktionsläge nu' : o.lage === 'stillastaende' ? 'För varmt nu' : 'Okänt'}</strong>
-            {' – '}{o.text}
-          </div>
-        )}
+        <p className="haller">{hallertext(o)}</p>
 
         {!!p?.h4?.punkter?.length && <Fyra punkter={p.h4.punkter} />}
-
-        {/* Omslaget säger när det vänder härnäst; fönstren säger vad natten
-            räcker till. Den som planerar behöver båda. */}
-        <Fonster fonster={lage.fonster} />
 
         {lage.prognos_fel && (
           <p className="liten varningstext" style={{ margin: '10px 0 0' }}>
             Prognosen kunde inte hämtas: {lage.prognos_fel}
-          </p>
-        )}
-        {!visat && (
-          <p className="liten svag" style={{ margin: '10px 0 0' }}>
-            {matt?.text || 'Backens egna givare svarar inte'} Siffran ovan kommer ur prognosen.
           </p>
         )}
       </div>
@@ -433,13 +453,6 @@ function Laget({ lage, laddar, fel }) {
   );
 }
 
-/**
- * Fyra timmar framåt, timme för timme.
- *
- * Stapeln mäter marginalen ned till stoppgränsen, inte avståndet till noll.
- * En stapel räknad från noll är nästan lika hög varje timme en kall natt och
- * säger då ingenting; marginalen är det som avgör om det är värt att dra på.
- */
 const GRANS = -2.5;
 
 function Fyra({ punkter }) {
@@ -466,68 +479,23 @@ function Fyra({ punkter }) {
   );
 }
 
-function Positionsrad({ punkt, nekad, fragar, tillfragad, fraga }) {
-  return (
-    <section className="kort">
-      <div className="kropp rad" style={{ gap: 10 }}>
-        <span className="fig" aria-hidden="true" style={{ fontSize: 20 }}>⌖</span>
-        <span className="vaxa liten">
-          {fragar ? 'Letar position …' : punkt?.text || 'Prognosen gäller backen.'}
-          {nekad && (
-            <span className="svag"> Telefonen delar ingen position – backens mittpunkt gäller.</span>
-          )}
-        </span>
-        {!tillfragad && !fragar && (
-          <button className="tom nobryt" onClick={fraga}>Min position</button>
-        )}
-      </div>
-    </section>
-  );
-}
-
 /**
- * Snöläggningsfönstren framåt: när det går att producera, och hur länge.
+ * Hur länge det håller, i en mening.
  *
- * Ett fönster på fyrtio minuter är inte värt att dra igång för; ett på sex
- * timmar är natten. Längden är därför lika viktig som starttiden, och den
- * kallaste timmen säger hur mycket snö fönstret faktiskt bär.
+ * Omslaget vet både vilket läge vi står i och när det vänder. Står det
+ * inget omslag inom prognosen sägs det – att utelämna raden hade sett ut
+ * som att den som läser missat något.
  */
-function Fonster({ fonster }) {
-  if (!fonster?.length)
-    return (
-      <p className="liten svag" style={{ margin: '10px 0 0' }}>
-        Prognosen ger inget snöläggningsfönster framåt.
-      </p>
-    );
-  return (
-    <div className="fonster">
-      <span className="rubrik liten svag">Snöläggningsfönster</span>
-      {fonster.map((f) => (
-        <div key={f.fran} className={`fonsterrad ${f.pagar ? 'pagar' : ''}`}>
-          <span className="nar num nobryt">
-            {tid(f.fran)}–{f.oppet_slut ? '' : tid(f.till)}
-          </span>
-          <span className="vaxa liten">
-            {f.pagar && <Bricka farg="ok">pågår</Bricka>}{' '}
-            {f.oppet_slut
-              ? 'håller prognosen ut'
-              : `${f.timmar} ${f.timmar === 1 ? 'timme' : 'timmar'}`}
-            {dagbyte(f) && <span className="svag"> · {dagbyte(f)}</span>}
-          </span>
-          <span className="liten svag num nobryt">{komma(f.kallast)} °C</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** "i natt" eller "i morgon" – bara när fönstret inte ligger i dag. */
-function dagbyte(f) {
-  const idag = new Date().toISOString().slice(0, 10);
-  const d = String(f.fran).slice(0, 10);
-  if (d === idag) return null;
-  const imorgon = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
-  return d === imorgon ? 'i morgon' : d;
+function hallertext(o) {
+  if (!o || o.lage === 'okant') return 'Prognosen räcker inte till för att säga hur länge det håller.';
+  if (o.lage === 'kor')
+    return o.slag === 'stopp'
+      ? `Håller till ${tid(o.tid)} – ${komma(o.om_timmar)} timmar kvar.`
+      : `Håller hela prognosen ut, till ${tid(o.horisont_till)}.`;
+  return o.slag === 'start'
+    ? `För varmt. Går att köra ${tid(o.tid)}, om ${komma(o.om_timmar)} timmar` +
+      (o.varar_timmar ? ` – och håller då ${o.varar_timmar} timmar.` : '.')
+    : `För varmt hela prognosen ut, till ${tid(o.horisont_till)}.`;
 }
 
 function Forra({ forra }) {
