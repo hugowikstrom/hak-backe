@@ -23,7 +23,8 @@ import { nulage as jourNulage } from './jour.mjs';
 import { jourfraga } from '../jour.mjs';
 import { modulPa } from '../moduldata.mjs';
 import {
-  DRIFTFALT, GRANSER, VADERFALT, nastaOmslag, sammanfatta, tal, utkast, valjPosition,
+  DRIFTFALT, GRANSER, VADERFALT, nastaOmslag, produktionsfonster, sammanfatta, tal, utkast,
+  valjPosition,
 } from '../snorond.mjs';
 
 /** Wetbulb ur ronden: den rapporterade om den finns, annars framräknad. */
@@ -63,6 +64,25 @@ export function foregaende() {
       : `Förra ronden är ${alderstext(alder)} gammal – driftvärdena kopieras inte, fyll i dem själv.`,
   };
 }
+
+/**
+ * Det som är trasigt just nu.
+ *
+ * Ligger överst på rondskärmen, i rött. Den som går vallen ska se vad som
+ * redan är rapporterat innan hen rapporterar det igen – och ska slippa
+ * upptäcka en känd säkerhetsrisk med foten.
+ */
+const oppnaAvvikelser = () =>
+  alla(`SELECT a.id, a.titel, a.allvarlighet, a.prioritet, a.status, a.skapad,
+               u.namn AS utrustning, o.namn AS omrade
+          FROM arende a
+          LEFT JOIN utrustning u ON u.id=a.utrustning_id
+          LEFT JOIN omrade o ON o.id=a.omrade_id
+         WHERE a.status NOT IN ('atgardad','stangd')
+         ORDER BY CASE a.allvarlighet
+                    WHEN 'sakerhetsrisk' THEN 0 WHEN 'driftstopp' THEN 1
+                    WHEN 'begransar' THEN 2 ELSE 3 END,
+                  a.prioritet, a.skapad DESC`);
 
 const oppetPass = () =>
   en(`SELECT s.*, m.namn AS ansvarig FROM snopass s
@@ -105,6 +125,10 @@ export async function lage({ lat, lon, hojd } = {}) {
     },
     prognos_fel: p.status === 'rejected' ? String(p.reason?.message || p.reason) : null,
     omslag: nastaOmslag(serie),
+    // Omslaget säger när det vänder härnäst; fönstren säger vad natten
+    // räcker till. Den som planerar behöver båda.
+    fonster: produktionsfonster(serie),
+    avvikelser: oppnaAvvikelser(),
     uppmatt: matt?.lage ?? null,
     uppmatt_fel: m.status === 'rejected' ? String(m.reason?.message || m.reason) : null,
     forra: foregaende(),

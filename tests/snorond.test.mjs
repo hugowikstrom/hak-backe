@@ -29,7 +29,7 @@ process.env.HAK_EPOST_AV = '0';
 
 const {
   avstand, fyllFranForra, harAvvikelse, ingetNytt, lasVarden, nastaOmslag,
-  normalisera, sammanfatta, utkast, valjPosition,
+  normalisera, produktionsfonster, sammanfatta, utkast, valjPosition,
 } = await import('../server/snorond.mjs');
 const { siffror } = await import('../server/ai.mjs');
 
@@ -276,6 +276,62 @@ test('avståndet räknas i meter', () => {
   const d = avstand(BACKEN, { ...BACKEN, lat: BACKEN.lat + 0.01 });
   assert.ok(d > 1090 && d < 1130, `${d} m`);
   assert.equal(avstand(null, BACKEN), null);
+});
+
+// ---------------------------------------------------------------------------
+// Snöläggningsfönstren
+// ---------------------------------------------------------------------------
+
+/** En serie våtkulor, en per timme från klockan 18. */
+const timserie = (wetbulb) =>
+  wetbulb.map((w, i) => {
+    const d = new Date(2026, 11, 14, 18 + i, 0);
+    const p = (n) => String(n).padStart(2, '0');
+    return { tid: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:00`, wetbulb: w };
+  });
+
+test('fönstren är perioderna under gränsen, med längd och kallaste timme', () => {
+  const f = produktionsfonster(timserie([-4, -3.5, -3, -2, -1, -3, -4, -5, -6, -5, -1, 0]), {
+    nu: new Date(2026, 11, 14, 20, 30),
+  });
+  assert.equal(f.length, 2);
+  assert.equal(f[0].pagar, true, 'fönstret man står i kommer först');
+  assert.equal(f[0].fran, '2026-12-14 18:00', 'starttiden är när fönstret började, inte nu');
+  assert.equal(f[0].timmar, 3);
+  assert.equal(f[1].pagar, false);
+  assert.equal(f[1].timmar, 5);
+  assert.equal(f[1].kallast, -6);
+});
+
+test('ett fönster som räcker prognosen ut får ingen påhittad sluttid', () => {
+  // Utan en punkt efter perioden vet vi inte när den tar slut. Att gissa
+  // vore att låta appen lova en natt den inte sett.
+  const f = produktionsfonster(timserie([-1, -4, -5, -6]), { nu: new Date(2026, 11, 14, 18, 30) });
+  assert.equal(f.length, 1);
+  assert.equal(f[0].oppet_slut, true);
+  assert.equal(f[0].till, null);
+  assert.equal(f[0].timmar, null);
+});
+
+test('fönster som redan passerat visas inte', () => {
+  const f = produktionsfonster(timserie([-4, -4, -1, -1, -4, -4]), { nu: new Date(2026, 11, 14, 22, 30) });
+  assert.equal(f.length, 1);
+  assert.equal(f[0].fran, '2026-12-14 22:00');
+});
+
+test('utan prognos finns inga fönster, inte ett tomt löfte', () => {
+  assert.deepEqual(produktionsfonster([]), []);
+  assert.deepEqual(produktionsfonster(null), []);
+  assert.deepEqual(produktionsfonster([{ tid: '2026-12-14 18:00', wetbulb: null }]), []);
+});
+
+test('gränsen är densamma som klartecknet räknar med', () => {
+  // −2,5 är produktionsgränsen i hela appen. En timme precis på gränsen
+  // räknas inte som produktion – marginalen är redan noll.
+  const f = produktionsfonster(timserie([-2.5, -2.6, -2.4]), { nu: new Date(2026, 11, 14, 18, 30) });
+  assert.equal(f.length, 1);
+  assert.equal(f[0].fran, '2026-12-14 19:00');
+  assert.equal(f[0].timmar, 1);
 });
 
 // ---------------------------------------------------------------------------

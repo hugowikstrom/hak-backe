@@ -477,3 +477,54 @@ export function sammanfatta(u) {
   if (u.oforandrat) return `Rond utan avvikelser – ${huvud}`;
   return `Rond – ${huvud}`;
 }
+
+/**
+ * Snöläggningsfönstren: perioderna framåt då våtkulan ligger under gränsen.
+ *
+ * `nastaOmslag` svarar på "när slår det om härnäst". Den som planerar natten
+ * behöver det andra svaret: *vilka* fönster finns, hur långa är de, och hur
+ * kallt blir det i dem. Ett fönster på fyrtio minuter är inte värt att dra
+ * igång för; ett på sex timmar är natten.
+ *
+ * Fönstret som pågår just nu kommer först, och märks `pagar`. Starttiden är
+ * då den timme fönstret faktiskt började, inte nu – annars ser en natt som
+ * varit igång i fem timmar ut som om den nyss börjat.
+ */
+export function produktionsfonster(punkter, { gran = -2.5, nu = new Date(), antal = 4 } = {}) {
+  const serie = (punkter || []).filter((p) => p.wetbulb != null);
+  if (!serie.length) return [];
+  const nuTid = nu.getTime();
+
+  const ut = [];
+  let start = -1;
+  const stang = (slutIndex) => {
+    if (start < 0) return;
+    const period = serie.slice(start, slutIndex);
+    const slut = serie[slutIndex]?.tid ?? null;
+    const kallast = period.reduce((a, p) => (p.wetbulb < a.wetbulb ? p : a), period[0]);
+    ut.push({
+      fran: period[0].tid,
+      // Utan en punkt efter perioden vet vi inte när den tar slut, bara att
+      // den räckte prognosen ut. Att gissa en sluttid vore att hitta på.
+      till: slut,
+      oppet_slut: slut == null,
+      timmar: slut == null ? null : period.length,
+      kallast: Math.round(kallast.wetbulb * 10) / 10,
+      pagar: (tillDatum(period[0].tid)?.getTime() ?? 0) <= nuTid
+        && (slut == null || (tillDatum(slut)?.getTime() ?? 0) > nuTid),
+    });
+    start = -1;
+  };
+
+  for (let k = 0; k < serie.length; k++) {
+    const under = serie[k].wetbulb < gran;
+    if (under && start < 0) start = k;
+    if (!under && start >= 0) stang(k);
+  }
+  if (start >= 0) stang(serie.length);
+
+  // Fönster som redan är över hjälper ingen som står i backen.
+  return ut
+    .filter((f) => f.pagar || (tillDatum(f.fran)?.getTime() ?? 0) > nuTid)
+    .slice(0, antal);
+}

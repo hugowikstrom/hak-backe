@@ -146,6 +146,11 @@ export function Snorond() {
 
   return (
     <>
+      {/* Det trasiga först, i rött. Den som går vallen ska se vad som redan
+          är rapporterat innan hen rapporterar det igen – och ska slippa
+          upptäcka en känd säkerhetsrisk med foten. */}
+      <Avvikelser poster={d?.avvikelser} />
+
       <Laget lage={d} laddar={lage.laddar} fel={lage.fel} />
 
       <Positionsrad
@@ -174,6 +179,12 @@ export function Snorond() {
           </div>
         </section>
       )}
+
+      {!!d?.forra && <Forra forra={d.forra} />}
+
+      {/* Vad ronden ska innehålla. Står det inte någonstans blir ronden
+          det den som går just den natten råkar komma på. */}
+      <Rondlistan forra={d?.forra} />
 
       <section className="kort">
         <header>
@@ -255,9 +266,95 @@ export function Snorond() {
           stangd={() => sattJourrop(0)}
         />
       )}
-
-      {!!d?.forra && <Forra forra={d.forra} />}
     </>
+  );
+}
+
+/**
+ * Det som är trasigt, överst och i rött.
+ *
+ * Allvarligast först. Fler än tre och listan blir en vägg man slutar läsa –
+ * resten räknas i stället, med en väg till ärendelistan.
+ */
+function Avvikelser({ poster }) {
+  const [alla, sattAlla] = useState(false);
+  if (!poster?.length) return null;
+  const visade = alla ? poster : poster.slice(0, 3);
+  const kvar = poster.length - visade.length;
+
+  return (
+    <section className="kort avvikelsekort">
+      <header>
+        <h2>{poster.length === 1 ? 'En öppen avvikelse' : `${poster.length} öppna avvikelser`}</h2>
+      </header>
+      <div className="kropp" style={{ paddingTop: 4 }}>
+        {visade.map((a) => (
+          <p key={a.id} className="avvikelserad">
+            <span className={`prick ${a.allvarlighet}`} aria-hidden="true" />
+            <span className="vaxa">
+              <strong>{a.titel}</strong>
+              <span className="liten svag">
+                {[ALLVAR[a.allvarlighet] || a.allvarlighet, a.utrustning || a.omrade, String(a.skapad).slice(0, 10)]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </span>
+          </p>
+        ))}
+        {kvar > 0 && (
+          <button className="tom" onClick={() => sattAlla(true)}>
+            Visa {kvar} till
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Vad ronden ska innehålla.
+ *
+ * Listan är inte en checklista man bockar av – den är vad man ska prata om,
+ * i den ordning det är naturligt att säga det. Värdena från förra ronden
+ * står intill, för det är dem man jämför med när man står vid tavlan.
+ */
+function Rondlistan({ forra }) {
+  const [oppen, sattOppen] = useState(true);
+  return (
+    <section className="kort rondlistan">
+      <header>
+        <div className="rad-mellan">
+          <h2>Det här säger du</h2>
+          <button className="tom" onClick={() => sattOppen((v) => !v)}>
+            {oppen ? 'Dölj' : 'Visa'}
+          </button>
+        </div>
+      </header>
+      {oppen && (
+        <div className="kropp" style={{ paddingTop: 4 }}>
+          <ol className="rondpunkter">
+            {FALT.slice(0, 5).map(([f, etikett, enhet]) => (
+              <li key={f}>
+                <span className="vaxa">{etikett}</span>
+                <span className="liten svag num nobryt">
+                  {forra?.[f] != null ? `förra: ${komma(forra[f])} ${enhet}` : enhet}
+                </span>
+              </li>
+            ))}
+            <li>
+              <span className="vaxa">Vad du ändrat, och på vilken kanon</span>
+            </li>
+            <li>
+              <span className="vaxa">Avvikelser – det som inte är som det ska</span>
+            </li>
+          </ol>
+          <p className="liten svag" style={{ margin: '8px 0 0' }}>
+            Har ingenting hänt räcker ”inga avvikelser”. Säg bara det du vet –
+            siffror du inte mätt ska inte med.
+          </p>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -316,6 +413,10 @@ function Laget({ lage, laddar, fel }) {
         )}
 
         {!!p?.h4?.punkter?.length && <Fyra punkter={p.h4.punkter} />}
+
+        {/* Omslaget säger när det vänder härnäst; fönstren säger vad natten
+            räcker till. Den som planerar behöver båda. */}
+        <Fonster fonster={lage.fonster} />
 
         {lage.prognos_fel && (
           <p className="liten varningstext" style={{ margin: '10px 0 0' }}>
@@ -382,6 +483,51 @@ function Positionsrad({ punkt, nekad, fragar, tillfragad, fraga }) {
       </div>
     </section>
   );
+}
+
+/**
+ * Snöläggningsfönstren framåt: när det går att producera, och hur länge.
+ *
+ * Ett fönster på fyrtio minuter är inte värt att dra igång för; ett på sex
+ * timmar är natten. Längden är därför lika viktig som starttiden, och den
+ * kallaste timmen säger hur mycket snö fönstret faktiskt bär.
+ */
+function Fonster({ fonster }) {
+  if (!fonster?.length)
+    return (
+      <p className="liten svag" style={{ margin: '10px 0 0' }}>
+        Prognosen ger inget snöläggningsfönster framåt.
+      </p>
+    );
+  return (
+    <div className="fonster">
+      <span className="rubrik liten svag">Snöläggningsfönster</span>
+      {fonster.map((f) => (
+        <div key={f.fran} className={`fonsterrad ${f.pagar ? 'pagar' : ''}`}>
+          <span className="nar num nobryt">
+            {tid(f.fran)}–{f.oppet_slut ? '' : tid(f.till)}
+          </span>
+          <span className="vaxa liten">
+            {f.pagar && <Bricka farg="ok">pågår</Bricka>}{' '}
+            {f.oppet_slut
+              ? 'håller prognosen ut'
+              : `${f.timmar} ${f.timmar === 1 ? 'timme' : 'timmar'}`}
+            {dagbyte(f) && <span className="svag"> · {dagbyte(f)}</span>}
+          </span>
+          <span className="liten svag num nobryt">{komma(f.kallast)} °C</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** "i natt" eller "i morgon" – bara när fönstret inte ligger i dag. */
+function dagbyte(f) {
+  const idag = new Date().toISOString().slice(0, 10);
+  const d = String(f.fran).slice(0, 10);
+  if (d === idag) return null;
+  const imorgon = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+  return d === imorgon ? 'i morgon' : d;
 }
 
 function Forra({ forra }) {

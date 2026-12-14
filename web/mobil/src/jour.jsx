@@ -1,98 +1,126 @@
 // Jourknappen: vem man ringer när något gått sönder.
 //
-// Knappen ringer inte. Den visar vem som har jour och vad numret är, och
-// sedan trycker man själv. Det är skillnaden mellan att väcka rätt person
-// och att råka ringa någon klockan tre på natten med fickan.
+// Knappen bär svaret på sin framsida. Det står Jour, och under det namnet
+// och numret på den som har jour just nu. Den som står vid en trasig pump
+// klockan två på natten ska se vem hen får väcka utan att trycka först.
 //
-// Därför två spärrar, båda avsiktliga:
+// Att ringa kräver att man håller inne knappen. Ringen fylls medan man
+// håller, och när den är full går samtalet. Det är med flit: ett tryck i
+// förbifarten, eller en ficka, ska inte väcka någon klockan tre. Ett kort
+// tryck öppnar i stället detaljerna – de andra numren, nästa jourpass och
+// vad som står på passet.
 //
-//   HÅLL KVAR. Ett tryck i förbifarten öppnar ingenting. Ringen fylls
-//   medan man håller, så att det syns att knappen gör något och hur
-//   långt det är kvar.
-//
-//   INGET NUMMER RINGS AUTOMATISKT. Arket visar namnet, numret och vad
-//   klockan är på jourpasset. Samtalet startar först när man trycker på
-//   numret.
-//
-// Tangentbord kommer förbi hållkravet med Enter: att hålla en knapp är
-// inte något man gör med tangentbord, och spärren finns mot fickor.
+// Tangentbord ringer med Enter utan att hålla. Att hålla en knapp är inte
+// något man gör med tangentbord, och spärren finns mot fickor.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { Ark, Bricka, useNotis, Vanta } from './delar.jsx';
 
 /** Hur länge knappen ska hållas. Lång nog för fickan, kort nog för vanten. */
-const HALL_MS = 700;
+const HALL_MS = 900;
 
 const klocka = (t) => String(t || '').slice(11, 16);
 const dag = (t) => String(t || '').slice(0, 10);
 
-export function Jourknapp({ etikett = 'Ring jour', oppenFran = null, stangd = null }) {
+export function Jourknapp({ oppenFran = null, stangd = null }) {
   const notis = useNotis();
   const [andel, sattAndel] = useState(0);
-  const [oppen, sattOppen] = useState(false);
   const [lage, sattLage] = useState(null);
-  const [hamtar, sattHamtar] = useState(false);
+  const [fel, sattFel] = useState(null);
+  const [oppen, sattOppen] = useState(false);
   const timer = useRef(null);
   const start = useRef(0);
+  const ringde = useRef(false);
 
-  const oppna = useCallback(async () => {
-    sattOppen(true);
-    sattHamtar(true);
+  const hamta = useCallback(async () => {
     try {
       sattLage(await api.hamta('/api/jour/nu'));
+      sattFel(null);
     } catch (e) {
-      notis(`Jourläget kunde inte hämtas: ${e.message}`, 'fel');
-      sattLage(null);
-    } finally {
-      sattHamtar(false);
+      sattFel(e.message);
     }
-  }, [notis]);
+  }, []);
 
-  // Rösten säger "ring jour" – då öppnas samma ark, utan att hålla.
+  // Läget hämtas direkt, för namnet och numret står på knappen. Hämtas det
+  // först när man trycker står knappen tom just när den behövs.
+  useEffect(() => { hamta(); }, [hamta]);
+
+  const ring = useCallback(() => {
+    const r = lage?.ring;
+    if (!r?.lank) {
+      notis(lage ? 'Det finns inget journummer att ringa' : 'Jourläget är inte hämtat ännu', 'fel');
+      sattOppen(true);
+      return;
+    }
+    ringde.current = true;
+    window.location.href = `tel:${r.lank}`;
+  }, [lage, notis]);
+
+  // Rösten säger "ring jour" – då öppnas detaljerna, med numret att trycka
+  // på. Appen ringer inte åt någon utan att handen bett om det.
   useEffect(() => {
-    if (oppenFran) oppna();
+    if (oppenFran) {
+      hamta();
+      sattOppen(true);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [oppenFran]);
 
   const slapp = useCallback(() => {
     cancelAnimationFrame(timer.current);
     timer.current = null;
+    const holl = Date.now() - start.current;
     sattAndel(0);
+    // Kort tryck visar detaljerna; långt tryck har redan ringt.
+    if (start.current && !ringde.current && holl < HALL_MS) sattOppen(true);
+    start.current = 0;
+    ringde.current = false;
   }, []);
 
   const grip = useCallback(
     (e) => {
-      // Bara vänster musknapp och enkelt finger. Ett andra finger ska inte
-      // starta om räkningen.
       if (e.button != null && e.button !== 0) return;
       if (timer.current) return;
+      ringde.current = false;
       start.current = Date.now();
       const tick = () => {
         const a = Math.min(1, (Date.now() - start.current) / HALL_MS);
         sattAndel(a);
         if (a >= 1) {
-          slapp();
-          oppna();
+          cancelAnimationFrame(timer.current);
+          timer.current = null;
+          sattAndel(0);
+          ringde.current = true;
+          start.current = 0;
+          ring();
         } else timer.current = requestAnimationFrame(tick);
       };
       timer.current = requestAnimationFrame(tick);
     },
-    [oppna, slapp]
+    [ring]
   );
 
   useEffect(() => () => cancelAnimationFrame(timer.current), []);
 
   const stang = () => {
     sattOppen(false);
-    sattLage(null);
     stangd?.();
   };
+
+  const r = lage?.ring;
+  const rad = r
+    ? [r.namn, r.nummer]
+    : fel
+      ? ['Jourläget kunde inte hämtas', fel]
+      : lage
+        ? ['Ingen jour är schemalagd', 'Tryck för att se varför']
+        : ['Hämtar …', ''];
 
   return (
     <>
       <button
         type="button"
-        className={`jourknapp ${andel > 0 ? 'haller' : ''}`}
+        className={`jourknapp ${andel > 0 ? 'haller' : ''} ${r ? '' : 'tyst'}`}
         style={{ '--andel': andel }}
         onPointerDown={grip}
         onPointerUp={slapp}
@@ -100,37 +128,42 @@ export function Jourknapp({ etikett = 'Ring jour', oppenFran = null, stangd = nu
         onPointerCancel={slapp}
         onContextMenu={(e) => e.preventDefault()}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            oppna();
-          }
+          if (e.key === 'Enter') { e.preventDefault(); ring(); }
+          if (e.key === ' ') { e.preventDefault(); sattOppen(true); }
         }}
-        aria-label={`${etikett} – håll knappen intryckt`}
+        aria-label={r ? `Jour: ${r.namn}, ${r.nummer}. Håll inne för att ringa.` : 'Jour'}
       >
         <span className="ring" aria-hidden="true">
           <span className="fyllning" />
           <span className="lur">☎</span>
         </span>
         <span className="txt">
-          <strong>{etikett}</strong>
-          <span className="liten">
-            {andel > 0 ? 'Håll kvar …' : 'Håll inne – inget ringer av sig självt'}
-          </span>
+          <span className="etikett">Jour</span>
+          <strong className="namn">{rad[0]}</strong>
+          <span className="num">{rad[1]}</span>
+        </span>
+        <span className="hall liten" aria-hidden="true">
+          {andel > 0 ? 'Håll kvar …' : r ? 'Håll inne för att ringa' : ''}
         </span>
       </button>
 
       {oppen && (
         <Ark titel="Jour" stang={stang}>
-          {hamtar ? <Vanta>Hämtar jourläget …</Vanta> : <Jourark lage={lage} />}
+          {!lage && !fel ? <Vanta>Hämtar jourläget …</Vanta> : <Jourark lage={lage} fel={fel} />}
         </Ark>
       )}
     </>
   );
 }
 
-/** Innehållet i arket: vem, vilket nummer, och hur länge. */
-function Jourark({ lage }) {
-  if (!lage) return <p>Jourläget kunde inte hämtas. Fråga backansvarig vem som har jour.</p>;
+/** Detaljerna: de andra numren, nästa pass och vad som står på passet. */
+function Jourark({ lage, fel }) {
+  if (!lage)
+    return (
+      <p className="meddelande fel" style={{ margin: 0 }}>
+        Jourläget kunde inte hämtas{fel ? `: ${fel}` : ''}. Fråga backansvarig vem som har jour.
+      </p>
+    );
   const { ring, jour, reservnummer, nasta, lucka, utan_nummer, text } = lage;
 
   return (
@@ -152,6 +185,7 @@ function Jourark({ lage }) {
                   ? 'Reserv i schemat'
                   : `Jour till ${dag(ring.till) === dag(lage.nu) ? '' : 'i morgon '}${klocka(ring.till)}`}
             </span>
+            {ring.anteckning && <span className="liten svag">{ring.anteckning}</span>}
           </span>
         </a>
       ) : (
@@ -170,6 +204,7 @@ function Jourark({ lage }) {
             <strong>{p.namn}</strong>{' '}
             {p.slag === 'reserv' && <Bricka>reserv</Bricka>}
             <span className="liten svag"> · {p.nummer}</span>
+            {p.anteckning && <span className="liten svag"><br />{p.anteckning}</span>}
           </span>
           <span aria-hidden="true">☎</span>
         </a>

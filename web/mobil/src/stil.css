@@ -502,18 +502,30 @@ input[type='checkbox'] { width: 24px; height: 24px; min-height: 0; accent-color:
 /* Knappen ska synas i mörker och tryckas med vante, men inte av en ficka.
    Ringen fyller medan man håller, så att det syns att något händer. */
 .jourknapp {
-  display: flex; align-items: center; gap: 14px; width: 100%;
-  padding: 14px 16px; min-height: 76px; text-align: left;
+  display: grid; width: 100%; text-align: left;
+  grid-template-columns: auto 1fr; grid-template-areas: 'ring txt' 'hall hall';
+  align-items: center; gap: 4px 14px;
+  padding: 13px 16px 11px; text-align: left;
   border: 2px solid var(--fara); border-radius: var(--radie);
   background: var(--fara-mjuk); color: var(--fara);
   touch-action: none; user-select: none; -webkit-user-select: none;
 }
 .jourknapp.haller { background: var(--fara); color: #fff; border-color: var(--fara); }
-.jourknapp .txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.jourknapp .txt strong { font-size: 18px; letter-spacing: -.01em; }
-.jourknapp .txt .liten { opacity: .8; }
+/* Utan jour att visa är knappen fortfarande kvar – men den skriker inte. */
+.jourknapp.tyst { border-color: var(--ram); background: var(--yta); color: var(--text); }
+.jourknapp .txt { grid-area: txt; display: flex; flex-direction: column; min-width: 0; }
+.jourknapp .txt .etikett {
+  font-size: 12px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; opacity: .75;
+}
+.jourknapp .txt .namn { font-size: 19px; letter-spacing: -.01em; }
+.jourknapp .txt .num {
+  font-family: var(--mono); font-size: 18px; letter-spacing: .02em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.jourknapp .hall { grid-area: hall; opacity: .75; min-height: 1.2em; }
 .jourknapp .ring {
-  position: relative; flex: none; width: 46px; height: 46px; display: grid; place-items: center;
+  grid-area: ring; position: relative; flex: none; width: 52px; height: 52px;
+  display: grid; place-items: center;
 }
 .jourknapp .ring .fyllning {
   position: absolute; inset: 0; border-radius: 50%;
@@ -522,9 +534,10 @@ input[type='checkbox'] { width: 24px; height: 24px; min-height: 0; accent-color:
 }
 .jourknapp .ring .lur {
   position: relative; display: grid; place-items: center;
-  width: 36px; height: 36px; border-radius: 50%; font-size: 19px;
+  width: 41px; height: 41px; border-radius: 50%; font-size: 21px;
   background: var(--yta); color: var(--fara);
 }
+.jourknapp.tyst .ring .lur { color: var(--text-svag); }
 .jourknapp.haller .ring .lur { background: var(--fara-mjuk); }
 
 /* Numret i arket: den enda ytan som faktiskt startar ett samtal. */
@@ -543,3 +556,39 @@ input[type='checkbox'] { width: 24px; height: 24px; min-height: 0; accent-color:
   padding: 11px 13px; border-radius: var(--radie-s); text-decoration: none;
   border: 1px solid var(--ram); background: var(--yta); color: var(--text);
 }
+
+/* ---------- Rondskärmens tre nya block ---------- */
+
+/* Det trasiga står överst och i rött. Inte för att skrämma, utan för att
+   den som går vallen ska slippa rapportera samma sak en gång till – och
+   slippa upptäcka en känd säkerhetsrisk med foten. */
+.avvikelsekort { border-color: var(--fara); }
+.avvikelsekort > header h2 { color: var(--fara); }
+.avvikelserad {
+  display: flex; align-items: flex-start; gap: 10px; width: 100%;
+  margin: 0; padding: 9px 0; text-align: left;
+}
+.avvikelserad + .avvikelserad { border-top: 1px solid var(--ram); }
+.avvikelserad .vaxa { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.avvikelserad .prick {
+  flex: none; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%;
+  background: var(--text-svagare);
+}
+.avvikelserad .prick.sakerhetsrisk,
+.avvikelserad .prick.driftstopp { background: var(--fara); }
+.avvikelserad .prick.begransar { background: var(--varning); }
+
+/* Fönstren: när det går att producera, och hur länge. */
+.fonster { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; }
+.fonster .rubrik { letter-spacing: .06em; text-transform: uppercase; }
+.fonsterrad {
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 9px; border-radius: var(--radie-s); background: var(--bak-2);
+}
+.fonsterrad.pagar { background: var(--klubb-mjuk); }
+.fonsterrad .nar { font-size: 15px; font-weight: 600; }
+
+/* Vad ronden ska innehålla. Numren gör att man kan hålla räkningen i
+   huvudet medan man går. */
+.rondpunkter { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+.rondpunkter li { display: flex; align-items: baseline; gap: 10px; }

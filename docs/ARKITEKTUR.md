@@ -201,6 +201,28 @@ Varje siffra på granskningsskärmen bär varifrån den kommer: *sagt*,
 bekräftar ska se skillnad på vad hen själv sagt och vad appen fyllt i, utan
 att leta.
 
+## Rondskärmens ordning
+
+Skärmen man håller i handen när man går vallen är ordnad efter vad man
+behöver veta, i den ordningen:
+
+1. **Öppna avvikelser**, överst och i rött, allvarligast först. Den som går
+   vallen ska se vad som redan är rapporterat innan hen rapporterar det
+   igen – och ska slippa upptäcka en känd säkerhetsrisk med foten.
+2. **Läget i backen**: våtkulan nu, timme för timme framåt, och
+   **snöläggningsfönstren** – perioderna då det faktiskt går att producera.
+   `produktionsfonster()` svarar på det `nastaOmslag()` inte gör: inte bara
+   när det vänder härnäst, utan hur länge fönstret räcker och hur kallt det
+   blir i det. Ett fönster på fyrtio minuter är inte värt att dra igång för;
+   ett på sex timmar är natten. Ett fönster som räcker prognosen ut får
+   ingen påhittad sluttid – det märks `oppet_slut`.
+3. **Förra ronden**, med värdena som sades sist.
+4. **Det här säger du** – vad ronden ska innehålla, i den ordning det är
+   naturligt att säga det, med förra rondens siffror intill. Står det inte
+   någonstans blir ronden det den som går just den natten råkar komma på.
+5. **Säg ronden**: mikrofonen, ”inga avvikelser”, eller skriv.
+6. **Jourknappen**.
+
 ## Jouren
 
 Frågan ställs klockan två på natten, av någon som står vid en trasig pump
@@ -234,15 +256,21 @@ upplysning – "efter den här tiden är inget inlagt" är det.
 
 ### Knappen
 
-`Jourknapp` i mobilappen **ringer inte**. Den visar vem som har jour och
-vilket nummer det är; samtalet startar först när man trycker på numret.
-Knappen måste hållas inne 700 ms, och ringen fylls medan man håller, så att
-en ficka inte väcker någon klockan tre. Tangentbord kommer förbi hållkravet
-med Enter – spärren finns mot fickor, inte mot folk.
+`Jourknapp` i mobilappen bär svaret på sin framsida: det står **Jour**, och
+under det namnet och numret på den som har jour just nu. Den som står vid en
+trasig pump klockan två på natten ska se vem hen får väcka utan att trycka
+först – därför hämtas läget när knappen ritas, inte när den trycks.
 
-Säger man ”ring jour” i ronden känner `jourfraga()` igen det. Sades bara
-det skapas ingen rond; sades det mitt i en rond skrivs ronden *och* numret
-följer med svaret. "Jag ringde jouren i går" är en rapport om något som
+Att ringa kräver att man **håller inne** knappen i 900 ms. Ringen fylls
+medan man håller, och när den är full går samtalet. Ett kort tryck öppnar i
+stället detaljerna: de andra numren, nästa jourpass och vad som står på
+passet. Tangentbord ringer med Enter och öppnar detaljerna med mellanslag –
+hållkravet finns mot fickor, inte mot folk.
+
+Säger man ”ring jour” i ronden känner `jourfraga()` igen det, och då öppnas
+detaljerna med numret att trycka på – rösten startar inget samtal åt någon.
+Sades bara det skapas ingen rond; sades det mitt i en rond skrivs ronden
+*och* numret följer med svaret. "Jag ringde jouren i går" är en rapport om något som
 hänt och räknas inte som en begäran.
 
 ## Position och maskin
