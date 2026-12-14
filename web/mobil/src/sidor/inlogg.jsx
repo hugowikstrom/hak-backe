@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { Marke } from '../delar.jsx';
+import { Marke, useInstallera } from '../delar.jsx';
 
 /**
  * Kan webbläsaren maskera ett vanligt textfält?
@@ -136,6 +136,51 @@ export function Inlogg({ klar, kontrollvy }) {
           {kontrollvy ? 'Samma konto som i Backis.' : 'Samma inloggning som i backsystemet.'}
         </p>
       </form>
+      {!kontrollvy && <Installrad />}
+    </div>
+  );
+}
+
+/**
+ * Inbjudan att lägga appen på hemskärmen, på skärmen man faktiskt landar på.
+ *
+ * Den som öppnar en länk i en chatt hamnar i webbläsarens egen ram, med
+ * adressfält och flikar runt omkring. Installerad startar Backis i
+ * helskärm, kommer ihåg inloggningen och fungerar utan täckning – men det
+ * hjälper inte om erbjudandet bara står inne på kontosidan, dit ingen som
+ * är ny går.
+ *
+ * Raden går att vifta bort, och kommer då inte igen.
+ */
+function Installrad() {
+  const installera = useInstallera();
+  const [bortviftad, sattBortviftad] = useState(
+    () => localStorage.getItem('hak-ingen-install') === '1'
+  );
+  if (!installera || bortviftad) return null;
+
+  const vifta = () => {
+    localStorage.setItem('hak-ingen-install', '1');
+    sattBortviftad(true);
+  };
+
+  return (
+    <div className="installrad">
+      <span className="fig" aria-hidden="true">⬇</span>
+      <span className="vaxa">
+        <strong>Lägg Backis på hemskärmen</strong>
+        <span className="liten svag">
+          {installera.slag === 'knapp'
+            ? 'Då startar den i helskärm och fungerar utan täckning.'
+            : 'Dela-knappen nertill → Lägg till på hemskärmen.'}
+        </span>
+      </span>
+      {installera.slag === 'knapp' && (
+        <button type="button" className="primar" onClick={installera.installera}>
+          Lägg till
+        </button>
+      )}
+      <button type="button" className="tom kryssa" onClick={vifta} aria-label="Dölj">✕</button>
     </div>
   );
 }

@@ -137,7 +137,12 @@ export function Konto() {
 
       <section className="kort">
         <div className="kropp kolumn">
-          <a className="knapp full" href="/" target="_blank" rel="noreferrer">Öppna hela backsystemet</a>
+          {/* ?stor=1, inte bara "/": på en telefon skickar roten tillbaka
+              hit, och länken hade blivit en rundgång. Parametern säger att
+              valet är medvetet, och den kommer ihåg sig. */}
+          <a className="knapp full" href="/?stor=1" target="_blank" rel="noreferrer">
+            Öppna hela backsystemet
+          </a>
           <button
             className="fara"
             onClick={async () => {

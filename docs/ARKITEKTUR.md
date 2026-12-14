@@ -201,6 +201,34 @@ Varje siffra på granskningsskärmen bär varifrån den kommer: *sagt*,
 bekräftar ska se skillnad på vad hen själv sagt och vad appen fyllt i, utan
 att leta.
 
+## Vilken klient en telefon möter
+
+Backsystemet under `/` är byggt för en skärm man sitter framför: bred meny,
+tabeller, flera kolumner. På en telefon blir det en hemsida man nyper och
+drar i. Mobilappen under `/mobil/` är samma system gjort för handen – stora
+tryckytor, en sak i taget, och den går att lägga på hemskärmen.
+
+Därför flyttar `web/src/main.jsx` en telefon från roten till appen, innan
+React monterat något så att sidan aldrig hinner blinka förbi. Tre spärrar
+håller det ur vägen:
+
+- **Bara roten.** En länk till `/ekonomi` eller `/jour` visar det den pekar
+  på. Mobilappen har inte alla sidor, och att kasta någon till startskärmen
+  för att hen följde en länk vore sämre än en bred tabell.
+- **Bara telefoner.** Grovt pekdon *och* smal skärm. Ett smalt fönster på en
+  laptop flyttas inte.
+- **Den som valt får behålla sitt val.** `?stor=1` stänger av den och minns
+  det; `?app=1` slår på den igen. Mobilappens kontovy länkar till
+  `/?stor=1` – mot roten hade länken blivit en rundgång.
+
+Kontrollvärdarna påverkas inte: där serverar `server/index.mjs` redan
+mobilklienten på `/`, så den här koden laddas aldrig.
+
+Erbjudandet att lägga appen på hemskärmen står på **inloggningsskärmen**,
+inte bara inne på kontosidan. Den som öppnar en länk i en chatt landar där,
+och det är då frågan är relevant. Raden går att vifta bort och kommer då
+inte igen.
+
 ## Rondskärmens ordning
 
 Skärmen man håller i handen när man går vallen är ordnad efter vad man

@@ -67,8 +67,10 @@ a { color: var(--klubb); }
 .topp.enkel { padding-bottom: 12px; }
 .tillbaka { background: transparent !important; padding: 0 6px !important; font-size: 20px; }
 
-.innehall { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px 14px 20px; -webkit-overflow-scrolling: touch; display: flex; }
-.sida { display: flex; flex-direction: column; gap: 14px; max-width: 640px; margin: 0 auto; width: 100%; }
+/* Tätare än en hemsida, men inte tätare än en vante klarar: luften mellan
+   korten krymper, tryckytorna inuti dem gör det inte. */
+.innehall { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 11px 11px 18px; -webkit-overflow-scrolling: touch; display: flex; }
+.sida { display: flex; flex-direction: column; gap: 11px; max-width: 640px; margin: 0 auto; width: 100%; }
 /* Korten får inte krympas ihop av flexen – då klipper overflow bort innehåll. */
 .sida > * { flex: 0 0 auto; }
 
@@ -264,15 +266,25 @@ input[type='checkbox'] { width: 24px; height: 24px; min-height: 0; accent-color:
 }
 .notis > div.fel { background: var(--fara); color: var(--yta); }
 
+/* Inloggningen ska rymmas på en telefonskärm utan att man drar.
+   `dvh` och inte `%`: med adressfältet framme är den synliga höjden mindre
+   än den procenten tror, och då hamnade knappen under kanten. */
 .inlogg {
-  min-height: 100%; display: flex; flex-direction: column; justify-content: center;
-  gap: 16px; padding: 30px 22px calc(30px + var(--botten));
+  min-height: 100%; min-height: 100dvh;
+  display: flex; flex-direction: column; justify-content: center;
+  gap: 14px; padding: calc(20px + var(--topp)) 20px calc(20px + var(--botten));
   background: linear-gradient(170deg, var(--klubb-ren) 0%, var(--klubb-ren) 42%, var(--bak) 42%, var(--bak) 100%);
 }
-.inlogg .huvud { text-align: center; color: var(--pa-klubb); display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.inlogg .huvud svg { height: 90px; width: auto; }
+.inlogg .huvud { text-align: center; color: var(--pa-klubb); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.inlogg .huvud svg { height: 68px; width: auto; }
+.inlogg .huvud h1 { font-size: 24px; }
 .inlogg .huvud { --marke-motiv: #fff; }
-.inlogg form { background: var(--yta); border-radius: var(--radie-xl); padding: 18px; box-shadow: var(--skugga); display: flex; flex-direction: column; gap: 14px; }
+.inlogg form { background: var(--yta); border-radius: var(--radie-xl); padding: 16px; box-shadow: var(--skugga); display: flex; flex-direction: column; gap: 12px; }
+/* Låga skärmar: logotypen får ge vika före knappen. */
+@media (max-height: 740px) {
+  .inlogg .huvud svg { height: 52px; }
+  .inlogg .huvud p { display: none; }
+}
 
 /* ---------- Rapportera händelse ---------- */
 /* Mikrofonen är sidans tyngsta yta: den används med handskar, i mörker. */
@@ -366,20 +378,31 @@ input[type='checkbox'] { width: 24px; height: 24px; min-height: 0; accent-color:
 .boka:disabled { opacity: .5; }
 
 /* Provinloggning: två knappar som fyller i fälten nedanför. */
+/* Provinloggningarna: fyra val som ska rymmas utan att trycka ner
+   Logga in under skärmkanten. Två i bredd, bara namnet – användarnamnet
+   och koden hamnar ändå i fälten när man trycker, och då ser man dem där.
+   Namnet står kvar under den valda, så man vet vad man loggar in med. */
 .provinlogg {
-  display: flex; flex-direction: column; gap: 8px;
-  padding: 12px; border: 1px solid var(--ram); border-radius: var(--radie);
+  display: grid; grid-template-columns: 1fr 1fr; gap: 7px;
+  padding: 10px; border: 1px solid var(--ram); border-radius: var(--radie);
   background: var(--bak-2);
 }
 .provinlogg .rubrik {
+  grid-column: 1 / -1;
   font-size: 0.7rem; font-weight: 600; letter-spacing: .08em;
   text-transform: uppercase; color: var(--text-svag);
 }
-.provinlogg button { width: 100%; min-height: 48px; font-size: 1rem; }
+.provinlogg button {
+  width: 100%; min-height: 46px; padding: 6px 8px;
+  display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  font-size: 0.95rem; line-height: 1.2; text-align: center;
+}
 .provinlogg button.vald { border-color: var(--klubb); background: var(--klubb-mjuk); color: var(--klubb-djup); }
+/* Användarnamnet syns bara på den valda: fyra rader kod är brus, en är ett kvitto. */
+.provinlogg button small { display: none; font-size: 0.7rem; font-weight: 400; color: var(--text-svag); }
+.provinlogg button.vald small { display: block; }
 .provinlogg .kod { font-size: 0.8rem; color: var(--text-svag); text-align: center; }
-.provinlogg button { flex-direction: column; gap: 2px; }
-.provinlogg button small { font-size: 0.72rem; font-weight: 400; color: var(--text-svag); }
+.provinlogg .fot { grid-column: 1 / -1; }
 
 /* Säkerhetsvalet i punktredigeraren: markerat, med konsekvensen utskriven.
    Den som bockar i rutan stänger av möjligheten att hoppa över punkten. */
@@ -592,3 +615,18 @@ input[type='checkbox'] { width: 24px; height: 24px; min-height: 0; accent-color:
    huvudet medan man går. */
 .rondpunkter { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
 .rondpunkter li { display: flex; align-items: baseline; gap: 10px; }
+
+/* Inbjudan att lägga appen på hemskärmen, på inloggningsskärmen.
+   Den som öppnar en länk i en chatt hamnar i webbläsarens ram; installerad
+   startar Backis i helskärm. Erbjudandet måste stå där den som är ny
+   faktiskt landar, inte inne på kontosidan. */
+.installrad {
+  display: flex; align-items: center; gap: 11px;
+  margin: 16px auto 0; max-width: 420px; width: 100%;
+  padding: 11px 12px; border-radius: var(--radie);
+  border: 1px solid var(--ram); background: var(--yta);
+}
+.installrad .fig { flex: none; font-size: 19px; opacity: .6; }
+.installrad .vaxa { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.installrad .primar { flex: none; min-height: 38px; padding: 0 14px; }
+.installrad .kryssa { flex: none; padding: 0 4px; font-size: 16px; opacity: .5; }
