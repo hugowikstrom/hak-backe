@@ -29,7 +29,7 @@ process.env.HAK_EPOST_AV = '0';
 
 const {
   avstand, fyllFranForra, harAvvikelse, ingetNytt, lasVarden, nastaOmslag,
-  normalisera, produktionsfonster, sammanfatta, utkast, valjPosition,
+  normalisera, produktionsfonster, prognosord, sammanfatta, utkast, valjPosition, vindsektor,
 } = await import('../server/snorond.mjs');
 const { siffror } = await import('../server/ai.mjs');
 
@@ -332,6 +332,101 @@ test('gränsen är densamma som klartecknet räknar med', () => {
   assert.equal(f.length, 1);
   assert.equal(f[0].fran, '2026-12-14 19:00');
   assert.equal(f[0].timmar, 1);
+});
+
+// ---------------------------------------------------------------------------
+// Prognosen i ord
+// ---------------------------------------------------------------------------
+
+/** En timserie med våtkula och vad man nu vill lägga på varje timme. */
+const vader = (wetbulb, extra = []) =>
+  wetbulb.map((w, i) => {
+    const d = new Date(2026, 11, 14, 20 + i, 0);
+    const p = (n) => String(n).padStart(2, '0');
+    return {
+      tid: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:00`,
+      wetbulb: w,
+      ...(extra[i] || {}),
+    };
+  });
+
+const NU = new Date(2026, 11, 14, 20, 30);
+const ord = (punkter) => prognosord(punkter, { nu: NU });
+
+test('vindens sektor säger varifrån luften kommer', () => {
+  assert.deepEqual(vindsektor(350), { namn: 'nordlig', karaktar: 'kall', grader: 350 });
+  assert.deepEqual(vindsektor(10), { namn: 'nordlig', karaktar: 'kall', grader: 10 });
+  assert.deepEqual(vindsektor(190), { namn: 'sydlig', karaktar: 'mild', grader: 190 });
+  // Ost och väst är varken eller – och ska inte påstås vara något.
+  assert.equal(vindsektor(90).karaktar, null);
+  assert.equal(vindsektor(270).karaktar, null);
+  assert.equal(vindsektor(null), null);
+  assert.equal(vindsektor('nordlig'), null);
+});
+
+test('stabil kyla sägs som stabil', () => {
+  const r = ord(vader([-5.9, -5.6, -5.4, -5.2, -5, -4.8, -4.6, -4.5, -4.4, -4.3, -4.2, -4.1, -4]));
+  assert.match(r[0], /Stabilt produktionsläge 12 timmar framåt/);
+});
+
+test('när det vänder sägs när', () => {
+  const r = ord(vader([-4, -3.5, -3, -2.6, -2, -1.5, -1]));
+  assert.match(r[0], /Håller 4 timmar till, sedan för varmt/);
+  const kallt = ord(vader([-1, -1.5, -2, -2.6, -3, -4, -5]));
+  assert.match(kallt[0], /För varmt 3 timmar till, sedan går det att köra/);
+});
+
+test('en front är en snabb uppgång, och den sägs', () => {
+  const r = ord(vader([-6, -6.2, -6, -5, -3, -1.5, -1]));
+  assert.ok(r.some((t) => /^Front mot /.test(t)), JSON.stringify(r));
+  // En långsam uppgång över tolv timmar är ingen front.
+  const lugnt = ord(vader([-6, -5.8, -5.6, -5.4, -5.2, -5, -4.8, -4.6, -4.4, -4.2, -4, -3.8, -3.6]));
+  assert.ok(!lugnt.some((t) => /^Front mot /.test(t)), JSON.stringify(lugnt));
+});
+
+test('vrider vinden söderut ska man passa upp', () => {
+  const nord = { vindriktning: 10, vind: 4 };
+  const syd = { vindriktning: 190, vind: 7 };
+  const r = ord(vader([-6, -6, -5, -4, -3, -2], [nord, nord, syd, syd, syd, syd]));
+  const rad = r.find((t) => t.startsWith('Vinden vrider'));
+  assert.ok(rad, JSON.stringify(r));
+  assert.match(rad, /sydlig/);
+  assert.match(rad, /mildare luft, passa upp/);
+
+  // Nordlig vind är den kalla – den varnar man inte för.
+  const tvartom = ord(vader([-2, -3, -4, -5, -6, -7], [syd, syd, nord, nord, nord, nord]));
+  assert.match(tvartom.find((t) => t.startsWith('Vinden vrider')), /kallare luft/);
+});
+
+test('en vind som bara wobblar är ingen vridning', () => {
+  const r = ord(vader([-5, -5, -5, -5], [
+    { vindriktning: 350, vind: 5 }, { vindriktning: 10, vind: 5 },
+    { vindriktning: 340, vind: 5 }, { vindriktning: 20, vind: 5 },
+  ]));
+  assert.ok(!r.some((t) => t.startsWith('Vinden vrider')), JSON.stringify(r));
+});
+
+test('nederbörd räknas ihop, men bara när det faller något', () => {
+  const r = ord(vader([-5, -5, -5, -5], [{}, { nederbord: 0.4 }, { nederbord: 0.9 }, {}]));
+  assert.match(r.find((t) => t.startsWith('Nederbörd')), /1,3 mm/);
+  // Nollor och duggregn under två tiondelar sägs inte alls.
+  const torrt = ord(vader([-5, -5, -5, -5], [{}, { nederbord: 0 }, { nederbord: 0.1 }, {}]));
+  assert.ok(!torrt.some((t) => t.startsWith('Nederbörd')), JSON.stringify(torrt));
+});
+
+test('är källorna oense sägs det, i stället för att döljas i medelvärdet', () => {
+  const r = ord(vader([-5, -5, -5, -5], Array(4).fill({ spridning: 1.9 })));
+  assert.match(r.at(-1), /YR och SMHI skiljer upp till 1,9 grader/);
+  const eniga = ord(vader([-5, -5, -5, -5], Array(4).fill({ spridning: 0.3 })));
+  assert.ok(!eniga.some((t) => /skiljer/.test(t)), JSON.stringify(eniga));
+});
+
+test('ingen prognos ger inga ord, inte påhittade', () => {
+  assert.deepEqual(prognosord([]), []);
+  assert.deepEqual(prognosord(null), []);
+  assert.deepEqual(prognosord([{ tid: '2026-12-14 20:00', wetbulb: null }]), []);
+  // En enda timme räcker inte för att säga något om framtiden.
+  assert.deepEqual(ord(vader([-5])), []);
 });
 
 // ---------------------------------------------------------------------------

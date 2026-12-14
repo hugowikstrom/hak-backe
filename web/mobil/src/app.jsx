@@ -182,14 +182,19 @@ export function App() {
   const Sida = {
     mitt: Mitt, hem: Hem, rond: Rond, historik: Historik, mallar: Mallar, konto: Konto,
     handelse: Handelse, passet: Passet, utlagg: Utlagg, snorond: Snorond,
-  }[vy.namn] || Mitt;
+  }[vy.namn] || (medlem.fokus === 'snolaggning' ? Snorond : Mitt);
+
+  // Ett konto med fokus gör en sak och inget annat: ingen flikrad, inga
+  // utlägg, ingen rapportvy att gå vilse i. Autorond är ett sådant – den
+  // som loggar in där ska hålla på med snöläggning, inte lämna kvitton.
+  const fokus = medlem.fokus === 'snolaggning';
 
   // Fyra flikar för en medlem. Den som har ansvar för backen får de två
   // till som hör till det – men bara den.
   // Korta ord med flit. Sju flikar på en telefonbredd rymmer inte
   // "Checklistor" – och en flik vars text kapas mitt i är sämre än en
   // flik som heter något kortare.
-  const flikar = [
+  const flikar = fokus ? [] : [
     { namn: 'mitt', text: 'Mitt', fig: '●' },
     { namn: 'handelse', text: 'Rapport', fig: '◉' },
     ...(far
@@ -210,7 +215,10 @@ export function App() {
         <Notiser>
           <div className="skal">
             <header className="topp">
-              {['rond', 'mall', 'handelse', 'utlagg', 'snorond'].includes(vy.namn) ? (
+              {/* I fokusläge finns ingenting att gå tillbaka till: ronden
+                  ÄR appen. En pil som leder till en tom startsida är en
+                  pil man trycker på en gång och aldrig mer. */}
+              {!fokus && ['rond', 'mall', 'handelse', 'utlagg', 'snorond'].includes(vy.namn) ? (
                 <button className="tillbaka" onClick={tillbaka} aria-label="Tillbaka">‹</button>
               ) : null}
               {/* Under en rond är det checklistan man är inne i, inte
@@ -232,6 +240,16 @@ export function App() {
               </div>
               <div className="slut">
                 {osynkade > 0 && <span className="bricka varning">{osynkade} att skicka</span>}
+                {/* Utan flikrad måste vägen till kontot stå någonstans.
+                    Den enda andra vyn ett fokuskonto har. */}
+                {fokus && (
+                  <button
+                    onClick={() => ga(vy.namn === 'konto' ? 'snorond' : 'konto')}
+                    aria-label={vy.namn === 'konto' ? 'Till ronden' : 'Konto'}
+                  >
+                    {vy.namn === 'konto' ? 'Ronden' : '☻'}
+                  </button>
+                )}
               </div>
             </header>
             {!online && <div className="offlinerad">Offline – ronden sparas i telefonen och skickas sedan</div>}
@@ -240,7 +258,7 @@ export function App() {
                 <Sida vy={vy} ronder={ronder} />
               </div>
             </main>
-            <nav className="botten">
+            {!fokus && <nav className="botten">
               {flikar.map((f) => (
                 <a
                   key={f.namn}
@@ -256,7 +274,7 @@ export function App() {
                   {f.namn === 'hem' && pagaende > 0 ? ` (${pagaende})` : ''}
                 </a>
               ))}
-            </nav>
+            </nav>}
           </div>
         </Notiser>
       </RutaKontext.Provider>

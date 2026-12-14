@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, NatverksFel } from '../api.js';
 import { useModul, useRuta } from '../app.jsx';
 import { Jourknapp } from '../jour.jsx';
-import { Bricka, Omrade, Text, Val, useHamta, useNotis, Vanta } from '../delar.jsx';
+import { Ark, Bricka, Omrade, Text, Val, useHamta, useNotis, Vanta } from '../delar.jsx';
 import { klockslag, useInspelning } from '../../../delad/inspelning.js';
 import { koa, laddaVantande, prenumerera, skicka, tom } from '../snoronder.js';
 
@@ -414,6 +414,7 @@ function Positionsrad({ punkt, nekad, fragar, tillfragad, fraga }) {
  * vantar på, i mörker, utan att stanna.
  */
 function Laget({ lage, laddar, fel }) {
+  const [grafer, sattGrafer] = useState(false);
   if (laddar && !lage) return <Vanta>Hämtar läget …</Vanta>;
   if (fel && !lage) return <div className="meddelande fel">Kunde inte hämta läget: {fel}</div>;
   if (!lage) return null;
@@ -441,7 +442,22 @@ function Laget({ lage, laddar, fel }) {
 
         <p className="haller">{hallertext(o)}</p>
 
+        {/* Prognosen i ord: håller det, åt vilket håll går det, och är
+            något på väg som gör att man ska passa upp. Den som går ronden
+            har inte tid att läsa en tabell. */}
+        {!!lage.ord?.length && (
+          <ul className="prognosord">
+            {lage.ord.slice(0, 4).map((rad) => <li key={rad}>{rad}</li>)}
+          </ul>
+        )}
+
         {!!p?.h4?.punkter?.length && <Fyra punkter={p.h4.punkter} />}
+
+        {!!p?.h12?.punkter?.length && (
+          <button className="mera" onClick={() => sattGrafer(true)}>
+            YR och SMHI, timme för timme
+          </button>
+        )}
 
         {lage.prognos_fel && (
           <p className="liten varningstext" style={{ margin: '10px 0 0' }}>
@@ -449,7 +465,99 @@ function Laget({ lage, laddar, fel }) {
           </p>
         )}
       </div>
+
+      {grafer && <Grafark prognos={p} stang={() => sattGrafer(false)} />}
     </section>
+  );
+}
+
+/**
+ * En graf per källa, inte en för medelvärdet.
+ *
+ * Medelvärdet döljer det enda som är värt att veta när källorna är oense:
+ * att de är oense. Ligger YR en grad under SMHI är natten osäker, och det
+ * ska synas som två kurvor som går isär – inte som ett lugnt streck.
+ */
+function Grafark({ prognos, stang }) {
+  const punkter = prognos.h12.punkter;
+  const nycklar = [...new Set(punkter.flatMap((p) => Object.keys(p.kallor || {})))];
+  const namn = Object.fromEntries((prognos.kallor || []).map((k) => [k.nyckel, k.namn || k.nyckel]));
+
+  // Samma skala i båda graferna. Med var sin skala ser två kurvor likadana
+  // ut hur långt isär de än ligger, och då hade texten under dem – "går
+  // kurvorna isär är natten osäker" – varit en lögn.
+  const alla = punkter.flatMap((p) => nycklar.map((n) => p.kallor?.[n]?.wetbulb)).filter((v) => v != null);
+  const skala = alla.length
+    ? { lag: Math.min(...alla, GRANS) - 0.5, hog: Math.max(...alla, GRANS) + 0.5 }
+    : null;
+
+  return (
+    <Ark titel="Prognosen timme för timme" stang={stang}>
+      {nycklar.map((nyckel) => {
+        const serie = punkter.map((p) => ({ tid: p.tid, wetbulb: p.kallor?.[nyckel]?.wetbulb ?? null }));
+        const med = serie.filter((p) => p.wetbulb != null);
+        return (
+          <div key={nyckel} className="kallgraf">
+            <div className="rad-mellan">
+              <strong>{namn[nyckel] || nyckel}</strong>
+              <span className="liten svag num">
+                {med.length
+                  ? `${komma(Math.min(...med.map((p) => p.wetbulb)))} – ${komma(Math.max(...med.map((p) => p.wetbulb)))} °C`
+                  : 'ingen serie'}
+              </span>
+            </div>
+            <Kurva punkter={serie} skala={skala} />
+          </div>
+        );
+      })}
+
+      {/* Källorna var för sig säger ingenting om varandra. Den här raden
+          gör det. */}
+      <p className="liten svag" style={{ margin: 0 }}>
+        Linjen är våtkulan, inte lufttemperaturen – det är den snön läggs
+        efter. Strecket ligger på {komma(GRANS)} °C, där produktionen slutar
+        vara möjlig. Går kurvorna isär är natten osäker.
+      </p>
+    </Ark>
+  );
+}
+
+/** Våtkulan över tolv timmar, med produktionsgränsen som streck. */
+function Kurva({ punkter, skala = null, hojd = 92 }) {
+  const med = punkter.filter((p) => p.wetbulb != null);
+  if (med.length < 2) return <p className="liten svag">För få timmar att rita.</p>;
+  const b = 320;
+  const varden = med.map((p) => p.wetbulb);
+  const lag = skala?.lag ?? Math.min(...varden, GRANS) - 0.5;
+  const hog = skala?.hog ?? Math.max(...varden, GRANS) + 0.5;
+  const x = (i) => (i / (punkter.length - 1)) * b;
+  const y = (v) => hojd - ((v - lag) / (hog - lag)) * hojd;
+  // En lucka i serien bryter linjen i stället för att dras rakt igenom –
+  // och `M` måste följa på luckan, annars börjar banan med ett `L` och
+  // webbläsaren vägrar rita någonting alls.
+  let borjat = false;
+  const bana = punkter
+    .map((p, i) => {
+      if (p.wetbulb == null) { borjat = false; return null; }
+      const kommando = borjat ? 'L' : 'M';
+      borjat = true;
+      return `${kommando}${x(i).toFixed(1)} ${y(p.wetbulb).toFixed(1)}`;
+    })
+    .filter(Boolean)
+    .join(' ');
+
+  return (
+    <svg className="kurva" viewBox={`0 0 ${b} ${hojd + 16}`} role="img" aria-label="Våtkula timme för timme">
+      <line x1="0" x2={b} y1={y(GRANS)} y2={y(GRANS)} className="gransen" />
+      <path d={bana} className="linjen" />
+      {punkter.map((p, i) =>
+        i % 3 === 0 ? (
+          <text key={p.tid} x={x(i)} y={hojd + 13} className="klockan" textAnchor={i === 0 ? 'start' : 'middle'}>
+            {tid(p.tid)}
+          </text>
+        ) : null
+      )}
+    </svg>
   );
 }
 

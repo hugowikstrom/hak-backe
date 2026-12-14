@@ -528,3 +528,135 @@ export function produktionsfonster(punkter, { gran = -2.5, nu = new Date(), anta
     .filter((f) => f.pagar || (tillDatum(f.fran)?.getTime() ?? 0) > nuTid)
     .slice(0, antal);
 }
+
+// ---------------------------------------------------------------------------
+// Prognosen i ord
+// ---------------------------------------------------------------------------
+
+/**
+ * Vindens sektor, och vad den brukar betyda i Vårdkasbacken.
+ *
+ * Nordlig vind kommer över kallt land och vatten och ger den torra, kalla
+ * luft som snöläggning vill ha. Sydlig vind kommer med mildare luft och
+ * ofta mer fukt. Det är en tumregel, inte en naturlag – därför står det
+ * "ofta" i texten och aldrig som ett löfte.
+ */
+const SEKTORER = [
+  [337.5, 360, 'nordlig', 'kall'], [0, 22.5, 'nordlig', 'kall'],
+  [22.5, 67.5, 'nordostlig', 'kall'],
+  [67.5, 112.5, 'ostlig', null],
+  [112.5, 157.5, 'sydostlig', 'mild'],
+  [157.5, 202.5, 'sydlig', 'mild'],
+  [202.5, 247.5, 'sydvästlig', 'mild'],
+  [247.5, 292.5, 'västlig', null],
+  [292.5, 337.5, 'nordvästlig', 'kall'],
+];
+
+export function vindsektor(grader) {
+  if (grader == null || !Number.isFinite(Number(grader))) return null;
+  const g = ((Number(grader) % 360) + 360) % 360;
+  const träff = SEKTORER.find(([a, b]) => g >= a && g < b) || SEKTORER[0];
+  return { namn: träff[2], karaktar: träff[3], grader: Math.round(g) };
+}
+
+/** Kortaste vinkeln mellan två kompassriktningar. */
+const vinkel = (a, b) => {
+  const d = Math.abs(((a - b) % 360) + 360) % 360;
+  return d > 180 ? 360 - d : d;
+};
+
+const kl = (tid) => String(tid || '').slice(11, 16);
+
+/**
+ * Prognosen i tre eller fyra meningar, ur ett snöläggningsperspektiv.
+ *
+ * Den som går ronden har inte tid att läsa en tabell. Hen behöver veta om
+ * det håller, åt vilket håll det går, och om något är på väg som gör att
+ * man ska passa upp – en front, nederbörd, eller en vind som vrider.
+ *
+ * Varje mening finns bara när siffrorna bär den. Ingen rad skrivs för att
+ * fylla ut; en prognos som alltid säger fyra saker lär man sig att inte
+ * läsa.
+ */
+export function prognosord(punkter, { gran = -2.5, nu = new Date(), timmar = 12 } = {}) {
+  const serie = (punkter || []).filter((p) => p.wetbulb != null);
+  if (serie.length < 2) return [];
+
+  const nuTid = nu.getTime();
+  let i = 0;
+  for (let k = 0; k < serie.length; k++) {
+    const d = tillDatum(serie[k].tid);
+    if (d && d.getTime() <= nuTid) i = k;
+    else break;
+  }
+  const fram = serie.slice(i, i + timmar + 1);
+  if (fram.length < 2) return [];
+
+  const ut = [];
+  const kor = fram[0].wetbulb < gran;
+
+  // 1. Håller det? Hur länge?
+  const vandning = fram.findIndex((p) => (p.wetbulb < gran) !== kor);
+  const hall = vandning < 0 ? fram.length - 1 : vandning;
+  if (vandning < 0)
+    ut.push(kor
+      ? `Stabilt produktionsläge ${hall} timmar framåt.`
+      : `För varmt minst ${hall} timmar framåt.`);
+  else
+    ut.push(kor
+      ? `Håller ${hall} ${hall === 1 ? 'timme' : 'timmar'} till, sedan för varmt.`
+      : `För varmt ${hall} ${hall === 1 ? 'timme' : 'timmar'} till, sedan går det att köra.`);
+
+  // 2. Åt vilket håll går det, och hur långt?
+  const ytterlighet = fram.reduce((a, p) => (p.wetbulb < a.wetbulb ? p : a), fram[0]);
+  const hogst = fram.reduce((a, p) => (p.wetbulb > a.wetbulb ? p : a), fram[0]);
+  const ner = ytterlighet.wetbulb - fram[0].wetbulb;
+  const upp = hogst.wetbulb - fram[0].wetbulb;
+  if (ner <= -1 && Math.abs(ner) >= upp)
+    ut.push(`Kallnar till ${tal(ytterlighet.wetbulb)} vid ${kl(ytterlighet.tid)}.`);
+  else if (upp >= 1)
+    ut.push(`Mildrar till ${tal(hogst.wetbulb)} vid ${kl(hogst.tid)}.`);
+
+  // 3. En front: snabb uppgång på kort tid. Det är den man ska passa upp.
+  for (let k = 0; k < fram.length - 1; k++) {
+    const slut = Math.min(k + 3, fram.length - 1);
+    const lyft = fram[slut].wetbulb - fram[k].wetbulb;
+    if (lyft >= 2.5) {
+      ut.push(`Front mot ${kl(fram[slut].tid)}: ${tal(lyft)} grader varmare på ${slut - k} timmar.`);
+      break;
+    }
+  }
+
+  // 4. Vrider vinden? Nordlig vind är oftast kall, sydlig mild.
+  const fran = vindsektor(fram[0].vindriktning);
+  if (fran) {
+    const vrid = fram.find((p) => {
+      const s = vindsektor(p.vindriktning);
+      return s && vinkel(p.vindriktning, fram[0].vindriktning) >= 70 && s.namn !== fran.namn;
+    });
+    const till = vrid ? vindsektor(vrid.vindriktning) : null;
+    if (till)
+      ut.push(
+        `Vinden vrider till ${till.namn} vid ${kl(vrid.tid)}` +
+        (till.karaktar === 'mild' ? ' – oftast mildare luft, passa upp.'
+          : till.karaktar === 'kall' ? ' – oftast kallare luft.'
+            : '.')
+      );
+    else if (fram[0].vind != null && fram[0].vind >= 6)
+      ut.push(`${fran.namn.replace(/^./, (c) => c.toUpperCase())} vind ${tal(fram[0].vind)} m/s.`);
+  }
+
+  // 5. Nederbörd. Snö på väg är inte snö man lagt, men det ändrar natten.
+  const neder = fram.filter((p) => (p.nederbord ?? 0) > 0);
+  const summa = neder.reduce((a, p) => a + (p.nederbord || 0), 0);
+  if (summa >= 0.2)
+    ut.push(`Nederbörd ${tal(summa)} mm ${kl(neder[0].tid)}–${kl(neder.at(-1).tid)}.`);
+
+  // 6. Håller källorna inte med varandra är prognosen inte värd fyra
+  //    decimaler. Det ska stå, inte döljas bakom ett medelvärde.
+  const spridning = Math.max(...fram.map((p) => p.spridning ?? 0));
+  if (spridning >= 1.5)
+    ut.push(`YR och SMHI skiljer upp till ${tal(spridning)} grader – osäkert.`);
+
+  return ut;
+}

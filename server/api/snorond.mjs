@@ -23,8 +23,8 @@ import { nulage as jourNulage } from './jour.mjs';
 import { jourfraga } from '../jour.mjs';
 import { modulPa } from '../moduldata.mjs';
 import {
-  DRIFTFALT, GRANSER, VADERFALT, nastaOmslag, produktionsfonster, sammanfatta, tal, utkast,
-  valjPosition,
+  DRIFTFALT, GRANSER, VADERFALT, nastaOmslag, produktionsfonster, prognosord, sammanfatta,
+  tal, utkast, valjPosition,
 } from '../snorond.mjs';
 
 /** Wetbulb ur ronden: den rapporterade om den finns, annars framräknad. */
@@ -122,12 +122,19 @@ export async function lage({ lat, lon, hojd } = {}) {
       kallor: prognosdata.kallor,
       nu: prognosdata.nu,
       h4: prognosdata.h4,
+      // h12 bär varje källas egen serie i `kallor` på varje timme. Det är
+      // den grafen för YR och den för SMHI ritas ur – ett medelvärde kan
+      // inte visa att källorna är oense.
+      h12: prognosdata.h12,
     },
     prognos_fel: p.status === 'rejected' ? String(p.reason?.message || p.reason) : null,
     omslag: nastaOmslag(serie),
     // Omslaget säger när det vänder härnäst; fönstren säger vad natten
     // räcker till. Den som planerar behöver båda.
     fonster: produktionsfonster(serie),
+    // Prognosen i tre eller fyra meningar: håller det, åt vilket håll går
+    // det, och är något på väg som gör att man ska passa upp.
+    ord: prognosord(serie),
     avvikelser: oppnaAvvikelser(),
     uppmatt: matt?.lage ?? null,
     uppmatt_fel: m.status === 'rejected' ? String(m.reason?.message || m.reason) : null,

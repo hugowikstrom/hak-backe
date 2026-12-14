@@ -249,6 +249,38 @@ Därför tre saker, i den ordningen, och inget mer:
    inget hänt. Inget tredje: en knapp till är en knapp att välja bort, och
    det valet kostar tid man inte har med en slang i handen.
 
+### Prognosen i ord
+
+`prognosord()` kokar ner timserien till tre eller fyra meningar, ur ett
+snöläggningsperspektiv. Den som går ronden har inte tid att läsa en tabell;
+hen behöver veta om det håller, åt vilket håll det går, och om något är på
+väg som gör att man ska passa upp:
+
+- **Håller det, och hur länge.** "Stabilt produktionsläge 12 timmar framåt"
+  eller "Håller 6 timmar till, sedan för varmt."
+- **Åt vilket håll.** "Kallnar till −7,2 vid 03:00."
+- **Front.** En uppgång på 2,5 grader eller mer inom tre timmar. En långsam
+  uppgång över en hel natt är ingen front och sägs inte som en.
+- **Vinden.** Vrider den 70 grader eller mer till en annan sektor sägs det,
+  med vad sektorn brukar betyda: nordlig vind kommer över kallt land och
+  ger torr, kall luft; sydlig kommer mildare och fuktigare. Det är en
+  tumregel, och står som "oftast" – aldrig som ett löfte. En vind som
+  wobblar kring norr har inte vridit.
+- **Nederbörd**, när det faller minst två tiondels millimeter.
+- **Oenighet.** Skiljer källorna 1,5 grader eller mer sägs det. Ett
+  medelvärde som döljer att YR och SMHI inte är överens är sämre än ingen
+  siffra alls.
+
+Varje mening finns bara när siffrorna bär den. Ingen rad skrivs för att
+fylla ut: en prognos som alltid säger fyra saker lär man sig att inte läsa.
+
+### En graf per källa
+
+Graferna bakom *YR och SMHI, timme för timme* ritas ur `h12.punkter[].kallor`
+– varje källas egen våtkula, inte medelvärdet. De delar y-skala med flit:
+med var sin skala ser två kurvor likadana ut hur långt isär de än ligger,
+och då hade texten under dem varit en lögn.
+
 `produktionsfonster()` svarar på det `nastaOmslag()` inte gör: inte bara
 när det vänder härnäst, utan hur länge fönstret räcker och hur kallt det
 blir i det. Ett fönster som räcker prognosen ut får ingen påhittad
@@ -258,6 +290,17 @@ rondskärmen kokas de ner till meningen om hur länge det håller.
 Att skriva i stället för att tala, vad ronden ska innehålla, förra rondens
 siffror och var prognosen gäller ligger bakom **Mera**. Allt behövs ibland;
 inget behövs varje gång, och varannan timme hela natten är "ibland" sällan.
+
+## Konton med fokus
+
+`medlem.fokus` säger att ett konto gör en sak. Är den `'snolaggning'`
+visar mobilappen bara ronden: ingen flikrad, ingen tillbakapil till en
+startsida som inte finns, ingen plånbok och inga utlägg – de hämtas inte
+ens. Vägen till kontot står som en knapp i listen, för utan flikrad måste
+den stå någonstans.
+
+*Autorond* är ett sådant konto. Den som loggar in där ska hålla på med
+snöläggning, inte lämna kvitton.
 
 ## Jouren
 

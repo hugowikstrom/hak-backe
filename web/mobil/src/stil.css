@@ -2,6 +2,11 @@
    Färgerna kommer från web/delad/profil.css. Här står tätheten: stora
    tryckytor, 16 px text och runda hörn som tål en vante.
 
+   Tätt ska det vara, men tätheten sitter i luften mellan sakerna – inte i
+   tryckytorna. Ingen knapp och ingen listrad går under 44 px hög, hur
+   mycket marginal som än krymper. En app man inte träffar med vantar på
+   är inte en app man använder i backen.
+
    1 Täthet  2 Grund  3 Skal och navigering  4 Kort och listor
    5 Knappar  6 Formulär  7 Rond  8 Ark och dialoger  9 Smått */
 
@@ -27,7 +32,7 @@ body {
 }
 h1, h2, h3 { margin: 0; font-weight: 700; letter-spacing: -0.015em; }
 h1 { font-size: 22px; }
-h2 { font-size: 17px; }
+h2 { font-size: 16px; }
 h3 { font-size: 15px; }
 p { margin: 0 0 10px; }
 a { color: var(--klubb); }
@@ -97,15 +102,15 @@ a { color: var(--klubb); }
   background: var(--yta); border: 1px solid var(--ram);
   border-radius: var(--radie); box-shadow: var(--skugga); overflow: hidden;
 }
-.kort > header { padding: 12px 14px 0; }
-.kort > .kropp { padding: 14px; }
+.kort > header { padding: 11px 12px 0; }
+.kort > .kropp { padding: 12px; }
 .kort.gron { background: var(--klubb-mjuk); border-color: var(--klubb-ram); }
 
 .lista { display: flex; flex-direction: column; }
 .post {
   display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
-  padding: 14px; border: 0; border-bottom: 1px solid var(--ram);
-  background: var(--yta); color: inherit; font: inherit; min-height: 60px;
+  padding: 11px 12px; border: 0; border-bottom: 1px solid var(--ram);
+  background: var(--yta); color: inherit; font: inherit; min-height: 56px;
 }
 .post:last-child { border-bottom: 0; }
 .post:active { background: var(--bak-2); }
@@ -650,7 +655,7 @@ input[type='checkbox'] { width: 24px; height: 24px; min-height: 0; accent-color:
 .valknapp:disabled { opacity: .45; }
 
 /* Läget: ett tal och en mening. Resten står i granskningen. */
-.laget .kropp { padding: 14px; }
+.laget .kropp { padding: 12px; }
 .laget .grad { display: flex; align-items: baseline; gap: 9px; }
 .laget .grad .num { font-size: 52px; line-height: 1; letter-spacing: -.04em; }
 /* Enheten hakar i talets baslinje och står på två korta rader bredvid –
@@ -669,3 +674,17 @@ input[type='checkbox'] { width: 24px; height: 24px; min-height: 0; accent-color:
   width: 100%; background: transparent; border: 0;
   color: var(--text-svag); font-size: 13px; padding: 4px 0;
 }
+
+/* Prognosen i ord. Korta rader, en per sak – den som går ronden läser dem
+   i förbifarten, inte som en text. */
+.prognosord { margin: 9px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
+.prognosord li { font-size: 13.5px; color: var(--text-svag); padding-left: 13px; position: relative; }
+.prognosord li::before { content: '·'; position: absolute; left: 3px; color: var(--text-svagare); }
+
+/* En graf per källa. Medelvärdet döljer det enda som är värt att veta när
+   källorna är oense: att de är oense. */
+.kallgraf { display: flex; flex-direction: column; gap: 4px; }
+.kurva { width: 100%; height: auto; display: block; overflow: visible; }
+.kurva .linjen { fill: none; stroke: var(--klubb); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.kurva .gransen { stroke: var(--varning); stroke-width: 1; stroke-dasharray: 4 4; }
+.kurva .klockan { font-size: 10px; fill: var(--text-svagare); font-family: var(--mono); }

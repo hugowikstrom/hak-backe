@@ -188,6 +188,9 @@ function migrera(db) {
     ['matning', 'kopierat', 'TEXT'],
     ['matning', 'fran_matning_id', 'INTEGER'],
     ['matning', 'kalla', "TEXT NOT NULL DEFAULT 'webb'"],
+    // Ett konto som bara ska göra en sak. Mobilappen visar då bara den
+    // saken: ingen flikrad, inga utlägg, ingen rapportvy att gå vilse i.
+    ['medlem', 'fokus', 'TEXT'],
     ['checklistkorning', 'snoplats_id', 'INTEGER'],
     // Mätarställningen när kontrollen gjordes. En kontroll som ska göras
     // var 500:e drifttimme måste veta vilka timmar den senast gjordes

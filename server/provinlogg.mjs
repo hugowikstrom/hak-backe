@@ -67,6 +67,9 @@ export const PROVKONTON = [
     text: 'Autorond',
     beskrivning: 'Rakt in i snöläggningsronden: säg den, läs igenom, bekräfta',
     startsida: '/snolaggning',
+    // Bara snöläggning. Inga kvitton, inga checklistmallar, ingen
+    // rapportvy – ett konto som gör en sak gör den utan att man letar.
+    fokus: 'snolaggning',
   },
   {
     // Kontrollvyns konto. Visas inte i provrutan – vyn har ingen, och
@@ -102,6 +105,7 @@ export function sakerstallProvkonton() {
       // Provkontot ska inte räknas in i någons bemanningskvot.
       kvot_timmar: 0,
       startsida: k.startsida ?? null,
+      fokus: k.fokus ?? null,
       anteckning: 'Provinloggning. Skapas av systemet och går att stänga av med HAK_PROVINLOGG=0.',
     };
     if (fanns) {

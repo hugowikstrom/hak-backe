@@ -103,6 +103,7 @@ export const publikMedlem = (m) => {
     kompetens: JSON.parse(m.kompetens || '[]'),
     anteckning: m.anteckning,
     startsida: m.startsida || null,
+    fokus: m.fokus || null,
     uppdrag,
     // Grupperna med namn, så att medlemmen själv kan se varför hen kommer åt
     // något. "Du ser kassan för att du är med i Kioskvärdarna."

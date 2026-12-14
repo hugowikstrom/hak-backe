@@ -13,8 +13,11 @@ export function Konto() {
   const jag = useJag();
   const notis = useNotis();
   const online = useNat();
-  const planbok = useHamta(() => api.hamta('/api/planbok/min'));
-  const mina = useHamta(() => api.hamta('/api/bemanning/mina'));
+  // Ett fokuskonto håller på med en sak. Plånbok, kvoter och pass hör
+  // till medlemskapet, inte till snöläggningen – de hämtas inte ens.
+  const fokus = jag.fokus === 'snolaggning';
+  const planbok = useHamta(() => (fokus ? Promise.resolve(null) : api.hamta('/api/planbok/min')), [fokus]);
+  const mina = useHamta(() => (fokus ? Promise.resolve(null) : api.hamta('/api/bemanning/mina')), [fokus]);
   const ronder = laddaRonder();
   const kvar = ronder.filter((r) => !r.avslutad).length;
   const installerad = window.matchMedia('(display-mode: standalone)').matches;
@@ -139,10 +142,15 @@ export function Konto() {
         <div className="kropp kolumn">
           {/* ?stor=1, inte bara "/": på en telefon skickar roten tillbaka
               hit, och länken hade blivit en rundgång. Parametern säger att
-              valet är medvetet, och den kommer ihåg sig. */}
-          <a className="knapp full" href="/?stor=1" target="_blank" rel="noreferrer">
-            Öppna hela backsystemet
-          </a>
+              valet är medvetet, och den kommer ihåg sig.
+
+              Ett fokuskonto får ingen länk dit: det kontot ska hålla på
+              med snöläggning, och backsystemet är allt det andra. */}
+          {!fokus && (
+            <a className="knapp full" href="/?stor=1" target="_blank" rel="noreferrer">
+              Öppna hela backsystemet
+            </a>
+          )}
           <button
             className="fara"
             onClick={async () => {
