@@ -14,6 +14,7 @@ import { provinloggningar, sakerstallProvkonton } from './provinlogg.mjs';
 import { sakerstallProjekt } from './api/projekt.mjs';
 import { sakerstallArbetsstallen } from './api/arbetsstalle.mjs';
 import { sakerstallGenvagar } from './api/kontroll.mjs';
+import { sakerstallJour } from './api/jour.mjs';
 import { ARBETSYTOR } from './behorighet.mjs';
 
 const RUTTER = allaRutter();
@@ -221,6 +222,9 @@ server.listen(PORT, VARD, () => {
       korSom(f, sakerstallProjekt);
       korSom(f, sakerstallArbetsstallen);
       korSom(f, sakerstallGenvagar);
+      // Jouren sätts upp från miljön, inte från fröfilen: repot är publikt,
+      // och en riktig människas nummer har inget i git att göra.
+      korSom(f, sakerstallJour);
       const konton = korSom(f, sakerstallProvkonton);
       if (konton.length)
         console.log(`Provinloggning (${f.nyckel}): ${konton.map((k) => k.anvandarnamn).join(', ')}`);

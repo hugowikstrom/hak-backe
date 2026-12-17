@@ -352,6 +352,61 @@ täckning: den backar upp någon som finns. Den sista luckan löper till
 horisonten och märks `slutet: true`, för "997 timmar utan jour" är ingen
 upplysning – "efter den här tiden är inget inlagt" är det.
 
+### Vad jouren täcker
+
+Under produktionsperioden går snöläggningen om nätterna, och går något
+sönder klockan tre måste någon gå att nå. Däremellan står backen stilla på
+natten och jouren är en dagtidsfråga. Täckningsregeln står i `installning`:
+
+| Nyckel | Betydelse |
+| --- | --- |
+| `jour_produktion_fran` / `jour_produktion_till` | Produktionsperiodens datum – dygnet runt däremellan |
+| `jour_dagtid` | Täckningen utanför perioden, `08:00-20:00` |
+
+`tackning(regel, fran, till)` i `server/jour.mjs` räknar ut vilka perioder
+som ska vara bemannade. Produktionsdygnen slås ihop till en obruten sträcka
+– det är vad "dygnet runt" betyder, och tre rader hade sagt något annat.
+
+Regeln finns för att **hål i schemat ska betyda något**. Utan den är varje
+natt i mars ett hål, adminsidan visar hundratals rader som inte är fel, och
+ett schema som alltid larmar är ett schema ingen läser. `luckor()` tar
+därför regeln som fjärde argument och klipper hålen mot den. Utan regel är
+beteendet oförändrat: all obemannad tid räknas.
+
+### Vem som äger schemat
+
+Behörigheten `jour`: rollen **anläggningsansvarig**, eller uppdraget
+**jouransvarig**. Uppdraget finns för att ansvaret ska gå att lämna över
+till en namngiven person utan att göra hen till anläggningsansvarig för
+allt annat.
+
+Kretsen är snävare än `anlaggning` med flit – ett jourpass är ett åtagande
+för en annan människas natt, och ska inte gå att lägga i förbifarten.
+Backansvarig *läser* schemat men lägger det inte. Läsrutterna står kvar på
+`medlem`: den som står i backen klockan två ska inte behöva en roll för att
+få veta vem hen får väcka.
+
+### Schemat vid uppstart
+
+`sakerstallJour()` i `server/api/jour.mjs` kör vid varje start och gör
+ingenting när den redan gjort sitt. Finns `HAK_JOURNAMN` och
+`HAK_JOURNUMMER` i miljön skrivs de på den som har anläggningsansvarigs
+stol, sätts som klubbens stående nummer, och finns inget jourpass framåt
+läggs ett schema ut: **ett pass per dygn, överlämning 08:00**, dygnet runt
+under produktionen och dagtid därefter, fram till fyra veckor efter
+periodens slut.
+
+Numret står i miljön och inte i koden för att **repot är publikt**. Ett
+riktigt namn och mobilnummer som skrivs i en fröfil ligger kvar i
+git-historiken även efter att det tagits bort. Saknas variablerna händer
+ingenting: en utvecklingsmiljö ska inte kunna få en riktig människas nummer
+av misstag, och en jourknapp utan nummer säger det rakt ut i stället för
+att ringa fel.
+
+Passen pekar på `medlem_id`, aldrig på en nummersträng. Byter hen telefon
+räcker det att ändra på medlemsraden. Ett dygn i taget gör att ett enskilt
+dygn går att lämna över till någon annan med en ändring.
+
 ### Knappen
 
 `Jourknapp` i mobilappen bär svaret på sin framsida: det står **Jour**, och

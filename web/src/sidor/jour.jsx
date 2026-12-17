@@ -8,7 +8,6 @@ import { useState } from 'react';
 import { api } from '../api.js';
 import { useJag } from '../app.jsx';
 import { Bricka, Falt, Kort, Lada, Text, Tomt, useHamta, useNotis, Val, Vanta } from '../delar/bitar.jsx';
-import { minstRoll } from '../nytta.js';
 
 const VECKODAG = ['söndag', 'måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag'];
 const dag = (v) => String(v || '').slice(0, 10);
@@ -31,11 +30,15 @@ const timme = (skift = 0) => {
 export function Jour() {
   const jag = useJag();
   const notis = useNotis();
-  const far = minstRoll(jag, 'backansvarig');
+  // Schemat ägs av anläggningsansvarig, eller den som fått uppdraget
+  // `jouransvarig`. Behörigheten kommer färdigräknad från servern – roll,
+  // uppdrag, kompetens och grupp är redan hoplagda där.
+  const far = jag?.behorigheter?.includes('jour') ?? false;
   const { data, laddar, uppdatera } = useHamta(() => api.hamta('/api/jour'));
   const [nytt, sattNytt] = useState(null);
   const [rotation, sattRotation] = useState(false);
   const [reserv, sattReserv] = useState(false);
+  const [tackning, sattTackning] = useState(false);
 
   if (laddar && !data) return <Vanta />;
   if (!data) return <Kort><Tomt>Jourschemat kunde inte hämtas.</Tomt></Kort>;
@@ -65,6 +68,7 @@ export function Jour() {
         </div>
         {far && (
           <div className="knapprad">
+            <button onClick={() => sattTackning(true)}>Täckning</button>
             <button onClick={() => sattReserv(true)}>Reservnummer</button>
             <button onClick={() => sattRotation(true)}>Lägg ut rotation</button>
             <button className="primar" onClick={() => sattNytt({ fran: timme(), till: timme(12) })}>
@@ -101,10 +105,31 @@ export function Jour() {
         )}
       </Kort>
 
+      {/* Vad jouren ska täcka, i ord. Utan den meningen går det inte att
+          veta om ett tomt dygn i mars är ett fel eller meningen. */}
+      <Kort titel="Vad jouren täcker">
+        {data.regel ? (
+          <p style={{ margin: 0 }}>
+            <strong>Dygnet runt {datumord(data.regel.produktion_fran)} – {datumord(data.regel.produktion_till)}</strong>,
+            medan snön läggs. Däremellan {data.regel.dagtid.replace('-', '–')}.
+            {' '}Natten utanför produktionsperioden räknas inte som ett hål.
+          </p>
+        ) : (
+          <Tomt>
+            Ingen täckningsregel är satt. Då räknas all obemannad tid som ett
+            hål i schemat – även nätter i mars när backen står stilla.
+          </Tomt>
+        )}
+      </Kort>
+
       {!!data.luckor.length && (
         <Kort
           titel="Hål i schemat"
-          undertext="Tider ingen har jour. Reserven räknas inte – den backar upp någon som finns."
+          undertext={
+            data.regel
+              ? 'Tider som skulle haft jour men saknar den. Reserven räknas inte – den backar upp någon som finns.'
+              : 'Tider ingen har jour. Reserven räknas inte – den backar upp någon som finns.'
+          }
         >
           {/* Hålen mitt i schemat är det man ska rätta. Den sista luckan
               löper till horisonten och betyder bara att inget mer är
@@ -202,6 +227,14 @@ export function Jour() {
       {rotation && (
         <Rotationslada stang={() => sattRotation(false)} klar={() => { sattRotation(false); uppdatera(); }} />
       )}
+      {tackning && (
+        <Tackningslada
+          regel={data.regel}
+          stang={() => sattTackning(false)}
+          klar={() => { sattTackning(false); uppdatera(); }}
+        />
+      )}
+
       {reserv && (
         <Reservlada
           reserv={data.reserv}
@@ -435,6 +468,83 @@ function Reservlada({ reserv, stang, klar }) {
       </p>
       <Text etikett="Vem numret går till" varde={namn} satt={sattNamn} placeholder="Anläggningsansvarig" />
       <Text etikett="Telefon" varde={telefon} satt={sattTelefon} placeholder="070-123 45 67" />
+    </Lada>
+  );
+}
+
+/** "15 nov" – kort nog att stå mitt i en mening, tydligt nog att läsas. */
+const MANAD = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+function datumord(datum) {
+  if (!datum) return 'tills vidare';
+  const [, m, d] = String(datum).split('-');
+  return `${Number(d)} ${MANAD[Number(m) - 1] || ''}`.trim();
+}
+
+/**
+ * Täckningsregeln.
+ *
+ * Den säger inte vem som går jouren utan när den ska gå. Skillnaden är vad
+ * som gör "hål i schemat" läsbart: utan regeln är varje natt i mars ett hål,
+ * och ett schema som alltid larmar är ett schema ingen läser.
+ */
+function Tackningslada({ regel, stang, klar }) {
+  const notis = useNotis();
+  const [form, sattForm] = useState({
+    produktion_fran: regel?.produktion_fran || '',
+    produktion_till: regel?.produktion_till || '',
+    dagtid: regel?.dagtid || '08:00-20:00',
+  });
+  const [sparar, sattSparar] = useState(false);
+
+  const spara = async () => {
+    sattSparar(true);
+    try {
+      await api.spara('/api/jour/tackning', form);
+      notis('Täckningen sparad', 'ok');
+      klar();
+    } catch (e) {
+      notis(e.message, 'fel');
+    } finally {
+      sattSparar(false);
+    }
+  };
+
+  return (
+    <Lada
+      titel="Vad jouren täcker"
+      stang={stang}
+      fot={
+        <>
+          <button onClick={stang}>Avbryt</button>
+          <button className="primar" onClick={spara} disabled={sparar}>
+            {sparar ? 'Sparar …' : 'Spara'}
+          </button>
+        </>
+      }
+    >
+      <p className="liten svag">
+        Under produktionsperioden går snöläggningen om nätterna, och då måste
+        någon gå att nå dygnet runt. Däremellan står backen stilla på natten,
+        och jouren är en dagtidsfråga.
+      </p>
+      <Text
+        etikett="Produktionsperioden börjar"
+        typ="date"
+        varde={form.produktion_fran}
+        satt={(v) => sattForm({ ...form, produktion_fran: v })}
+      />
+      <Text
+        etikett="Produktionsperioden slutar"
+        typ="date"
+        varde={form.produktion_till}
+        satt={(v) => sattForm({ ...form, produktion_till: v })}
+      />
+      <Text
+        etikett="Täckning däremellan"
+        varde={form.dagtid}
+        satt={(v) => sattForm({ ...form, dagtid: v })}
+        placeholder="08:00-20:00"
+      />
     </Lada>
   );
 }

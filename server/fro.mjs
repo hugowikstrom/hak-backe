@@ -363,6 +363,20 @@ iForeningen(() => transaktion(() => {
   }
   matning(0.5, 'Lans 5', -3.9, 78, 5.4, { kvalitet: 'blot', anteckning: 'Blir blöt snö, drar ner vattnet', av: 'stefan' });
 
+  // ---------- Jourens täckning ----------
+  //
+  // Vad jouren ska täcka, inte vem som går den. Vem är en fråga om riktiga
+  // människor med riktiga telefonnummer, och de kommer från miljön vid
+  // uppstart – se sakerstallJour() i server/api/jour.mjs.
+  //
+  // Dygnet runt medan snön läggs: snöläggningen går om nätterna, och går
+  // något sönder klockan tre måste någon gå att nå. Däremellan står backen
+  // stilla på natten och jouren är en dagtidsfråga.
+  const installning = (nyckel, varde, beskrivning) => spara('installning', { nyckel, varde, beskrivning });
+  installning('jour_produktion_fran', '2026-11-15', 'Snöläggningens produktionsperiod börjar – då har jouren dygnet runt');
+  installning('jour_produktion_till', '2027-01-31', 'Snöläggningens produktionsperiod slutar');
+  installning('jour_dagtid', '08:00-20:00', 'Jourens täckning utanför produktionsperioden');
+
   // ---------- Ärenden ----------
   const arende = (titel, data) => {
     const id = spara('arende', {

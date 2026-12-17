@@ -174,7 +174,73 @@ export function jourlage({ pass = [], nu = new Date(), reserv = null } = {}) {
  * Den som lägger schemat ska se hålen innan natten gör det. Bara ordinarie
  * räknas – en reserv täcker inte en lucka, den backar upp någon som finns.
  */
-export function luckor(pass, fran, till) {
+/**
+ * Täckningsregeln: när jouren *ska* vara bemannad.
+ *
+ * Under produktionsperioden går snöläggningen om nätterna, och då måste
+ * någon gå att nå dygnet runt. Däremellan står backen stilla på natten och
+ * jouren är en dagtidsfråga.
+ *
+ * Regeln finns för att "hål i schemat" ska betyda något. Utan den är varje
+ * natt i mars ett hål, adminsidan visar hundratals rader som inte är fel,
+ * och ett schema som alltid larmar är ett schema ingen läser.
+ *
+ *   { produktion_fran: '2026-11-15', produktion_till: '2027-01-31',
+ *     dagtid: '08:00-20:00' }
+ */
+export const STANDARDREGEL = { produktion_fran: null, produktion_till: null, dagtid: '08:00-20:00' };
+
+const DAGTID = /^([0-2]\d:[0-5]\d)-([0-2]\d:[0-5]\d)$/;
+
+/** Dagen efter ett datum, räknat i lokal tid och tillbaka som text. */
+const nastaDag = (datum) => {
+  const d = new Date(`${datum}T12:00:00`);
+  d.setDate(d.getDate() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/**
+ * Perioderna som ska ha jour mellan `fran` och `till`.
+ *
+ * Returnerar [] när ingen regel är satt – då finns ingen täckningsregel att
+ * mäta mot, och den som frågar får avgöra själv vad det betyder.
+ */
+export function tackning(regel, fran, till) {
+  const start = minut(fran);
+  const slut = minut(till);
+  if (!regel || !start || !slut || start >= slut) return [];
+
+  const m = DAGTID.exec(String(regel.dagtid || STANDARDREGEL.dagtid));
+  if (!m) return [];
+  const [, dagStart, dagSlut] = m;
+  const prodFran = regel.produktion_fran ? `${regel.produktion_fran} 00:00` : null;
+  // Produktionsperiodens sista dygn räknas med i sin helhet.
+  const prodTill = regel.produktion_till ? `${nastaDag(regel.produktion_till)} 00:00` : null;
+
+  // Dygn för dygn, och sedan slås angränsande perioder ihop: under
+  // produktionsperioden blir dygnen en enda obruten sträcka, vilket är vad
+  // "dygnet runt" faktiskt betyder.
+  const ut = [];
+  let dag = start.slice(0, 10);
+  const sistaDag = slut.slice(0, 10);
+  while (dag <= sistaDag) {
+    const iProduktion =
+      (!prodFran || `${dag} 00:00` >= prodFran) && (!prodTill || `${dag} 00:00` < prodTill);
+    const p = iProduktion
+      ? { fran: `${dag} 00:00`, till: `${nastaDag(dag)} 00:00` }
+      : { fran: `${dag} ${dagStart}`, till: `${dag} ${dagSlut}` };
+    const klippt = { fran: p.fran < start ? start : p.fran, till: p.till > slut ? slut : p.till };
+    if (klippt.fran < klippt.till) {
+      const forra = ut.at(-1);
+      if (forra && forra.till === klippt.fran) forra.till = klippt.till;
+      else ut.push(klippt);
+    }
+    dag = nastaDag(dag);
+  }
+  return ut;
+}
+
+export function luckor(pass, fran, till, regel = null) {
   const start = minut(fran);
   const slut = minut(till);
   if (!start || !slut || start >= slut) return [];
@@ -191,10 +257,22 @@ export function luckor(pass, fran, till) {
     if (p.till > kant) kant = p.till;
   }
   if (kant < slut) ut.push({ fran: kant, till: slut });
+
+  // Med en täckningsregel är bara den obemannade tid som *skulle* varit
+  // bemannad ett hål. En natt i mars, när ingen snö läggs, är inte det.
+  const krav = regel ? tackning(regel, start, slut) : null;
+  const halen = krav
+    ? krav
+        .flatMap((k) =>
+          ut.map((l) => ({ fran: l.fran > k.fran ? l.fran : k.fran, till: l.till < k.till ? l.till : k.till }))
+        )
+        .filter((l) => l.fran < l.till)
+        .sort((a, b) => a.fran.localeCompare(b.fran))
+    : ut;
   // Den sista luckan löper ofta ända till horisonten. Den är inte ett hål
   // mitt i schemat utan slutet på det, och ska inte läsas som "997 timmar
   // utan jour" – den betyder att inget är inlagt efter den tiden.
-  return ut.map((l) => ({
+  return halen.map((l) => ({
     ...l,
     timmar: timmarMellan(l.fran, l.till),
     slutet: l.till === slut,

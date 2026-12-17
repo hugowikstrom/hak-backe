@@ -4,12 +4,13 @@
 // natten ska inte behöva ha en roll för att få veta vem hen får väcka –
 // numret finns bara bakom inloggningen, aldrig publikt.
 //
-// Skrivningen ligger på backansvarig: schemat är ett åtagande för andra
-// människor, och det ska inte gå att boka in någon annan på en natt i
+// Skrivningen kräver behörigheten `jour`: anläggningsansvarig, eller den
+// som fått uppdraget `jouransvarig` tilldelat. Schemat är ett åtagande för
+// andra människor, och det ska inte gå att boka in någon annan på en natt i
 // förbifarten.
 import { alla, en, kor, spara, uppdatera } from '../db.mjs';
 import { ettAv, fel, heltal, kravTxt, rutt, svar, txt } from '../http.mjs';
-import { jourlage, krockar, luckor, minut, SLAG, telefonlank } from '../jour.mjs';
+import { jourlage, krockar, luckor, minut, SLAG, STANDARDREGEL, tackning, telefonlank } from '../jour.mjs';
 
 /**
  * Klubbens stående nummer, för luckorna i schemat.
@@ -26,6 +27,28 @@ const skriv = (nyckel, varde, beskrivning) => {
   if (varde == null || varde === '') kor('DELETE FROM installning WHERE nyckel=?', nyckel);
   else if (las(nyckel) != null) kor('UPDATE installning SET varde=?, beskrivning=coalesce(?, beskrivning) WHERE nyckel=?', String(varde), beskrivning, nyckel);
   else spara('installning', { nyckel, varde: String(varde), beskrivning });
+};
+
+const REGEL_FRAN = 'jour_produktion_fran';
+const REGEL_TILL = 'jour_produktion_till';
+const REGEL_DAGTID = 'jour_dagtid';
+
+/**
+ * Täckningsregeln: när jouren ska vara bemannad.
+ *
+ * Saknas produktionsperioden helt finns ingen regel att mäta mot, och
+ * `null` är ett ärligare svar än en påhittad period. Då räknas hålen som
+ * förut: all obemannad tid.
+ */
+export const tackningsregel = () => {
+  const fran = las(REGEL_FRAN);
+  const till = las(REGEL_TILL);
+  if (!fran && !till) return null;
+  return {
+    produktion_fran: fran,
+    produktion_till: till,
+    dagtid: las(REGEL_DAGTID) || STANDARDREGEL.dagtid,
+  };
 };
 
 export const reservnummer = () => {
@@ -100,27 +123,56 @@ export const rutter = [
     const fran = minut(fraga.get('fran')) || minut(new Date().toISOString());
     const till = minut(fraga.get('till')) || minut(new Date(Date.now() + 42 * 864e5).toISOString());
     const pass = jourpass('WHERE j.till > ? AND j.fran < ?', fran, till);
+    const regel = tackningsregel();
     svar(res, 200, {
       fran,
       till,
       pass,
       nu: nulage(),
       reserv: reservnummer(),
-      // Hålen ska synas innan natten hittar dem.
-      luckor: luckor(pass, fran, till),
+      regel,
+      tackning: tackning(regel, fran, till),
+      // Hålen ska synas innan natten hittar dem – men bara de som är hål.
+      luckor: luckor(pass, fran, till, regel),
       krockar: krockar(pass),
     });
   }),
 
-  rutt('POST', '/api/jour', 'backansvarig', ({ res, kropp, medlem }) => {
+  rutt('POST', '/api/jour', '@jour', ({ res, kropp, medlem }) => {
     const data = lasPass(kropp, { krav: true });
     kravNummer(data);
     const id = spara('jourpass', { ...data, skapad_av_id: medlem?.id ?? null });
     svar(res, 201, en(`${JOUR_SQL} WHERE j.id=?`, id));
   }),
 
-  // Reservnumret står före /api/jour/:id med flit: ruttabellen tar
-  // första träffen, och "reserv" hade annars lästs som ett id.
+  // Täckningsregeln och reservnumret står före /api/jour/:id med flit:
+  // ruttabellen tar första träffen, och "reserv" hade annars lästs som
+  // ett id.
+  rutt('GET', '/api/jour/tackning', 'medlem', ({ res }) => svar(res, 200, tackningsregel())),
+
+  /**
+   * Vad jouren ska täcka. Dygnet runt under produktionsperioden, dagtid
+   * däremellan – för om natten i mars står backen stilla, och ett schema
+   * som larmar om varje sådan natt är ett schema ingen läser.
+   */
+  rutt('PUT', '/api/jour/tackning', '@jour', ({ res, kropp }) => {
+    const datum = (v, vad) => {
+      const t = txt(v, 10);
+      if (t && !/^\d{4}-\d{2}-\d{2}$/.test(t)) throw fel(400, `${vad} ska skrivas som ÅÅÅÅ-MM-DD.`);
+      return t || null;
+    };
+    const fran = datum(kropp.produktion_fran, 'Produktionsperiodens start');
+    const till = datum(kropp.produktion_till, 'Produktionsperiodens slut');
+    if (fran && till && fran > till) throw fel(400, 'Produktionsperioden måste sluta efter att den börjat.');
+    const dagtid = txt(kropp.dagtid, 11) || STANDARDREGEL.dagtid;
+    if (!/^([0-2]\d:[0-5]\d)-([0-2]\d:[0-5]\d)$/.test(dagtid))
+      throw fel(400, 'Dagtiden skrivs som HH:MM-HH:MM, till exempel 08:00-20:00.');
+    skriv(REGEL_FRAN, fran, 'Snöläggningens produktionsperiod börjar – då har jouren dygnet runt');
+    skriv(REGEL_TILL, till, 'Snöläggningens produktionsperiod slutar');
+    skriv(REGEL_DAGTID, dagtid, 'Jourens täckning utanför produktionsperioden');
+    svar(res, 200, tackningsregel());
+  }),
+
   rutt('GET', '/api/jour/reserv', 'medlem', ({ res }) => svar(res, 200, reservnummer())),
 
   /**
@@ -128,7 +180,7 @@ export const rutter = [
    * lägger jourpassen är den som ser luckorna, och reservnumret är vad
    * luckorna faller tillbaka på.
    */
-  rutt('PUT', '/api/jour/reserv', 'backansvarig', ({ res, kropp }) => {
+  rutt('PUT', '/api/jour/reserv', '@jour', ({ res, kropp }) => {
     const telefon = txt(kropp.telefon, 40);
     if (telefon && !telefonlank(telefon))
       throw fel(400, `”${telefon}” ser inte ut som ett telefonnummer.`);
@@ -137,7 +189,7 @@ export const rutter = [
     svar(res, 200, reservnummer());
   }),
 
-  rutt('PUT', '/api/jour/:id', 'backansvarig', ({ res, param, kropp }) => {
+  rutt('PUT', '/api/jour/:id', '@jour', ({ res, param, kropp }) => {
     const p = en('SELECT * FROM jourpass WHERE id=?', param.id);
     if (!p) throw fel(404, 'Jourpasset finns inte');
     const data = lasPass(kropp);
@@ -149,7 +201,7 @@ export const rutter = [
     svar(res, 200, en(`${JOUR_SQL} WHERE j.id=?`, p.id));
   }),
 
-  rutt('DELETE', '/api/jour/:id', 'backansvarig', ({ res, param }) => {
+  rutt('DELETE', '/api/jour/:id', '@jour', ({ res, param }) => {
     const p = en('SELECT * FROM jourpass WHERE id=?', param.id);
     if (!p) throw fel(404, 'Jourpasset finns inte');
     kor('DELETE FROM jourpass WHERE id=?', p.id);
@@ -163,7 +215,7 @@ export const rutter = [
    * taget från måndag" – och att knappa in tjugo rader för hand är hur
    * scheman slutar ha luckor.
    */
-  rutt('POST', '/api/jour/rotation', 'backansvarig', ({ res, kropp, medlem }) => {
+  rutt('POST', '/api/jour/rotation', '@jour', ({ res, kropp, medlem }) => {
     const start = minut(kravTxt(kropp.fran, 'Från', 20));
     const timmar = Math.max(1, Math.min(24 * 31, Number(kropp.timmar) || 168));
     const varv = Math.max(1, Math.min(60, heltal(kropp.antal, 1)));
@@ -196,4 +248,116 @@ export const rutter = [
 function lokal(d) {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+// ---------------------------------------------------------------------------
+// Jouren vid uppstart
+// ---------------------------------------------------------------------------
+
+/**
+ * Sätter upp jouren från miljön, en gång, och gör sedan ingenting.
+ *
+ * Varför miljön och inte fröfilen: repot är publikt. Ett riktigt namn och
+ * mobilnummer som skrivs i kod ligger kvar i git-historiken även efter att
+ * de tagits bort, och går inte att ta tillbaka. HAK_JOURNAMN och
+ * HAK_JOURNUMMER står i drift/hak.env, som aldrig checkas in.
+ *
+ * Saknas de händer ingenting alls. En utvecklingsmiljö ska inte kunna få en
+ * riktig människas telefonnummer av misstag, och en jourknapp utan nummer
+ * säger det rakt ut i stället för att ringa fel.
+ */
+export function sakerstallJour() {
+  const namn = (process.env.HAK_JOURNAMN || '').trim();
+  const telefon = (process.env.HAK_JOURNUMMER || '').trim();
+  if (!namn || !telefon) return null;
+  if (!telefonlank(telefon)) {
+    console.warn(`HAK_JOURNUMMER ser inte ut som ett telefonnummer: ${telefon.slice(0, 4)}…`);
+    return null;
+  }
+
+  // Den som har stolen. Namn och nummer hör hemma på medlemsraden, inte på
+  // varje jourpass – byter hen telefon ska det räcka att ändra på ett ställe.
+  const ansvarig =
+    en("SELECT * FROM medlem WHERE roll='anlaggningsansvarig' AND aktiv=1 ORDER BY id LIMIT 1") ||
+    en("SELECT * FROM medlem WHERE roll='admin' AND aktiv=1 ORDER BY id LIMIT 1");
+  if (!ansvarig) return null;
+  if (ansvarig.namn !== namn || ansvarig.telefon !== telefon)
+    uppdatera('medlem', ansvarig.id, { namn, telefon });
+
+  // Klubbens stående nummer. Jourlägets egen regel gäller fortfarande:
+  // reserven presenteras som reserv, aldrig som schemalagd jour.
+  skriv(RESERV_NAMN, namn, 'Klubbens stående journummer – namn');
+  skriv(RESERV_TELEFON, telefon, 'Klubbens stående journummer');
+
+  const regel = tackningsregel();
+  const nu = minut(new Date().toISOString());
+  const framat = en('SELECT count(*) AS n FROM jourpass WHERE till > ?', nu)?.n ?? 0;
+  if (framat > 0 || !regel) return { medlem_id: ansvarig.id, pass: 0 };
+
+  // Inget schema framåt: lägg ut ett, ett pass per dygn, enligt
+  // täckningsregeln. Ett dygn i taget gör att ett enskilt dygn går att
+  // lämna över till någon annan med en ändring.
+  const pass = schemalagg(regel, nu, 4);
+  pass.forEach((p, i) =>
+    spara('jourpass', {
+      fran: p.fran, till: p.till,
+      medlem_id: ansvarig.id, namn: null, telefon: null,
+      slag: 'ordinarie',
+      // Förklaringen står på första passet, inte på alla sjuttio. Samma
+      // mening upprepad varje rad är brus, och brus är det man slutar läsa.
+      anteckning: i === 0
+        ? 'Lagt av systemet vid uppstart. Hela perioden går på en person tills rotationen är satt – lämna över dygn med Ändra.'
+        : null,
+      skapad_av_id: null,
+    })
+  );
+  return { medlem_id: ansvarig.id, pass: pass.length };
+}
+
+/**
+ * Schemat som perioder: ett pass per dygn, överlämning vid täckningens
+ * början, fram till `veckorEfter` veckor efter produktionsperiodens slut.
+ *
+ * Täckningen säger redan vilka timmar som ska bemannas – dygnet runt under
+ * produktionen, dagtid däremellan. Här delas den bara upp i dygn, så att
+ * varje dygn blir en rad någon kan ta över.
+ */
+export function schemalagg(regel, fran, veckorEfter = 4) {
+  const start = minut(fran);
+  const slutDatum = regel.produktion_till
+    ? new Date(`${regel.produktion_till}T12:00:00`)
+    : new Date(`${start.slice(0, 10)}T12:00:00`);
+  slutDatum.setDate(slutDatum.getDate() + veckorEfter * 7);
+  const p = (n) => String(n).padStart(2, '0');
+  const till = `${slutDatum.getFullYear()}-${p(slutDatum.getMonth() + 1)}-${p(slutDatum.getDate())} 00:00`;
+  if (till <= start) return [];
+
+  // Överlämningen sker vid täckningens dagtidsstart – 08:00. Inte vid den
+  // klockslag schemat råkar läggas ut, för ett byte mitt i natten är ett
+  // byte någon missar.
+  const overlamning = (regel.dagtid || STANDARDREGEL.dagtid).slice(0, 5);
+
+  // Täckningen slår ihop produktionsdygnen till en obruten sträcka. Här
+  // delas den upp igen, vid överlämningen varje dygn. Första passet blir
+  // kortare än ett dygn, och det är rätt: det börjar nu.
+  return tackning(regel, start, till).flatMap((period) => {
+    const ut = [];
+    let kant = period.fran;
+    while (kant < period.till) {
+      const idag = `${kant.slice(0, 10)} ${overlamning}`;
+      const nasta = idag > kant ? idag : `${nyDag(kant)} ${overlamning}`;
+      const slut = nasta < period.till ? nasta : period.till;
+      ut.push({ fran: kant, till: slut });
+      kant = slut;
+    }
+    return ut;
+  });
+}
+
+/** Dagen efter en tidpunkt, som datumtext. */
+function nyDag(tid) {
+  const d = new Date(`${tid.slice(0, 10)}T12:00:00`);
+  d.setDate(d.getDate() + 1);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }

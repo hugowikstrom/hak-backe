@@ -26,7 +26,7 @@ process.env.HAK_PORT = '8477';
 process.env.HAK_VARD = '127.0.0.1';
 process.env.HAK_EPOST_AV = '0';
 
-const { jourfraga, jourlage, krockar, luckor, minut, telefonlank } = await import('../server/jour.mjs');
+const { jourfraga, jourlage, krockar, luckor, minut, tackning, telefonlank } = await import('../server/jour.mjs');
 
 // ---------------------------------------------------------------------------
 // Tid och nummer
@@ -246,14 +246,27 @@ before(async () => {
   server = modul.server;
   db = await import('../server/db.mjs');
   const { hasha } = await import('../server/auth.mjs');
+  // Bea äger schemat i kraft av sin roll. Jouren är anläggningsansvarigs
+  // bord – backansvarig räcker inte, och det provas längre ner.
   db.spara('medlem', {
-    anvandarnamn: 'bea', namn: 'Bea Back', roll: 'backansvarig', telefon: '070-111 22 33',
+    anvandarnamn: 'bea', namn: 'Bea Back', roll: 'anlaggningsansvarig', telefon: '070-111 22 33',
     losenordshash: hasha('hemligt'), kompetens: '[]',
   });
   db.spara('medlem', {
     anvandarnamn: 'nils', namn: 'Nils Utan', roll: 'medlem',
     losenordshash: hasha('hemligt'), kompetens: '[]',
   });
+  // Bosse är backansvarig och ska nekas. Jorun är vanlig medlem men har
+  // fått uppdraget – hon ska släppas in.
+  db.spara('medlem', {
+    anvandarnamn: 'bosse', namn: 'Bosse Backe', roll: 'backansvarig', telefon: '070-222 33 44',
+    losenordshash: hasha('hemligt'), kompetens: '[]',
+  });
+  const jorun = db.spara('medlem', {
+    anvandarnamn: 'jorun', namn: 'Jorun Jour', roll: 'medlem', telefon: '070-333 44 55',
+    losenordshash: hasha('hemligt'), kompetens: '[]',
+  });
+  db.spara('uppdrag', { medlem_id: jorun, slag: 'jouransvarig' });
   await ok('POST', '/api/logga-in', { anvandarnamn: 'bea', losenord: 'hemligt' });
 });
 
@@ -366,4 +379,154 @@ test('ett jourpass går att ta bort', async () => {
   const e = await ok('GET', '/api/jour');
   assert.ok(!e.pass.some((x) => x.id === p.id));
   assert.equal((await anrop('DELETE', `/api/jour/${p.id}`)).status, 404);
+});
+
+// ---------------------------------------------------------------------------
+// Täckningen: när jouren ska finnas
+// ---------------------------------------------------------------------------
+
+const REGEL = { produktion_fran: '2026-12-20', produktion_till: '2026-12-22', dagtid: '08:00-20:00' };
+
+test('täckningen är dygnet runt under produktionen och dagtid däremellan', () => {
+  const t = tackning(REGEL, '2026-12-19 00:00', '2026-12-24 00:00');
+  assert.deepEqual(t, [
+    // Dagen före: bara dagtid.
+    { fran: '2026-12-19 08:00', till: '2026-12-19 20:00' },
+    // Produktionsdygnen slås ihop till en obruten sträcka – det är vad
+    // "dygnet runt" betyder, och tre rader hade sagt något annat.
+    { fran: '2026-12-20 00:00', till: '2026-12-23 00:00' },
+    // Dagen efter: dagtid igen.
+    { fran: '2026-12-23 08:00', till: '2026-12-23 20:00' },
+  ]);
+});
+
+test('täckningen klipps mot fönstret man frågar om', () => {
+  const t = tackning(REGEL, '2026-12-21 12:00', '2026-12-21 18:00');
+  assert.deepEqual(t, [{ fran: '2026-12-21 12:00', till: '2026-12-21 18:00' }]);
+  assert.deepEqual(tackning(REGEL, '2026-12-24 21:00', '2026-12-25 02:00'), []);
+});
+
+test('utan regel finns ingen täckning att mäta mot', () => {
+  assert.deepEqual(tackning(null, '2026-12-19 00:00', '2026-12-24 00:00'), []);
+  assert.deepEqual(tackning({ dagtid: 'strunt' }, '2026-12-19 00:00', '2026-12-24 00:00'), []);
+  assert.deepEqual(tackning(REGEL, '2026-12-24 00:00', '2026-12-19 00:00'), []);
+});
+
+test('en natt i mars är inget hål – ett tappat produktionsdygn är det', () => {
+  // Jour hela produktionsperioden utom ett dygn, och inget alls utanför.
+  const pass = [
+    { fran: '2026-12-20 00:00', till: '2026-12-21 08:00', slag: 'ordinarie' },
+    { fran: '2026-12-22 08:00', till: '2026-12-23 00:00', slag: 'ordinarie' },
+  ];
+  const hal = luckor(pass, '2026-12-19 00:00', '2026-12-24 00:00', REGEL);
+
+  // Nätterna 19 och 23 december ligger utanför produktionsperioden och ska
+  // inte larma. Dygnet 21–22 december ska.
+  assert.ok(
+    hal.some((l) => l.fran === '2026-12-21 08:00' && l.till === '2026-12-22 08:00'),
+    JSON.stringify(hal)
+  );
+  assert.ok(!hal.some((l) => l.fran.startsWith('2026-12-19 20:00')), JSON.stringify(hal));
+  assert.ok(!hal.some((l) => l.till === '2026-12-20 00:00'), JSON.stringify(hal));
+
+  // Dagtiden 19 och 23 december är däremot täckning som saknar jour.
+  assert.ok(hal.some((l) => l.fran === '2026-12-19 08:00'), JSON.stringify(hal));
+  assert.ok(hal.some((l) => l.fran === '2026-12-23 08:00'), JSON.stringify(hal));
+});
+
+test('utan regel räknas hålen som förut', () => {
+  const pass = [{ fran: '2026-12-20 00:00', till: '2026-12-21 00:00', slag: 'ordinarie' }];
+  const hal = luckor(pass, '2026-12-19 00:00', '2026-12-22 00:00');
+  assert.equal(hal.length, 2);
+  assert.equal(hal[0].fran, '2026-12-19 00:00');
+  assert.equal(hal[1].slutet, true);
+});
+
+// ---------------------------------------------------------------------------
+// Vem som får lägga schemat
+// ---------------------------------------------------------------------------
+
+test('täckningsregeln sparas och läses tillbaka', async () => {
+  const r = await ok('PUT', '/api/jour/tackning', {
+    produktion_fran: '2026-11-15', produktion_till: '2027-01-31', dagtid: '08:00-20:00',
+  });
+  assert.deepEqual(r, { produktion_fran: '2026-11-15', produktion_till: '2027-01-31', dagtid: '08:00-20:00' });
+  const schema = await ok('GET', '/api/jour');
+  assert.equal(schema.regel.produktion_fran, '2026-11-15');
+  assert.ok(schema.tackning.length, 'schemat ska säga vad som ska täckas');
+});
+
+test('en trasig täckningsregel refuseras med ett begripligt besked', async () => {
+  const fel = await anrop('PUT', '/api/jour/tackning', { produktion_fran: 'i vintras' });
+  assert.equal(fel.status, 400);
+  assert.match(fel.kropp.fel, /ÅÅÅÅ-MM-DD/);
+  const bakvant = await anrop('PUT', '/api/jour/tackning', {
+    produktion_fran: '2027-01-31', produktion_till: '2026-11-15',
+  });
+  assert.equal(bakvant.status, 400);
+  const tid = await anrop('PUT', '/api/jour/tackning', { dagtid: '8-20' });
+  assert.equal(tid.status, 400);
+  assert.match(tid.kropp.fel, /HH:MM-HH:MM/);
+});
+
+test('backansvarig får läsa schemat men inte lägga det', async () => {
+  await ok('POST', '/api/logga-in', { anvandarnamn: 'bosse', losenord: 'hemligt' });
+  // Läsningen är öppen: den som står i backen klockan två ska se vem hen
+  // får väcka.
+  assert.ok((await ok('GET', '/api/jour/nu')).text);
+  const nekad = await anrop('POST', '/api/jour', { fran: om(1), till: om(9), medlem_id: 1 });
+  assert.equal(nekad.status, 403);
+  assert.match(nekad.kropp.fel, /jour/);
+  assert.equal((await anrop('PUT', '/api/jour/tackning', { dagtid: '08:00-20:00' })).status, 403);
+});
+
+test('en medlem med uppdraget jouransvarig får lägga schemat', async () => {
+  // Hela poängen med uppdraget: ansvaret ska gå att lämna över utan att
+  // göra någon till anläggningsansvarig för allt annat.
+  await ok('POST', '/api/logga-in', { anvandarnamn: 'jorun', losenord: 'hemligt' });
+  const p = await ok('POST', '/api/jour', { fran: om(30), till: om(40), namn: 'Jorun Jour', telefon: '070-333 44 55' });
+  assert.ok(p.id);
+  await ok('DELETE', `/api/jour/${p.id}`);
+  await ok('POST', '/api/logga-in', { anvandarnamn: 'bea', losenord: 'hemligt' });
+});
+
+// ---------------------------------------------------------------------------
+// Schemat som läggs ut
+// ---------------------------------------------------------------------------
+
+const { schemalagg } = await import('../server/api/jour.mjs');
+
+test('schemat är ett pass per dygn med överlämning 08:00', () => {
+  const regel = { produktion_fran: '2026-12-15', produktion_till: '2026-12-20', dagtid: '08:00-20:00' };
+  const pass = schemalagg(regel, '2026-12-17 14:30', 1);
+
+  // Första passet börjar nu och slutar vid överlämningen – inte vid det
+  // klockslag schemat råkade läggas ut. Ett byte 14:30 varje dygn är ett
+  // byte någon missar.
+  assert.deepEqual(pass[0], { fran: '2026-12-17 14:30', till: '2026-12-18 08:00' });
+  assert.deepEqual(pass[1], { fran: '2026-12-18 08:00', till: '2026-12-19 08:00' });
+
+  // Under produktionen löper passen dygnet runt, utan hål emellan.
+  const prod = pass.filter((p) => p.fran < '2026-12-21 00:00');
+  for (let i = 1; i < prod.length; i++) assert.equal(prod[i].fran, prod[i - 1].till);
+
+  // Efter produktionsperioden: dagtid, och nätterna står tomma med flit.
+  const efter = pass.find((p) => p.fran.startsWith('2026-12-22'));
+  assert.deepEqual(efter, { fran: '2026-12-22 08:00', till: '2026-12-22 20:00' });
+
+  // Inget pass är längre än ett dygn – varje dygn ska gå att lämna över
+  // till någon annan med en ändring.
+  for (const p of pass) assert.ok(p.till <= `${p.fran.slice(0, 10)} 23:59` || p.till <= nastaDygn(p.fran));
+});
+
+const nastaDygn = (tid) => {
+  const d = new Date(`${tid.slice(0, 10)}T12:00:00`);
+  d.setDate(d.getDate() + 1);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${tid.slice(11, 16)}`;
+};
+
+test('ett schema bakåt i tiden läggs inte ut', () => {
+  const regel = { produktion_fran: '2020-01-01', produktion_till: '2020-01-31', dagtid: '08:00-20:00' };
+  assert.deepEqual(schemalagg(regel, '2026-12-17 14:30', 4), []);
 });

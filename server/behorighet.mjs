@@ -51,6 +51,7 @@ export const UPPDRAG = {
   volontar: 'Volontär',
   backansvarig: 'Backansvarig',
   anlaggningsansvarig: 'Anläggningsansvarig',
+  jouransvarig: 'Jouransvarig',
 };
 
 /** Styrelsen i lagens mening – de som svarar för föreningen. */
@@ -73,6 +74,17 @@ export const BEHORIGHETER = {
   bemanning: { roller: ['backansvarig', 'anlaggningsansvarig', 'admin'], uppdrag: ['ordforande', 'sektionsansvarig'] },
   anlaggning: { roller: ['backansvarig', 'anlaggningsansvarig', 'admin'], uppdrag: ['anlaggningsansvarig', 'backansvarig'] },
   medlemsregister: { roller: ['anlaggningsansvarig', 'admin'], uppdrag: ['ordforande', 'kassor', 'sekreterare'] },
+  // Jourschemat är anläggningsansvarigs bord: det är hen som svarar för att
+  // någon går att nå när backen står still klockan två på natten. Kretsen är
+  // snävare än `anlaggning` med flit – ett jourpass är ett åtagande för en
+  // annan människas natt, och ska inte gå att lägga i förbifarten.
+  //
+  // Uppdraget finns för att ansvaret ska gå att lämna över till en namngiven
+  // person utan att göra hen till anläggningsansvarig för allt annat.
+  jour: {
+    roller: ['anlaggningsansvarig', 'admin'],
+    uppdrag: ['anlaggningsansvarig', 'jouransvarig'],
+  },
   // Olyckor och tillbud. Den som arbetar i backen måste kunna rapportera och
   // läsa sina egna händelser; personuppgifterna i dem är en snävare krets.
   incident: {
@@ -127,6 +139,7 @@ export const BEHORIGHETSNAMN = {
   projekt: 'Redigera projektsidan',
   evenemang: 'Lägga upp läger, tävlingar och aktiviteter',
   uthyrning: 'Sköta uthyrningen',
+  jour: 'Lägga jourschema',
   behorighetsstyrning: 'Styra grupper och tillträden',
 };
 
