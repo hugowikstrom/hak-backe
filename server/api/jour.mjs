@@ -1,16 +1,22 @@
-// Jourschemat: vem som svarar i telefon, och vem man ringer just nu.
+// Jouren: vem som svarar i telefon, och vem man ringer just nu.
 //
-// Läsningen är öppen för medlemmar. Den som står i backen klockan två på
-// natten ska inte behöva ha en roll för att få veta vem hen får väcka –
-// numret finns bara bakom inloggningen, aldrig publikt.
+// Schemat ligger i bemanningen. Jour är en position i rutnätet som alla
+// andra, och att lägga jouren är att boka någon på ett jourpass – samma
+// vy, samma knappar och samma utskick som resten av bemanningen. Det är
+// enda sättet ett schema faktiskt blir lagt: sjuttio dialoger lägger
+// ingen.
 //
-// Skrivningen kräver behörigheten `jour`: anläggningsansvarig, eller den
-// som fått uppdraget `jouransvarig` tilldelat. Schemat är ett åtagande för
-// andra människor, och det ska inte gå att boka in någon annan på en natt i
-// förbifarten.
+// Den här modulen äger det som är jourens eget och inte bemanningens:
+// vem man ringer just nu, klubbens stående nummer, täckningsregeln och
+// hålen. Läsningen är öppen för medlemmar – den som står i backen klockan
+// två på natten ska inte behöva en roll för att få veta vem hen får väcka.
+//
+// `jourpass`-tabellen är inte längre schemat. Raderna står kvar som
+// säkerhetskopia av flytten, men ingenting läser dem.
 import { alla, en, kor, spara, uppdatera } from '../db.mjs';
-import { ettAv, fel, heltal, kravTxt, rutt, svar, txt } from '../http.mjs';
-import { jourlage, krockar, luckor, minut, nuText, SLAG, standardperiod, STANDARDREGEL, tackning, telefonlank } from '../jour.mjs';
+import { fel, rutt, svar, txt } from '../http.mjs';
+import { jourlage, krockar, luckor, minut, nuText, standardperiod, STANDARDREGEL, tackning, telefonlank } from '../jour.mjs';
+import { passSlag } from '../tid.mjs';
 
 /**
  * Klubbens stående nummer, för luckorna i schemat.
@@ -56,63 +62,63 @@ export const reservnummer = () => {
   return telefon ? { namn: las(RESERV_NAMN) || 'Klubbens nummer', telefon } : null;
 };
 
-const JOUR_SQL = `
-  SELECT j.*, m.namn AS medlem_namn, m.telefon AS medlem_telefon, s.namn AS skapad_av
-    FROM jourpass j
-    LEFT JOIN medlem m ON m.id=j.medlem_id
-    LEFT JOIN medlem s ON s.id=j.skapad_av_id`;
+// ---------------------------------------------------------------------------
+// Schemat, läst ur bemanningen
+// ---------------------------------------------------------------------------
 
-export const jourpass = (villkor = '', ...p) =>
-  alla(`${JOUR_SQL} ${villkor} ORDER BY j.fran, j.slag DESC`, ...p);
+export const JOURPOSITION = 'jour';
 
-/** Läget just nu. Det enda knappen i backen behöver. */
-export function nulage(nu = new Date()) {
-  // Hela spannet runt nu räcker: ett jourpass som pågår kan ha börjat för
-  // en vecka sedan, och nästa kan ligga en månad bort.
-  const pass = jourpass();
-  return { ...jourlage({ pass, nu, reserv: reservnummer() }), reserv_satt: !!reservnummer() };
-}
+/** Jourpositionen i bemanningen, eller null innan den satts upp. */
+export const jourposition = () => en('SELECT * FROM position WHERE nyckel=?', JOURPOSITION);
 
-function lasPass(kropp, { krav = false } = {}) {
-  const fran = minut(krav ? kravTxt(kropp.fran, 'Från', 20) : txt(kropp.fran, 20));
-  const till = minut(krav ? kravTxt(kropp.till, 'Till', 20) : txt(kropp.till, 20));
-  if (fran && till && fran >= till) throw fel(400, 'Jourpasset måste sluta efter att det börjat.');
-  const medlem_id = kropp.medlem_id === undefined ? undefined : heltal(kropp.medlem_id);
-  const namn = kropp.namn === undefined ? undefined : txt(kropp.namn, 120);
-  const telefon = kropp.telefon === undefined ? undefined : txt(kropp.telefon, 40);
-  if (telefon && !telefonlank(telefon))
-    throw fel(400, `”${telefon}” ser inte ut som ett telefonnummer.`);
-  return {
-    fran: fran ?? undefined,
-    till: till ?? undefined,
-    medlem_id,
-    namn,
-    telefon,
-    slag: kropp.slag === undefined ? undefined : (ettAv(kropp.slag, SLAG, 'Slag') || 'ordinarie'),
-    anteckning: kropp.anteckning === undefined ? undefined : txt(kropp.anteckning),
-  };
+const PASS_SQL = `
+  SELECT p.id, p.datum, p.start, p.slut, p.anteckning, p.behov,
+         b.id AS bokning_id, b.medlem_id, b.status AS bokningsstatus,
+         m.namn AS medlem_namn, m.telefon AS medlem_telefon
+    FROM pass p
+    JOIN position pos ON pos.id=p.position_id AND pos.nyckel='${JOURPOSITION}'
+    LEFT JOIN bokning b ON b.pass_id=p.id AND b.status IN ('bokad','tilldelad','narvarande')
+    LEFT JOIN medlem m ON m.id=b.medlem_id
+   ORDER BY p.datum, p.start`;
+
+/**
+ * Jourpassen i den form resten av jouren räknar på:
+ * `{fran, till, medlem_id, namn, telefon, slag, anteckning}`.
+ *
+ * Bemanningen lagrar datum och klockslag var för sig. Ett jourdygn är
+ * 08:00–08:00, alltså över midnatt, och då ligger slutet på nästa dygn.
+ */
+export function jourrader() {
+  return alla(PASS_SQL).map((r) => ({
+    id: r.id,
+    fran: `${r.datum} ${r.start}`,
+    till: r.slut > r.start ? `${r.datum} ${r.slut}` : `${nyDag(r.datum)} ${r.slut}`,
+    medlem_id: r.medlem_id ?? null,
+    namn: null,
+    telefon: null,
+    medlem_namn: r.medlem_namn ?? null,
+    medlem_telefon: r.medlem_telefon ?? null,
+    bokning_id: r.bokning_id ?? null,
+    bokningsstatus: r.bokningsstatus ?? null,
+    slag: 'ordinarie',
+    anteckning: r.anteckning ?? null,
+  }));
 }
 
 /**
- * Ett jourpass utan nummer är ingen jour. Antingen en medlem med telefon,
- * eller ett namn och ett nummer – allt annat ser ut som ett svar men är det
- * inte när någon trycker på knappen.
+ * Bara de pass någon faktiskt tagit.
+ *
+ * Ett jourdygn utan bokning täcker ingenting: det är en tom ruta i
+ * rutnätet, och ska räknas som ett hål i schemat och inte som jour. Hade
+ * de följt med hit hade `luckor()` sett dygnet som bemannat och tigit om
+ * precis det man vill bli varnad för.
  */
-function kravNummer(data, id = null) {
-  const befintlig = id ? en('SELECT * FROM jourpass WHERE id=?', id) : {};
-  const medlem_id = data.medlem_id === undefined ? befintlig.medlem_id : data.medlem_id;
-  const telefon = data.telefon === undefined ? befintlig.telefon : data.telefon;
-  const namn = data.namn === undefined ? befintlig.namn : data.namn;
-  if (telefon) return;
-  if (medlem_id) {
-    const m = en('SELECT namn, telefon FROM medlem WHERE id=?', medlem_id);
-    if (!m) throw fel(400, 'Medlemmen finns inte');
-    if (!m.telefon)
-      throw fel(400, `${m.namn} har inget telefonnummer i registret. Skriv in ett nummer på jourpasset, annars går jouren inte att ringa.`);
-    return;
-  }
-  if (namn) throw fel(400, `Skriv ett telefonnummer till ${namn} – ett namn utan nummer går inte att ringa.`);
-  throw fel(400, 'Välj en medlem, eller skriv namn och telefonnummer.');
+export const jourpass = () => jourrader().filter((p) => p.medlem_id);
+
+/** Läget just nu. Det enda knappen i backen behöver. */
+export function nulage(nu = new Date()) {
+  const pass = jourpass();
+  return { ...jourlage({ pass, nu, reserv: reservnummer() }), reserv_satt: !!reservnummer() };
 }
 
 export const rutter = [
@@ -122,27 +128,26 @@ export const rutter = [
   rutt('GET', '/api/jour', 'medlem', ({ res, fraga }) => {
     const fran = minut(fraga.get('fran')) || nuText();
     const till = minut(fraga.get('till')) || nuText(new Date(Date.now() + 42 * 864e5));
-    const pass = jourpass('WHERE j.till > ? AND j.fran < ?', fran, till);
+    const inom = (p) => p.till > fran && p.fran < till;
+    const alla_pass = jourrader().filter(inom);
+    // Hålen räknas på det någon tagit. Ett tomt jourdygn i rutnätet är ett
+    // hål, inte en bemannad natt.
+    const bemannade = alla_pass.filter((p) => p.medlem_id);
     const regel = tackningsregel();
     svar(res, 200, {
       fran,
       till,
-      pass,
+      pass: alla_pass,
+      obemannade: alla_pass.filter((p) => !p.medlem_id),
       nu: nulage(),
       reserv: reservnummer(),
       regel,
       tackning: tackning(regel, fran, till),
       // Hålen ska synas innan natten hittar dem – men bara de som är hål.
-      luckor: luckor(pass, fran, till, regel),
-      krockar: krockar(pass),
+      luckor: luckor(bemannade, fran, till, regel),
+      krockar: krockar(bemannade),
+      position: jourposition(),
     });
-  }),
-
-  rutt('POST', '/api/jour', '@jour', ({ res, kropp, medlem }) => {
-    const data = lasPass(kropp, { krav: true });
-    kravNummer(data);
-    const id = spara('jourpass', { ...data, skapad_av_id: medlem?.id ?? null });
-    svar(res, 201, en(`${JOUR_SQL} WHERE j.id=?`, id));
   }),
 
   // Täckningsregeln och reservnumret står före /api/jour/:id med flit:
@@ -189,70 +194,117 @@ export const rutter = [
     svar(res, 200, reservnummer());
   }),
 
-  rutt('PUT', '/api/jour/:id', '@jour', ({ res, param, kropp }) => {
-    const p = en('SELECT * FROM jourpass WHERE id=?', param.id);
-    if (!p) throw fel(404, 'Jourpasset finns inte');
-    const data = lasPass(kropp);
-    const fran = data.fran ?? p.fran;
-    const till = data.till ?? p.till;
-    if (fran >= till) throw fel(400, 'Jourpasset måste sluta efter att det börjat.');
-    kravNummer(data, p.id);
-    uppdatera('jourpass', p.id, data);
-    svar(res, 200, en(`${JOUR_SQL} WHERE j.id=?`, p.id));
-  }),
-
-  rutt('DELETE', '/api/jour/:id', '@jour', ({ res, param }) => {
-    const p = en('SELECT * FROM jourpass WHERE id=?', param.id);
-    if (!p) throw fel(404, 'Jourpasset finns inte');
-    kor('DELETE FROM jourpass WHERE id=?', p.id);
-    svar(res, 200, { borttaget: p.id });
-  }),
-
-  /**
-   * Lägger ut en rotation: samma personer varvar, ett pass var.
-   *
-   * Det är så ett jourschema faktiskt sätts – "vi tre turas om en vecka i
-   * taget från måndag" – och att knappa in tjugo rader för hand är hur
-   * scheman slutar ha luckor.
-   */
-  rutt('POST', '/api/jour/rotation', '@jour', ({ res, kropp, medlem }) => {
-    const start = minut(kravTxt(kropp.fran, 'Från', 20));
-    const timmar = Math.max(1, Math.min(24 * 31, Number(kropp.timmar) || 168));
-    const varv = Math.max(1, Math.min(60, heltal(kropp.antal, 1)));
-    const deltagare = (Array.isArray(kropp.deltagare) ? kropp.deltagare : []).filter(Boolean);
-    if (!deltagare.length) throw fel(400, 'Välj minst en som ska gå i rotationen.');
-
-    const skapade = [];
-    let kant = new Date(`${start.replace(' ', 'T')}:00`);
-    for (let i = 0; i < varv; i++) {
-      const d = deltagare[i % deltagare.length];
-      const slut = new Date(kant.getTime() + timmar * 36e5);
-      const data = lasPass(
-        {
-          fran: lokal(kant), till: lokal(slut),
-          medlem_id: d.medlem_id ?? null, namn: d.namn ?? null, telefon: d.telefon ?? null,
-          slag: d.slag ?? 'ordinarie', anteckning: kropp.anteckning ?? null,
-        },
-        { krav: true }
-      );
-      kravNummer(data);
-      skapade.push(spara('jourpass', { ...data, skapad_av_id: medlem?.id ?? null }));
-      kant = slut;
-    }
-    svar(res, 201, { skapade: skapade.length, pass: jourpass('WHERE j.id IN (' + skapade.map(() => '?').join(',') + ')', ...skapade) });
-  }),
-
 ];
-
-/** Lokal tid som "YYYY-MM-DD HH:MM" – samma form som allt annat jämförs i. */
-function lokal(d) {
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
 
 // ---------------------------------------------------------------------------
 // Jouren vid uppstart
 // ---------------------------------------------------------------------------
+
+const FLYTTAD = 'jour_flyttad_till_bemanning';
+
+/**
+ * Jourpositionen i bemanningen. Skapas en gång och återanvänds.
+ *
+ * `kravs_roll` är satt med flit. Rutnätet döljer bokningsknappen för
+ * positioner vars rollkrav man inte uppfyller, och jour är inget man bokar
+ * sig på för att man vill ha timmar – det är ett åtagande att svara i
+ * telefon mitt i natten. Anläggningsansvarig ligger över backansvarig i
+ * rang och berörs inte.
+ */
+export function sakerstallJourposition() {
+  const fanns = jourposition();
+  if (fanns) return fanns;
+  spara('position', {
+    nyckel: JOURPOSITION,
+    namn: 'Jour',
+    kortnamn: 'JOUR',
+    farg: '#c0564f',
+    // Sist i rutnätet: jouren är inte en plats i backen utan ett nummer
+    // som ska svara, och hör inte hemma mellan liftarna.
+    ordning: 90,
+    kravs_roll: 'backansvarig',
+    aktiv: 1,
+  });
+  return jourposition();
+}
+
+/**
+ * Ett jourdygn som ett bemanningspass, med den som tagit det bokad på sig.
+ *
+ * Idempotent: `UNIQUE(datum, start, position_id)` gör att samma dygn inte
+ * kan läggas två gånger, och en bokning som redan finns lämnas i fred.
+ */
+function laggJourpass(position_id, { fran, till, medlem_id = null, anteckning = null }) {
+  const datum = fran.slice(0, 10);
+  const start = fran.slice(11, 16);
+  const slut = till.slice(11, 16);
+  const fanns = en('SELECT * FROM pass WHERE datum=? AND start=? AND position_id=?', datum, start, position_id);
+  const id =
+    fanns?.id ??
+    spara('pass', {
+      datum, start, slut, position_id,
+      behov: 1,
+      slag: passSlag(start, slut),
+      publicerad: 1,
+      anteckning,
+    });
+  if (medlem_id && !en('SELECT id FROM bokning WHERE pass_id=? AND medlem_id=?', id, medlem_id))
+    // Tilldelad och inte bokad: det var systemet eller den som lägger
+    // schemat som satte personen, inte personen själv.
+    spara('bokning', { pass_id: id, medlem_id, status: 'tilldelad', kalla: 'admin' });
+  return id;
+}
+
+/** Ett spann uppdelat i dygn, med överlämning vid samma klockslag. */
+function delaPerDygn(fran, till) {
+  const ut = [];
+  let kant = fran;
+  while (kant < till && ut.length < 400) {
+    const nasta = `${nyDag(kant)} ${kant.slice(11, 16)}`;
+    const slut = nasta < till ? nasta : till;
+    ut.push({ fran: kant, till: slut });
+    kant = slut;
+  }
+  return ut;
+}
+
+/**
+ * Flyttar ett gammalt jourschema in i bemanningen, en gång.
+ *
+ * Raderna i `jourpass` lämnas kvar. Det är en säkerhetskopia av flytten,
+ * inte ett schema: ingenting läser dem längre, och att radera dem hör till
+ * en senare ändring när den nya vägen gått en säsong.
+ */
+function flyttaJourpass(position_id, nu) {
+  if (las(FLYTTAD)) return 0;
+  let flyttade = 0;
+  for (const g of alla('SELECT * FROM jourpass WHERE till > ? ORDER BY fran', nu)) {
+    // Ett pass som stod på ett löst namn går inte att boka – bokningen
+    // pekar på en medlemsrad. Namnet och numret skrivs då i passets
+    // anteckning och dygnet lämnas obemannat, så att det syns som ett hål
+    // att fylla i stället för att tyst försvinna.
+    const utan = !g.medlem_id;
+    // Systemets egen förklaring pekade på en Ändra-knapp som inte finns
+    // kvar. Den skrivs om i flytten – en anteckning som hänvisar till ett
+    // ställe som inte existerar är sämre än ingen alls.
+    const text = String(g.anteckning || '').replace(
+      /lämna över dygn med Ändra\.?/i,
+      'lägg om dygn i bemanningen.'
+    ) || null;
+    const kontakttext = utan && g.namn ? `Stod på ${g.namn}${g.telefon ? ` ${g.telefon}` : ''}` : null;
+    const anteckning = [text, kontakttext].filter(Boolean).join(' · ') || null;
+    for (const d of delaPerDygn(minut(g.fran), minut(g.till))) {
+      laggJourpass(position_id, { ...d, medlem_id: g.medlem_id, anteckning });
+      flyttade++;
+    }
+    if (utan)
+      console.warn(
+        `Jourpasset ${g.fran} stod på ett namn utan medlemsrad (${g.namn || 'okänt'}) – flyttat som obemannat jourpass med kontakten i anteckningen.`
+      );
+  }
+  skriv(FLYTTAD, nuText(), 'När jourschemat flyttades in i bemanningen');
+  return flyttade;
+}
 
 /**
  * Sätter upp jouren från miljön, en gång, och gör sedan ingenting.
@@ -267,12 +319,20 @@ function lokal(d) {
  * säger det rakt ut i stället för att ringa fel.
  */
 export function sakerstallJour() {
+  // Positionen och flytten först, och utan att fråga efter miljön.
+  // Rutnätet ska ha sin jourrad i varje installation, och ett schema som
+  // redan finns ska flyttas med även där inget journummer är satt – annars
+  // hade raderna blivit kvar i en tabell ingen längre läser.
+  const position = sakerstallJourposition();
+  const nu = nuText();
+  const flyttade = flyttaJourpass(position.id, nu);
+
   const namn = (process.env.HAK_JOURNAMN || '').trim();
   const telefon = (process.env.HAK_JOURNUMMER || '').trim();
-  if (!namn || !telefon) return null;
+  if (!namn || !telefon) return { position_id: position.id, pass: 0, flyttade };
   if (!telefonlank(telefon)) {
     console.warn(`HAK_JOURNUMMER ser inte ut som ett telefonnummer: ${telefon.slice(0, 4)}…`);
-    return null;
+    return { position_id: position.id, pass: 0, flyttade };
   }
 
   // Den som har stolen. Namn och nummer hör hemma på medlemsraden, inte på
@@ -280,7 +340,7 @@ export function sakerstallJour() {
   const ansvarig =
     en("SELECT * FROM medlem WHERE roll='anlaggningsansvarig' AND aktiv=1 ORDER BY id LIMIT 1") ||
     en("SELECT * FROM medlem WHERE roll='admin' AND aktiv=1 ORDER BY id LIMIT 1");
-  if (!ansvarig) return null;
+  if (!ansvarig) return { position_id: position.id, pass: 0, flyttade };
   if (ansvarig.namn !== namn || ansvarig.telefon !== telefon)
     uppdatera('medlem', ansvarig.id, { namn, telefon });
 
@@ -302,31 +362,26 @@ export function sakerstallJour() {
   }
 
   const regel = tackningsregel();
-  // Lokal tid, inte toISOString(): den ligger en timme fel i svensk
-  // vintertid och två på sommaren, och ett schema som börjar i går kväll
-  // för att klockan var 00:30 är inte ett schema man litar på.
-  const nu = nuText();
-  const framat = en('SELECT count(*) AS n FROM jourpass WHERE till > ?', nu)?.n ?? 0;
-  if (framat > 0 || !regel) return { medlem_id: ansvarig.id, pass: 0 };
+  const framat = jourrader().filter((p) => p.till > nu).length;
+  if (framat > 0 || !regel) return { medlem_id: ansvarig.id, pass: 0, flyttade };
 
   // Inget schema framåt: lägg ut ett, ett pass per dygn, enligt
   // täckningsregeln. Ett dygn i taget gör att ett enskilt dygn går att
-  // lämna över till någon annan med en ändring.
+  // lämna över till någon annan – numera genom att boka om rutan i
+  // bemanningen.
   const pass = schemalagg(regel, nu, 4);
   pass.forEach((p, i) =>
-    spara('jourpass', {
-      fran: p.fran, till: p.till,
-      medlem_id: ansvarig.id, namn: null, telefon: null,
-      slag: 'ordinarie',
+    laggJourpass(position.id, {
+      ...p,
+      medlem_id: ansvarig.id,
       // Förklaringen står på första passet, inte på alla sjuttio. Samma
       // mening upprepad varje rad är brus, och brus är det man slutar läsa.
       anteckning: i === 0
-        ? 'Lagt av systemet vid uppstart. Hela perioden går på en person tills rotationen är satt – lämna över dygn med Ändra.'
+        ? 'Lagt av systemet vid uppstart. Hela perioden går på en person tills schemat är satt – lägg om dygn i bemanningen.'
         : null,
-      skapad_av_id: null,
     })
   );
-  return { medlem_id: ansvarig.id, pass: pass.length };
+  return { medlem_id: ansvarig.id, pass: pass.length, flyttade };
 }
 
 /**

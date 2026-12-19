@@ -366,8 +366,8 @@ button, .knapp {
 }
 button:hover, .knapp:hover { background: var(--hover); text-decoration: none; }
 button:disabled { opacity: .5; cursor: not-allowed; }
-button.primar { background: var(--klubb-ren); border-color: var(--klubb); color: var(--pa-klubb); font-weight: 600; }
-button.primar:hover { filter: brightness(1.07); }
+button.primar, .knapp.primar { background: var(--klubb-ren); border-color: var(--klubb); color: var(--pa-klubb); font-weight: 600; }
+button.primar:hover, .knapp.primar:hover { filter: brightness(1.07); }
 button.fara { color: var(--fara); border-color: color-mix(in srgb, var(--fara) 50%, var(--ram-stark)); }
 button.tom { border-color: transparent; background: transparent; color: var(--text-svag); }
 button.tom:hover { background: var(--bak-2); color: var(--text); }

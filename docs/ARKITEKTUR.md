@@ -373,53 +373,117 @@ ett schema som alltid larmar är ett schema ingen läser. `luckor()` tar
 därför regeln som fjärde argument och klipper hålen mot den. Utan regel är
 beteendet oförändrat: all obemannad tid räknas.
 
-### Vem som äger schemat
+### Behörigheten `jour`
 
-Behörigheten `jour`: rollen **anläggningsansvarig**, eller uppdraget
-**jouransvarig**. Uppdraget finns för att ansvaret ska gå att lämna över
-till en namngiven person utan att göra hen till anläggningsansvarig för
-allt annat.
+Rollen **anläggningsansvarig**, eller uppdraget **jouransvarig**. Uppdraget
+finns för att ansvaret ska gå att lämna över till en namngiven person utan
+att göra hen till anläggningsansvarig för allt annat.
 
-Kretsen är snävare än `anlaggning` med flit – ett jourpass är ett åtagande
-för en annan människas natt, och ska inte gå att lägga i förbifarten.
-Backansvarig *läser* schemat men lägger det inte. Läsrutterna står kvar på
-`medlem`: den som står i backen klockan två ska inte behöva en roll för att
-få veta vem hen får väcka.
+Den styr täckningsregeln och klubbens stående nummer, och ger dessutom
+tillträde till jourraden i bemanningen – se "Vem som får röra schemat"
+nedan. Läsrutterna står kvar på `medlem`: den som står i backen klockan två
+ska inte behöva en roll för att få veta vem hen får väcka.
 
-### Schemat vid uppstart
+### Schemat ligger i bemanningen
 
-`sakerstallJour()` i `server/api/jour.mjs` kör vid varje start och gör
-ingenting när den redan gjort sitt. Finns `HAK_JOURNAMN` och
-`HAK_JOURNUMMER` i miljön skrivs de på den som har anläggningsansvarigs
-stol, sätts som klubbens stående nummer, och finns inget jourpass framåt
-läggs ett schema ut: **ett pass per dygn, överlämning 08:00**, dygnet runt
-under produktionen och dagtid därefter, fram till fyra veckor efter
-periodens slut.
+Jour är en **position i bemanningsrutnätet**, med nyckeln `jour`. Att lägga
+jouren är att boka någon på ett jourdygn – samma vy, samma knappar och
+samma utskick som resten av bemanningen.
+
+Det var inte så från början. Schemat låg i en egen tabell med en egen sida,
+och det gick att lägga ett dygn i taget i en dialog. Sjuttioen dialoger är
+inget schema någon lägger, och det var hela anledningen till flytten: ett
+schema ska gå att planera, inte bara att fylla i.
+
+Ett jourdygn är `datum` + `08:00`–`08:00`. `passTimmar()` i `server/tid.mjs`
+ger 24 för det, eftersom ett slut som inte är efter starten läses som nästa
+dygn. Utanför produktionsperioden `08:00`–`20:00`.
+
+`kravs_roll` på positionen är `backansvarig`. Rutnätet döljer
+bokningsknappen för positioner man inte uppfyller, och jour är inget man
+bokar sig på för att man vill ha timmar – det är ett åtagande att svara i
+telefon mitt i natten.
+
+### Jourknappen läser rutnätet
+
+`jourrader()` i `server/api/jour.mjs` bygger listan `{fran, till,
+medlem_id, namn, telefon, slag}` ur `pass` ⋈ `bokning` ⋈ `medlem` för
+jourpositionen. `jourlage()`, `luckor()`, `tackning()` och `kontakt()` i
+`server/jour.mjs` ser därför exakt samma form på datan som förut och rördes
+inte alls.
+
+**Ett jourdygn utan bokning är ett hål**, inte en bemannad natt. `jourpass()`
+filtrerar bort de obokade innan listan går vidare till `luckor()` – hade de
+följt med hade schemat tigit om precis det man vill bli varnad för: en ruta
+som finns men som ingen tagit.
+
+### Jouren står utanför kvoten
+
+Ett jourdygn är tjugofyra timmar mot en säsongskvot på tjugo. Räknades det
+som bemanning skulle den som tagit en vecka se ut att ha gjort åtta
+säsongers arbete, varje dygn skulle bokföras som ett nattpass, och
+autoplaneringens tak (`server/autoplan.mjs`) skulle stänga ute hen från allt
+annat i backen.
+
+Därför: `lageFor()` räknar inte jourdygn i timmarna utan redovisar dem för
+sig som `jourdygn`, och `POST /api/bemanning/autoplan` utesluter
+jourpositionen oavsett vad anroparen skickar med. Att vara anträffbar är
+inte samma sak som att stå i backen, och vem som kan svara i telefon klockan
+tre är inget en rättvisealgoritm vet.
+
+### Vem som får röra schemat
+
+Bemanningens skrivrutter är backansvarigs bord, och sedan jouren ligger där
+gäller det jourdygnen också. Undantaget går åt andra hållet:
+`farRoraPass()` i `server/api/bemanning.mjs` släpper in den som har
+behörigheten `jour` – anläggningsansvarig eller uppdraget `jouransvarig` –
+**men bara på jourpositionen**. Utan det hade den som fått jouruppdraget
+tappat sitt eget schema i flytten.
+
+Täckningsregeln och klubbens stående nummer står kvar bakom `@jour`. De är
+jourens egna och inte bemanningens.
+
+### Flytten, och tabellen som blev kvar
+
+`sakerstallJour()` kör vid varje start och gör ingenting när den redan gjort
+sitt. Den skapar jourpositionen, flyttar ett eventuellt gammalt schema ur
+`jourpass` in i `pass` + `bokning` – en gång, skyddat av flaggan
+`jour_flyttad_till_bemanning` i `installning` – och lägger ut ett schema
+enligt täckningsregeln om inget finns framåt.
+
+Positionen och flytten sker oavsett miljön. Rutnätet ska ha sin jourrad i
+varje installation, och ett schema som redan finns ska flyttas med även där
+inget journummer är satt.
+
+Ett gammalt pass som stod på ett löst namn går inte att boka – en bokning
+pekar på en medlemsrad. Namnet och numret skrivs då i passets anteckning och
+dygnet lämnas obemannat, med en varning i loggen. Det syns då som ett hål
+att fylla i stället för att tyst försvinna.
+
+**`jourpass`-tabellen är inte längre ett schema.** Raderna står kvar som
+säkerhetskopia av flytten; ingenting läser dem. Att släppa tabellen hör till
+en senare ändring, när den nya vägen gått en säsong.
 
 Numret står i miljön och inte i koden för att **repot är publikt**. Ett
 riktigt namn och mobilnummer som skrivs i en fröfil ligger kvar i
-git-historiken även efter att det tagits bort. Saknas variablerna händer
-ingenting: en utvecklingsmiljö ska inte kunna få en riktig människas nummer
-av misstag, och en jourknapp utan nummer säger det rakt ut i stället för
-att ringa fel.
-
-Passen pekar på `medlem_id`, aldrig på en nummersträng. Byter hen telefon
-räcker det att ändra på medlemsraden. Ett dygn i taget gör att ett enskilt
-dygn går att lämna över till någon annan med en ändring.
+git-historiken även efter att det tagits bort. Saknas `HAK_JOURNAMN` och
+`HAK_JOURNUMMER` sätts ingen person: en utvecklingsmiljö ska inte kunna få
+en riktig människas nummer av misstag, och en jourknapp utan nummer säger
+det rakt ut i stället för att ringa fel.
 
 Täckningsregeln kom till med fröet, och **fröet körs bara på en tom
 databas**. En klubb som redan var igång hade alltså ingen regel – och utan
 regel läggs inget schema ut, hur många gånger man än startar om. Joursidan
 stod tom och det gick inte att ändra. `sakerstallJour()` skriver därför in
 `standardperiod()` när ingen regel finns: 15 november–31 januari för den
-vinter man står i, synlig och ändringsbar under Täckning. Perioden räknas
-ur månad och dag och inte ur två datum i koden, för två datum hade åldrats
-tyst och lagt schemat i en vinter som varit.
+vinter man står i, synlig och ändringsbar under Täckning. Perioden räknas ur
+månad och dag och inte ur två datum i koden, för två datum hade åldrats tyst
+och lagt schemat i en vinter som varit.
 
-Provkontona bär kontrollnumret som telefonnummer. Utan det vägrade
-`kravNummer()` varje jourpass som pekade på dem – med rätta, för ett namn
-utan nummer går inte att ringa – och jourschemat gick därmed inte att prova
-med de konton som finns till för att prova med.
+Provkontona bär kontrollnumret som telefonnummer. Utan det vägrade jouren
+varje pass som pekade på dem – med rätta, för ett namn utan nummer går inte
+att ringa – och jourschemat gick därmed inte att prova med de konton som
+finns till för att prova med.
 
 Tiden läses med `nuText()` och inte med `toISOString()`. Den senare ligger
 en timme fel i svensk vintertid och två på sommaren: passet började 06:45

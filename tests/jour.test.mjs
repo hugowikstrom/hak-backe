@@ -276,45 +276,115 @@ after(() => {
   rmSync(katalog, { recursive: true, force: true });
 });
 
-test('ett jourpass läggs in och syns i läget', async () => {
-  const p = await ok('POST', '/api/jour', { fran: om(-1), till: om(11), medlem_id: 1 });
-  assert.equal(p.medlem_namn, 'Bea Back');
+// ---------------------------------------------------------------------------
+// Schemat läggs i bemanningen
+// ---------------------------------------------------------------------------
+//
+// Jouren är en position i rutnätet. Att lägga jouren är att boka någon på
+// ett jourpass, med bemanningens egna rutter – det finns inga egna
+// skrivrutter för jour längre, och det är hela poängen: ett schema, en vy.
+
+/** Jourpositionens id, som bemanningen känner den. */
+const jourpos = async () => (await ok('GET', '/api/jour')).position.id;
+
+/** Ett jourdygn i rutnätet, med eller utan någon bokad på sig. */
+const laggJour = async (datum, start, slut, medlem_id = null) => {
+  const r = await ok('POST', '/api/bemanning/pass', {
+    datum, start, slut, position_id: await jourpos(),
+  });
+  const id = r.ids[0];
+  if (medlem_id) await ok('POST', `/api/bemanning/pass/${id}/boka`, { medlem_id });
+  return id;
+};
+
+const dag = (dagar) => {
+  const d = new Date(Date.now() + dagar * 864e5);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+
+test('jourpositionen finns i bemanningen från start', async () => {
+  const d = await ok('GET', '/api/jour');
+  assert.equal(d.position.nyckel, 'jour');
+  // Rollkravet är det som hindrar att någon bokar sig på en natt hen inte
+  // kan ta. Rutnätet döljer knappen, och bokningen vägrar.
+  assert.equal(d.position.kravs_roll, 'backansvarig');
+});
+
+test('ett bokat jourdygn är den man ringer', async () => {
+  // Passet börjar i går 08:00 och slutar i dag 08:00 om klockan är före
+  // åtta, annars i dag–i morgon. Vi lägger det så att det pågår nu.
+  const nuTimme = new Date().getHours();
+  const start = `${String(Math.max(0, nuTimme - 1)).padStart(2, '0')}:00`;
+  await laggJour(dag(0), start, start, 1);
+
   const nu = await ok('GET', '/api/jour/nu');
   assert.equal(nu.ring.namn, 'Bea Back');
   assert.equal(nu.ring.lank, '0701112233');
+  assert.equal(nu.ring.kalla, 'schema');
   assert.equal(nu.lucka, false);
 });
 
-test('ett pass utan nummer refuseras – jouren måste gå att ringa', async () => {
-  const r = await anrop('POST', '/api/jour', { fran: om(24), till: om(36), medlem_id: 2 });
-  assert.equal(r.status, 400);
-  assert.match(r.kropp.fel, /Nils Utan har inget telefonnummer/);
-
-  const b = await anrop('POST', '/api/jour', { fran: om(24), till: om(36), namn: 'Liftservice' });
-  assert.equal(b.status, 400);
-  assert.match(b.kropp.fel, /Skriv ett telefonnummer till Liftservice/);
-
-  // Med nummer går det, också för någon utanför klubben.
-  const c = await ok('POST', '/api/jour', { fran: om(24), till: om(36), namn: 'Liftservice', telefon: '060-11 22 33' });
-  assert.equal(c.namn, 'Liftservice');
+test('ett jourdygn går över midnatt och läses tillbaka som ett dygn', async () => {
+  await laggJour(dag(3), '08:00', '08:00', 1);
+  const d = await ok('GET', '/api/jour');
+  const p = d.pass.find((x) => x.fran === `${dag(3)} 08:00`);
+  assert.ok(p, JSON.stringify(d.pass.map((x) => x.fran)));
+  // Slutet ligger på nästa dygn, för 08:00–08:00 är tjugofyra timmar.
+  assert.equal(p.till, `${dag(4)} 08:00`);
 });
 
-test('ett pass som slutar innan det börjat refuseras', async () => {
-  const r = await anrop('POST', '/api/jour', { fran: om(48), till: om(40), medlem_id: 1 });
-  assert.equal(r.status, 400);
-  assert.match(r.kropp.fel, /sluta efter/);
+test('ett obokat jourdygn är ett hål, inte en bemannad natt', async () => {
+  const id = await laggJour(dag(6), '08:00', '08:00');
+  const d = await ok('GET', '/api/jour');
+  assert.ok(d.obemannade.some((p) => p.id === id), 'passet ska räknas som obemannat');
+  // Och hålet ska synas. Hade passet räknats som bemannat bara för att
+  // rutan finns hade schemat tigit om precis det man vill bli varnad för.
+  assert.ok(
+    d.luckor.some((l) => l.fran <= `${dag(6)} 08:00` && l.till > `${dag(6)} 08:00`),
+    JSON.stringify(d.luckor)
+  );
 });
 
-test('ett nummer som inte går att ringa refuseras', async () => {
-  const r = await anrop('POST', '/api/jour', { fran: om(60), till: om(72), namn: 'Någon', telefon: 'ring mig' });
+test('olika personer kan ta olika dygn', async () => {
+  // Det här var hela anledningen till flytten: schemat ska gå att lägga på
+  // flera, inte bara bäras av en.
+  const bosse = db.en("SELECT id FROM medlem WHERE anvandarnamn='bosse'").id;
+  await laggJour(dag(10), '08:00', '08:00', 1);
+  await laggJour(dag(11), '08:00', '08:00', bosse);
+
+  const d = await ok('GET', '/api/jour');
+  const namn = d.pass
+    .filter((p) => p.fran.startsWith(dag(10)) || p.fran.startsWith(dag(11)))
+    .map((p) => p.medlem_namn);
+  assert.deepEqual(namn, ['Bea Back', 'Bosse Backe']);
+});
+
+test('den som inte uppfyller rollkravet går inte att boka på jour', async () => {
+  const id = await laggJour(dag(13), '08:00', '08:00');
+  const nils = db.en("SELECT id FROM medlem WHERE anvandarnamn='nils'").id;
+  const r = await anrop('POST', `/api/bemanning/pass/${id}/boka`, { medlem_id: nils });
   assert.equal(r.status, 400);
-  assert.match(r.kropp.fel, /ser inte ut som ett telefonnummer/);
+  assert.match(r.kropp.fel, /kräver rollen backansvarig/);
+});
+
+test('en bokad utan telefonnummer syns som schemalagd men inte ringbar', async () => {
+  // Rollkravet släpper igenom, numret saknas ändå. Då ska det sägas rakt
+  // ut – ett namn utan nummer är inget svar klockan två på natten.
+  const utan = db.spara('medlem', {
+    anvandarnamn: 'ulla', namn: 'Ulla Utan', roll: 'backansvarig', losenordshash: 'x', kompetens: '[]',
+  });
+  const nuTimme = new Date().getHours();
+  await laggJour(dag(20), `${String(nuTimme).padStart(2, '0')}:00`, '08:00', utan);
+  const d = await ok('GET', '/api/jour');
+  const p = d.pass.find((x) => x.medlem_id === utan);
+  assert.equal(p.medlem_telefon, null);
+  db.kor('DELETE FROM medlem WHERE id=?', utan);
 });
 
 test('schemat visar hålen och vad reserven täcker', async () => {
   const d = await ok('GET', '/api/jour');
   assert.ok(d.pass.length >= 2);
-  // Mellan det pågående passet och Liftservice finns ett hål.
   assert.ok(d.luckor.length >= 1, JSON.stringify(d.luckor));
   assert.equal(d.reserv, null);
 
@@ -325,30 +395,21 @@ test('schemat visar hålen och vad reserven täcker', async () => {
   assert.ok(e.luckor.length >= 1);
 });
 
-test('rotationen lägger ut en hel vända', async () => {
-  const r = await ok('POST', '/api/jour/rotation', {
-    fran: om(200), timmar: 24, antal: 4, deltagare: [{ medlem_id: 1 }],
-  });
-  assert.equal(r.skapade, 4);
-  // Passen ligger kant i kant, utan hål emellan.
-  const tider = r.pass.map((p) => [p.fran, p.till]).sort();
-  for (let i = 1; i < tider.length; i++) assert.equal(tider[i][0], tider[i - 1][1]);
-});
-
-test('rotationen vägrar lägga in någon som inte går att ringa', async () => {
-  const r = await anrop('POST', '/api/jour/rotation', {
-    fran: om(400), timmar: 24, antal: 2, deltagare: [{ medlem_id: 2 }],
-  });
+test('ett reservnummer som inte går att ringa refuseras', async () => {
+  const r = await anrop('PUT', '/api/jour/reserv', { namn: 'Någon', telefon: 'ring mig' });
   assert.equal(r.status, 400);
-  assert.match(r.kropp.fel, /telefonnummer/);
+  assert.match(r.kropp.fel, /ser inte ut som ett telefonnummer/);
+  await ok('PUT', '/api/jour/reserv', { namn: 'Anläggningsansvarig', telefon: '070-555 00 11' });
 });
 
-test('en medlem får se jouren men inte ändra den', async () => {
+test('en medlem får se jouren men inte lägga den', async () => {
   const bea = kaka;
   await ok('POST', '/api/logga-in', { anvandarnamn: 'nils', losenord: 'hemligt' });
   const nu = await ok('GET', '/api/jour/nu');
   assert.ok(nu.ring, 'den som går pass ska se vem hen får väcka');
-  const r = await anrop('POST', '/api/jour', { fran: om(500), till: om(512), medlem_id: 1 });
+  const r = await anrop('POST', '/api/bemanning/pass', {
+    datum: dag(30), start: '08:00', slut: '08:00', position_id: 1,
+  });
   assert.equal(r.status, 403);
   kaka = bea;
 });
@@ -372,13 +433,24 @@ test('jour mitt i en rond ger både ronden och numret', async () => {
   assert.ok(r.jour.ring, 'och jouren ska följa med svaret');
 });
 
-test('ett jourpass går att ta bort', async () => {
+test('ett jourdygn går att ta bort när ingen står på det', async () => {
+  const id = await laggJour(dag(25), '08:00', '08:00');
+  await ok('DELETE', `/api/bemanning/pass/${id}`);
   const d = await ok('GET', '/api/jour');
-  const p = d.pass.find((x) => x.namn === 'Liftservice');
-  await ok('DELETE', `/api/jour/${p.id}`);
-  const e = await ok('GET', '/api/jour');
-  assert.ok(!e.pass.some((x) => x.id === p.id));
-  assert.equal((await anrop('DELETE', `/api/jour/${p.id}`)).status, 404);
+  assert.ok(!d.pass.some((p) => p.id === id));
+});
+
+test('autoplaneringen rör inte jouren', async () => {
+  // Ett jourdygn är 24 timmar mot en säsongskvot på 20. Toge
+  // autoplaneringen med det skulle den som fick dygnet vara utkvoterad
+  // från allt annat i backen.
+  await laggJour(dag(15), '08:00', '08:00');
+  const r = await ok('POST', '/api/bemanning/autoplan', { fran: dag(14), till: dag(16) });
+  const jour = await jourpos();
+  assert.ok(
+    !r.tilldelningar.some((t) => t.position_id === jour),
+    JSON.stringify(r.tilldelningar)
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -469,24 +541,45 @@ test('en trasig täckningsregel refuseras med ett begripligt besked', async () =
   assert.match(tid.kropp.fel, /HH:MM-HH:MM/);
 });
 
-test('backansvarig får läsa schemat men inte lägga det', async () => {
+test('backansvarig lägger jourdygn men äger inte täckningen', async () => {
   await ok('POST', '/api/logga-in', { anvandarnamn: 'bosse', losenord: 'hemligt' });
   // Läsningen är öppen: den som står i backen klockan två ska se vem hen
   // får väcka.
   assert.ok((await ok('GET', '/api/jour/nu')).text);
-  const nekad = await anrop('POST', '/api/jour', { fran: om(1), till: om(9), medlem_id: 1 });
-  assert.equal(nekad.status, 403);
-  assert.match(nekad.kropp.fel, /jour/);
+
+  // Sedan jouren flyttade in i bemanningen är dygnen backansvarigs bord,
+  // som allt annat i rutnätet. Att boka någon på ett jourdygn är samma
+  // slags handling som att boka någon på ett nattpass.
+  const id = await laggJour(dag(40), '08:00', '08:00', 1);
+  assert.ok(id);
+
+  // Men täckningsregeln – vad jouren över huvud taget ska täcka – är
+  // fortfarande anläggningsansvarigs, och den ändrar hen inte.
   assert.equal((await anrop('PUT', '/api/jour/tackning', { dagtid: '08:00-20:00' })).status, 403);
+  assert.equal((await anrop('PUT', '/api/jour/reserv', { telefon: '070-000 00 00' })).status, 403);
 });
 
-test('en medlem med uppdraget jouransvarig får lägga schemat', async () => {
+test('en medlem med uppdraget jouransvarig lägger jourdygn, men inget annat', async () => {
   // Hela poängen med uppdraget: ansvaret ska gå att lämna över utan att
-  // göra någon till anläggningsansvarig för allt annat.
+  // göra någon till anläggningsansvarig för allt annat. Sedan jouren
+  // flyttade in i bemanningen betyder det att hen får röra jourraden i
+  // rutnätet – och bara den.
   await ok('POST', '/api/logga-in', { anvandarnamn: 'jorun', losenord: 'hemligt' });
-  const p = await ok('POST', '/api/jour', { fran: om(30), till: om(40), namn: 'Jorun Jour', telefon: '070-333 44 55' });
-  assert.ok(p.id);
-  await ok('DELETE', `/api/jour/${p.id}`);
+  const id = await laggJour(dag(45), '08:00', '08:00');
+  assert.ok(id);
+  await ok('DELETE', `/api/bemanning/pass/${id}`);
+
+  // En annan position i backen hör inte till jouruppdraget, hur mycket hen
+  // än äger jourraden.
+  const annan = db.en("SELECT id FROM position WHERE nyckel='stora-backen'")?.id
+    ?? db.spara('position', { nyckel: 'stora-backen', namn: 'Stora backen', ordning: 1 });
+  const nekad = await anrop('POST', '/api/bemanning/pass', {
+    datum: dag(45), start: '09:00', slut: '17:00', position_id: annan,
+  });
+  assert.equal(nekad.status, 403);
+
+  // Täckningsregeln däremot är jourens egen, och den äger hen.
+  await ok('PUT', '/api/jour/tackning', { dagtid: '08:00-20:00' });
   await ok('POST', '/api/logga-in', { anvandarnamn: 'bea', losenord: 'hemligt' });
 });
 
@@ -567,4 +660,99 @@ test('schemat läggs ut i lokal tid, inte i UTC', () => {
   );
   assert.equal(pass[0].fran, '2026-12-19 07:45');
   assert.notEqual(pass[0].fran.slice(11), stund.toISOString().slice(11, 16));
+});
+
+// ---------------------------------------------------------------------------
+// Flytten in i bemanningen
+// ---------------------------------------------------------------------------
+//
+// Jourschemat låg förut i en egen tabell. Flytten körs en gång vid
+// uppstart och får varken tappa ett dygn eller lägga samma dygn två
+// gånger – den körs ju vid varje omstart.
+
+const { sakerstallJour } = await import('../server/api/jour.mjs');
+
+test('ett gammalt jourschema flyttas in i rutnätet med sin bokning', async () => {
+  const pos = await jourpos();
+  const bea = 1;
+  // Simulera ett schema från före flytten, och nollställ flyttflaggan så
+  // att migreringen kör igen.
+  db.kor("DELETE FROM installning WHERE nyckel='jour_flyttad_till_bemanning'");
+  db.spara('jourpass', {
+    fran: `${dag(60)} 08:00`, till: `${dag(61)} 08:00`,
+    medlem_id: bea, slag: 'ordinarie', anteckning: 'Från det gamla schemat',
+  });
+
+  sakerstallJour();
+
+  const p = db.en('SELECT * FROM pass WHERE datum=? AND position_id=?', dag(60), pos);
+  assert.ok(p, 'dygnet ska finnas som bemanningspass');
+  assert.equal(p.start, '08:00');
+  assert.equal(p.slut, '08:00');
+  assert.equal(p.anteckning, 'Från det gamla schemat');
+  const b = db.en('SELECT * FROM bokning WHERE pass_id=?', p.id);
+  assert.equal(b.medlem_id, bea);
+  // Tilldelad och inte bokad: det var systemet som satte personen.
+  assert.equal(b.status, 'tilldelad');
+  assert.equal(b.kalla, 'admin');
+});
+
+test('flytten körs inte två gånger', async () => {
+  const pos = await jourpos();
+  const fore = db.en('SELECT count(*) AS n FROM pass WHERE position_id=?', pos).n;
+  sakerstallJour();
+  sakerstallJour();
+  assert.equal(db.en('SELECT count(*) AS n FROM pass WHERE position_id=?', pos).n, fore);
+  // Och inga dubbla bokningar på samma dygn.
+  const dubbla = db.en(
+    `SELECT count(*) AS n FROM (
+       SELECT pass_id, medlem_id, count(*) AS c FROM bokning GROUP BY pass_id, medlem_id HAVING c > 1)`
+  ).n;
+  assert.equal(dubbla, 0);
+});
+
+test('ett gammalt pass på ett löst namn flyttas som obemannat, med namnet kvar', async () => {
+  const pos = await jourpos();
+  db.kor("DELETE FROM installning WHERE nyckel='jour_flyttad_till_bemanning'");
+  db.spara('jourpass', {
+    fran: `${dag(70)} 08:00`, till: `${dag(71)} 08:00`,
+    namn: 'Liftservice AB', telefon: '060-11 22 33', slag: 'ordinarie',
+  });
+
+  sakerstallJour();
+
+  const p = db.en('SELECT * FROM pass WHERE datum=? AND position_id=?', dag(70), pos);
+  assert.ok(p, 'dygnet ska finnas även utan någon bokad');
+  // Kontakten får inte försvinna tyst bara för att den inte går att boka.
+  assert.match(p.anteckning, /Liftservice AB/);
+  assert.match(p.anteckning, /060-11 22 33/);
+  assert.equal(db.en('SELECT count(*) AS n FROM bokning WHERE pass_id=?', p.id).n, 0);
+});
+
+test('jourdygn räknas inte in i bemanningskvoten', async () => {
+  // Ett jourdygn är 24 timmar mot en säsongskvot på 20. Räknades det som
+  // bemanning hade den som tagit en vecka sett ut att ha gjort åtta
+  // säsongers arbete, och varje dygn hade bokförts som ett nattpass.
+  const fore = (await ok('GET', '/api/bemanning/lage?alla=1')).find((l) => l.medlem_id === 1);
+  await laggJour(dag(80), '08:00', '08:00', 1);
+  await laggJour(dag(81), '08:00', '08:00', 1);
+  const efter = (await ok('GET', '/api/bemanning/lage?alla=1')).find((l) => l.medlem_id === 1);
+
+  assert.equal(efter.timmar, fore.timmar, 'kvoten ska stå still');
+  assert.equal(efter.natt, fore.natt, 'ett jourdygn är inte ett nattpass');
+  // Men dygnen ska synas, inte försvinna.
+  assert.equal(efter.jourdygn, fore.jourdygn + 2);
+});
+
+test('flytten skriver om anteckningen som pekade på en borttagen knapp', async () => {
+  const pos = await jourpos();
+  db.kor("DELETE FROM installning WHERE nyckel='jour_flyttad_till_bemanning'");
+  db.spara('jourpass', {
+    fran: `${dag(90)} 08:00`, till: `${dag(91)} 08:00`, medlem_id: 1, slag: 'ordinarie',
+    anteckning: 'Lagt av systemet vid uppstart. Hela perioden går på en person tills rotationen är satt – lämna över dygn med Ändra.',
+  });
+  sakerstallJour();
+  const p = db.en('SELECT * FROM pass WHERE datum=? AND position_id=?', dag(90), pos);
+  assert.match(p.anteckning, /lägg om dygn i bemanningen/);
+  assert.ok(!/Ändra/.test(p.anteckning), p.anteckning);
 });

@@ -6,6 +6,21 @@ import { brevBokning, skicka } from '../epost.mjs';
 import { arHelg, datumspann, idag, nu, passSlag, passTimmar, plusDagar, veckonummer } from '../tid.mjs';
 import { bool, csv, datum, ettAv, fel, heltal, klocka, num, rutt, svar, text, txt } from '../http.mjs';
 import { aktivSasong, positionslista } from './register.mjs';
+import { far } from '../behorighet.mjs';
+import { JOURPOSITION, jourposition } from './jour.mjs';
+
+/**
+ * Vem som får lägga och ändra ett pass.
+ *
+ * Bemanningen är backansvarigs bord. Jourschemat är undantaget: det ägs av
+ * behörigheten `jour` – anläggningsansvarig eller den som fått uppdraget
+ * `jouransvarig` – och sedan jouren flyttade in i rutnätet skulle den
+ * personen annars ha tappat sitt eget schema. Alla andra positioner beter
+ * sig precis som förut.
+ */
+const arJour = (position_id) => position_id != null && position_id === jourposition()?.id;
+const farRoraPass = (medlem, position_id) =>
+  RANG[medlem?.roll] >= RANG.backansvarig || (arJour(position_id) && far(medlem, 'jour'));
 
 const BOKNINGSSTATUS = ['bokad', 'tilldelad', 'narvarande', 'uteblev', 'avbokad'];
 const AKTIVA = ['bokad', 'tilldelad', 'narvarande'];
@@ -25,7 +40,7 @@ export const passlista = (fran, till) =>
 
 export const bokningslista = (fran, till) =>
   alla(
-    `SELECT b.*, m.namn, m.anvandarnamn, p.datum, p.start, p.slut, p.position_id
+    `SELECT b.*, m.namn, m.anvandarnamn, m.telefon, p.datum, p.start, p.slut, p.position_id
      FROM bokning b JOIN medlem m ON m.id=b.medlem_id JOIN pass p ON p.id=b.pass_id
      WHERE p.datum BETWEEN ? AND ? ORDER BY p.datum, p.start, m.namn`,
     fran,
@@ -40,7 +55,8 @@ export function rutnat(fran, till) {
   for (const b of bokningar) {
     if (!perPass.has(b.pass_id)) perPass.set(b.pass_id, []);
     perPass.get(b.pass_id).push({
-      id: b.id, medlem_id: b.medlem_id, namn: b.namn, status: b.status, kalla: b.kalla, kommentar: b.kommentar,
+      id: b.id, medlem_id: b.medlem_id, namn: b.namn, telefon: b.telefon,
+      status: b.status, kalla: b.kalla, kommentar: b.kommentar,
     });
   }
   return {
@@ -67,11 +83,20 @@ export function lageFor(medlem_id, sasong) {
   const utfort =
     en('SELECT coalesce(sum(timmar),0) AS t FROM insats WHERE medlem_id=? AND datum BETWEEN ? AND ?',
       medlem_id, ...period)?.t ?? 0;
-  const bokade = alla(
-    `SELECT p.datum, p.start, p.slut, b.status FROM bokning b JOIN pass p ON p.id=b.pass_id
-     WHERE b.medlem_id=? AND b.status IN (${aktivaFragetecken}) AND p.datum BETWEEN ? AND ?`,
+  const allaBokade = alla(
+    `SELECT p.datum, p.start, p.slut, b.status, pos.nyckel AS positionsnyckel
+       FROM bokning b JOIN pass p ON p.id=b.pass_id JOIN position pos ON pos.id=p.position_id
+      WHERE b.medlem_id=? AND b.status IN (${aktivaFragetecken}) AND p.datum BETWEEN ? AND ?`,
     medlem_id, ...AKTIVA, ...period
   );
+  // Jouren räknas inte in i kvoten. Ett jourdygn är tjugofyra timmar mot
+  // en säsongskvot på tjugo: den som tagit en vecka hade sett ut att ha
+  // gjort åtta säsongers arbete, och varje jourdygn hade dessutom bokförts
+  // som ett nattpass. Att vara anträffbar är inte samma sak som att stå i
+  // backen, och det ska inte mätas i samma timmar. Dygnen redovisas för
+  // sig i stället.
+  const bokade = allaBokade.filter((b) => b.positionsnyckel !== JOURPOSITION);
+  const jourdygn = allaBokade.filter((b) => b.positionsnyckel === JOURPOSITION).length;
   const planerat = bokade
     .filter((b) => b.datum >= idag() && b.status !== 'narvarande')
     .reduce((a, b) => a + passTimmar(b.start, b.slut), 0);
@@ -90,6 +115,7 @@ export function lageFor(medlem_id, sasong) {
     natt: bokade.filter((b) => passSlag(b.start, b.slut) === 'natt').length,
     helg: bokade.filter((b) => arHelg(b.datum)).length,
     antal_pass: bokade.length,
+    jourdygn,
     kvot_nattpass: s?.kvot_nattpass ?? 2,
   };
 }
@@ -125,7 +151,8 @@ function bokaIn({ pass_id, medlem_id, kalla, status, av, kommentar }) {
   const m = en('SELECT * FROM medlem WHERE id=? AND aktiv=1', medlem_id);
   if (!m) throw fel(404, 'Medlemmen finns inte');
   const sjalv = av?.id === medlem_id;
-  const ansvarig = RANG[av?.roll] >= RANG.backansvarig;
+  const ansvarig =
+    RANG[av?.roll] >= RANG.backansvarig || (p.nyckel === JOURPOSITION && far(av, 'jour'));
   if (!sjalv && !ansvarig) throw fel(403, 'Du kan bara boka dig själv');
   if (!p.publicerad && !ansvarig) throw fel(403, 'Passet är inte publicerat');
   if (p.kravs_roll && RANG[m.roll] < RANG[p.kravs_roll])
@@ -166,7 +193,7 @@ export const rutter = [
   }),
 
   // ---- pass ----
-  rutt('POST', '/api/bemanning/pass', 'backansvarig', ({ res, kropp }) => {
+  rutt('POST', '/api/bemanning/pass', 'medlem', ({ res, kropp, medlem }) => {
     const dagar = Array.isArray(kropp.dagar) && kropp.dagar.length
       ? kropp.dagar.map((d) => datum(d, 'Datum'))
       : [datum(kropp.datum, 'Datum')];
@@ -175,6 +202,8 @@ export const rutter = [
       ? kropp.positioner.map((p) => heltal(p))
       : [heltal(kropp.position_id)];
     if (!positioner[0]) throw fel(400, 'Position krävs');
+    for (const pos of positioner)
+      if (!farRoraPass(medlem, pos)) throw fel(403, 'Du får inte lägga pass på den positionen.');
     const start = klocka(kropp.start, 'Start') || (() => { throw fel(400, 'Start krävs'); })();
     const slut = klocka(kropp.slut, 'Slut') || (() => { throw fel(400, 'Slut krävs'); })();
     const skapade = [];
@@ -202,9 +231,10 @@ export const rutter = [
     svar(res, 201, { antal: skapade.length, ids: skapade });
   }),
 
-  rutt('PUT', '/api/bemanning/pass/:id', 'backansvarig', ({ res, param, kropp }) => {
+  rutt('PUT', '/api/bemanning/pass/:id', 'medlem', ({ res, param, kropp, medlem }) => {
     const p = en('SELECT * FROM pass WHERE id=?', param.id);
     if (!p) throw fel(404, 'Passet finns inte');
+    if (!farRoraPass(medlem, p.position_id)) throw fel(403, 'Du får inte ändra det passet.');
     const start = klocka(kropp.start, 'Start') ?? p.start;
     const slut = klocka(kropp.slut, 'Slut') ?? p.slut;
     uppdatera('pass', p.id, {
@@ -218,7 +248,10 @@ export const rutter = [
     svar(res, 200, en('SELECT * FROM pass WHERE id=?', p.id));
   }),
 
-  rutt('DELETE', '/api/bemanning/pass/:id', 'backansvarig', ({ res, param }) => {
+  rutt('DELETE', '/api/bemanning/pass/:id', 'medlem', ({ res, param, medlem }) => {
+    const p = en('SELECT position_id FROM pass WHERE id=?', param.id);
+    if (!p) throw fel(404, 'Passet finns inte');
+    if (!farRoraPass(medlem, p.position_id)) throw fel(403, 'Du får inte ta bort det passet.');
     const antal = en(`SELECT count(*) AS n FROM bokning WHERE pass_id=? AND status IN (${aktivaFragetecken})`, param.id, ...AKTIVA).n;
     if (antal) throw fel(409, `Passet har ${antal} bokningar. Avboka först.`);
     kor('DELETE FROM pass WHERE id=?', param.id);
@@ -330,7 +363,14 @@ export const rutter = [
     const till = datum(kropp.till, 'Till') || plusDagar(fran, 27);
     const s = aktivSasong();
     const positioner = Object.fromEntries(positionslista().map((p) => [p.id, p]));
-    const pass = passlista(fran, till).filter((p) => p.publicerad && p.behov > p.bokade);
+    // Jouren fördelas för hand. Kvoten mäts i timmar (autoplan.mjs), och
+    // ett jourdygn är 24 timmar mot en säsongskvot på 20: ett enda jourpass
+    // skulle spränga kvoten för den som fick det och stänga ute hen från
+    // allt annat. Dessutom är vem som kan svara i telefon klockan tre inget
+    // en rättvisealgoritm vet.
+    const pass = passlista(fran, till).filter(
+      (p) => p.publicerad && p.behov > p.bokade && p.positionsnyckel !== JOURPOSITION
+    );
     const medlemmar = alla('SELECT * FROM medlem WHERE aktiv=1').map((m) => ({
       ...m,
       kompetens: JSON.parse(m.kompetens || '[]'),

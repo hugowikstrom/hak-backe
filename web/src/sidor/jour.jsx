@@ -1,13 +1,18 @@
-// Jourschemat: vem som svarar i telefon, och när.
+// Jouren: vem som svarar i telefon, och när.
 //
-// Sidan har två jobb. Det ena är att svara på frågan "vem har jour nu" utan
-// att någon behöver räkna rader. Det andra är att visa **hålen** – tiderna
-// ingen har jour – innan natten hittar dem. Ett schema med en lucka ser
-// likadant ut som ett utan, ända tills någon trycker på knappen.
+// Schemat läggs i **bemanningen** – jour är en position i rutnätet som alla
+// andra, och att lägga jouren är att boka någon på ett jourdygn där. Sidan
+// här lägger alltså ingenting. Den svarar på "vem har jour nu" utan att
+// någon behöver räkna rader, och den visar **hålen** – tiderna ingen har
+// jour – innan natten hittar dem. Ett schema med en lucka ser likadant ut
+// som ett utan, ända tills någon trycker på knappen.
+//
+// Kvar att ändra härifrån är det som är jourens eget och inte
+// bemanningens: täckningsregeln och klubbens stående nummer.
 import { useState } from 'react';
 import { api } from '../api.js';
 import { useJag } from '../app.jsx';
-import { Bricka, Falt, Kort, Lada, Text, Tomt, useHamta, useNotis, Val, Vanta } from '../delar/bitar.jsx';
+import { Bricka, Kort, Lada, Text, Tomt, useHamta, useNotis, Vanta } from '../delar/bitar.jsx';
 
 const VECKODAG = ['söndag', 'måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag'];
 const dag = (v) => String(v || '').slice(0, 10);
@@ -18,15 +23,6 @@ const spann = (p) =>
     ? `${veckodag(p.fran)} ${dag(p.fran)} ${klocka(p.fran)}–${klocka(p.till)}`
     : `${veckodag(p.fran)} ${dag(p.fran)} ${klocka(p.fran)} – ${veckodag(p.till)} ${dag(p.till)} ${klocka(p.till)}`;
 
-/** "nu" som `datetime-local` vill ha det, avrundat till hel timme. */
-const timme = (skift = 0) => {
-  const d = new Date();
-  d.setMinutes(0, 0, 0);
-  d.setHours(d.getHours() + skift);
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:00`;
-};
-
 export function Jour() {
   const jag = useJag();
   const notis = useNotis();
@@ -35,8 +31,6 @@ export function Jour() {
   // uppdrag, kompetens och grupp är redan hoplagda där.
   const far = jag?.behorigheter?.includes('jour') ?? false;
   const { data, laddar, uppdatera } = useHamta(() => api.hamta('/api/jour'));
-  const [nytt, sattNytt] = useState(null);
-  const [rotation, sattRotation] = useState(false);
   const [reserv, sattReserv] = useState(false);
   const [tackning, sattTackning] = useState(false);
 
@@ -44,17 +38,6 @@ export function Jour() {
   if (!data) return <Kort><Tomt>Jourschemat kunde inte hämtas.</Tomt></Kort>;
 
   const nu = data.nu;
-
-  const tabort = async (p) => {
-    if (!window.confirm(`Ta bort jourpasset ${spann(p)}?`)) return;
-    try {
-      await api.tabort(`/api/jour/${p.id}`);
-      notis('Jourpasset borttaget', 'ok');
-      uppdatera();
-    } catch (e) {
-      notis(e.message, 'fel');
-    }
-  };
 
   return (
     <>
@@ -66,16 +49,15 @@ export function Jour() {
             här schemat – den ringer aldrig själv, den visar numret.
           </div>
         </div>
-        {far && (
-          <div className="knapprad">
-            <button onClick={() => sattTackning(true)}>Täckning</button>
-            <button onClick={() => sattReserv(true)}>Reservnummer</button>
-            <button onClick={() => sattRotation(true)}>Lägg ut rotation</button>
-            <button className="primar" onClick={() => sattNytt({ fran: timme(), till: timme(12) })}>
-              Nytt jourpass
-            </button>
-          </div>
-        )}
+        <div className="knapprad">
+          {far && (
+            <>
+              <button onClick={() => sattTackning(true)}>Täckning</button>
+              <button onClick={() => sattReserv(true)}>Reservnummer</button>
+            </>
+          )}
+          <a className="knapp primar" href="/bemanning">Lägg schemat i bemanningen</a>
+        </div>
       </div>
 
       <Kort titel="Just nu" undertext={nu.text}>
@@ -177,13 +159,19 @@ export function Jour() {
         </Kort>
       )}
 
-      <Kort titel="Schemat" undertext={`${dag(data.fran)} och sex veckor framåt`}>
+      <Kort
+        titel="Schemat"
+        undertext={`${dag(data.fran)} och sex veckor framåt. Ändras i bemanningen.`}
+      >
         {data.pass.length === 0 ? (
-          <Tomt>Inga jourpass är inlagda.</Tomt>
+          <Tomt>
+            Inga jourdygn är inlagda. De läggs i bemanningen, på raden som
+            heter Jour.
+          </Tomt>
         ) : (
           <table className="tabell">
             <thead>
-              <tr><th>När</th><th>Vem</th><th>Telefon</th><th>Slag</th><th /></tr>
+              <tr><th>När</th><th>Vem</th><th>Telefon</th></tr>
             </thead>
             <tbody>
               {data.pass.map((p) => {
@@ -194,20 +182,15 @@ export function Jour() {
                       {spann(p)} {pagar && <Bricka farg="ok">pågår</Bricka>}
                       {p.anteckning && <div className="liten svag">{p.anteckning}</div>}
                     </td>
-                    <td>{p.namn || p.medlem_namn || <span className="svag">–</span>}</td>
-                    <td className="num">
-                      {p.telefon || p.medlem_telefon || (
-                        <span className="varningstext">saknas</span>
+                    <td>
+                      {p.medlem_namn || (
+                        /* Ett jourdygn ingen tagit. Rutan finns i rutnätet,
+                           men ingen svarar – och då är det ett hål. */
+                        <span className="varningstext">ingen bokad</span>
                       )}
                     </td>
-                    <td>{p.slag === 'reserv' ? <Bricka>reserv</Bricka> : 'ordinarie'}</td>
-                    <td className="hoger">
-                      {far && (
-                        <>
-                          <button className="tom" onClick={() => sattNytt(p)}>Ändra</button>
-                          <button className="tom" onClick={() => tabort(p)}>Ta bort</button>
-                        </>
-                      )}
+                    <td className="num">
+                      {p.medlem_telefon || <span className="varningstext">saknas</span>}
                     </td>
                   </tr>
                 );
@@ -217,16 +200,6 @@ export function Jour() {
         )}
       </Kort>
 
-      {nytt && (
-        <Passlada
-          pass={nytt}
-          stang={() => sattNytt(null)}
-          klar={() => { sattNytt(null); uppdatera(); }}
-        />
-      )}
-      {rotation && (
-        <Rotationslada stang={() => sattRotation(false)} klar={() => { sattRotation(false); uppdatera(); }} />
-      )}
       {tackning && (
         <Tackningslada
           regel={data.regel}
@@ -243,192 +216,6 @@ export function Jour() {
         />
       )}
     </>
-  );
-}
-
-/** Medlemmarna som går att välja, med telefonnumret de har i registret. */
-const useMedlemmar = () => useHamta(() => api.hamta('/api/medlemmar')).data;
-
-function Passlada({ pass, stang, klar }) {
-  const notis = useNotis();
-  const medlemmar = useMedlemmar();
-  const [f, sattF] = useState({
-    fran: String(pass.fran || '').replace(' ', 'T').slice(0, 16),
-    till: String(pass.till || '').replace(' ', 'T').slice(0, 16),
-    medlem_id: pass.medlem_id ? String(pass.medlem_id) : '',
-    namn: pass.namn || '',
-    telefon: pass.telefon || '',
-    slag: pass.slag || 'ordinarie',
-    anteckning: pass.anteckning || '',
-  });
-  const [sparar, sattSparar] = useState(false);
-  const satt = (k) => (v) => sattF((x) => ({ ...x, [k]: v }));
-  const vald = (medlemmar?.medlemmar || medlemmar || []).find((m) => String(m.id) === f.medlem_id);
-
-  const spara = async () => {
-    sattSparar(true);
-    try {
-      const kropp = {
-        fran: f.fran.replace('T', ' '),
-        till: f.till.replace('T', ' '),
-        medlem_id: f.medlem_id ? Number(f.medlem_id) : null,
-        namn: f.medlem_id ? null : f.namn.trim() || null,
-        telefon: f.telefon.trim() || null,
-        slag: f.slag,
-        anteckning: f.anteckning.trim() || null,
-      };
-      if (pass.id) await api.spara(`/api/jour/${pass.id}`, kropp);
-      else await api.skapa('/api/jour', kropp);
-      notis(pass.id ? 'Jourpasset ändrat' : 'Jourpasset inlagt', 'ok');
-      klar();
-    } catch (e) {
-      notis(e.message, 'fel');
-      sattSparar(false);
-    }
-  };
-
-  return (
-    <Lada
-      titel={pass.id ? 'Ändra jourpass' : 'Nytt jourpass'}
-      stang={stang}
-      fot={
-        <>
-          <button onClick={stang}>Avbryt</button>
-          <button className="primar" onClick={spara} disabled={sparar}>
-            {sparar ? 'Sparar …' : 'Spara'}
-          </button>
-        </>
-      }
-    >
-      <div className="faltrad">
-        <Falt etikett="Från" krav>
-          <input type="datetime-local" value={f.fran} onChange={(e) => satt('fran')(e.target.value)} />
-        </Falt>
-        <Falt etikett="Till" krav>
-          <input type="datetime-local" value={f.till} onChange={(e) => satt('till')(e.target.value)} />
-        </Falt>
-      </div>
-      <Val
-        etikett="Medlem"
-        varde={f.medlem_id}
-        satt={satt('medlem_id')}
-        tomtext="– någon utanför klubben –"
-        poster={(medlemmar?.medlemmar || medlemmar || [])
-          .filter((m) => m.aktiv !== false)
-          .map((m) => ({ varde: String(m.id), text: m.telefon ? m.namn : `${m.namn} (saknar telefon)` }))}
-      />
-      {!f.medlem_id && (
-        <Text etikett="Namn" varde={f.namn} satt={satt('namn')} placeholder="Liftservice Nord" />
-      )}
-      <Text
-        etikett={f.medlem_id ? 'Telefon (lämna tom för numret i registret)' : 'Telefon'}
-        varde={f.telefon}
-        satt={satt('telefon')}
-        placeholder={vald?.telefon || '070-123 45 67'}
-      />
-      <Val
-        etikett="Slag"
-        varde={f.slag}
-        satt={satt('slag')}
-        tomtext={null}
-        poster={[
-          { varde: 'ordinarie', text: 'Ordinarie – den man ringer först' },
-          { varde: 'reserv', text: 'Reserv – backar upp ordinarie' },
-        ]}
-      />
-      <Text etikett="Anteckning" varde={f.anteckning} satt={satt('anteckning')} />
-    </Lada>
-  );
-}
-
-/**
- * Rotationen: "vi tre turas om en vecka i taget från måndag".
- *
- * Att knappa in tjugo rader för hand är hur scheman slutar ha luckor.
- */
-function Rotationslada({ stang, klar }) {
-  const notis = useNotis();
-  const medlemmar = useMedlemmar();
-  const [fran, sattFran] = useState(timme(1));
-  const [timmar, sattTimmar] = useState('168');
-  const [antal, sattAntal] = useState('6');
-  const [valda, sattValda] = useState([]);
-  const [sparar, sattSparar] = useState(false);
-  const lista = (medlemmar?.medlemmar || medlemmar || []).filter((m) => m.aktiv !== false);
-
-  const vaxla = (id) =>
-    sattValda((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]));
-
-  const lagg = async () => {
-    sattSparar(true);
-    try {
-      const r = await api.skapa('/api/jour/rotation', {
-        fran: fran.replace('T', ' '),
-        timmar: Number(timmar),
-        antal: Number(antal),
-        deltagare: valda.map((id) => ({ medlem_id: id })),
-      });
-      notis(`${r.skapade} jourpass inlagda`, 'ok');
-      klar();
-    } catch (e) {
-      notis(e.message, 'fel');
-      sattSparar(false);
-    }
-  };
-
-  return (
-    <Lada
-      titel="Lägg ut en rotation"
-      stang={stang}
-      fot={
-        <>
-          <button onClick={stang}>Avbryt</button>
-          <button className="primar" onClick={lagg} disabled={sparar || !valda.length}>
-            {sparar ? 'Lägger ut …' : `Lägg ut ${antal} pass`}
-          </button>
-        </>
-      }
-    >
-      <p className="liten svag">
-        Deltagarna turas om i den ordning du bockar dem, ett pass var, tills
-        antalet är slut. Den som saknar telefonnummer i registret går inte att
-        lägga in – jouren måste gå att ringa.
-      </p>
-      <div className="faltrad">
-        <Falt etikett="Första passet börjar" krav>
-          <input type="datetime-local" value={fran} onChange={(e) => sattFran(e.target.value)} />
-        </Falt>
-        <Val
-          etikett="Ett pass är"
-          varde={timmar}
-          satt={sattTimmar}
-          tomtext={null}
-          poster={[
-            { varde: '12', text: '12 timmar' },
-            { varde: '24', text: 'Ett dygn' },
-            { varde: '72', text: 'Tre dygn' },
-            { varde: '168', text: 'En vecka' },
-          ]}
-        />
-      </div>
-      <Text etikett="Antal pass" varde={antal} satt={sattAntal} typ="number" />
-      <Falt etikett="Vilka turas om">
-        <div className="jourdeltagare">
-          {lista.map((m) => (
-            <label key={m.id} className={m.telefon ? '' : 'svag'}>
-              <input
-                type="checkbox"
-                checked={valda.includes(m.id)}
-                disabled={!m.telefon}
-                onChange={() => vaxla(m.id)}
-              />
-              {m.namn}
-              {!m.telefon && <span className="liten"> (saknar telefon)</span>}
-            </label>
-          ))}
-        </div>
-      </Falt>
-    </Lada>
   );
 }
 

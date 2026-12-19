@@ -29,6 +29,10 @@ export function Bemanning() {
   const rutnat = useHamta(() => api.hamta(`/api/bemanning/rutnat${fragestrang({ fran, till })}`), [fran, till]);
   const medlemmar = useHamta(() => api.hamta('/api/medlemmar'));
   const lagen = useHamta(() => api.hamta(`/api/bemanning/lage${far ? '?alla=1' : ''}`), [far]);
+  // Jourraden är en position som alla andra i rutnätet, men svaret på
+  // "vem ringer man nu" går inte att läsa ur rutorna: ett dygn börjar
+  // 08:00 och korsar midnatt. Den meningen hämtas färdig.
+  const jour = useHamta(() => api.hamta('/api/jour/nu'));
 
   const boka = useCallback(
     async (pass) => {
@@ -123,13 +127,39 @@ export function Bemanning() {
         </Kort>
       </div>
 
+      {/* Jouren är en rad i rutnätet nedanför. Den som lägger schemat ska
+          se vad raden betyder just nu: vem som svarar i telefon, och om
+          något dygn står tomt. */}
+      {jour.data?.text && (
+        <Kort titel="Jouren just nu" undertext={jour.data.text}>
+          <div className="rad gap-16 hopp">
+            {jour.data.ring ? (
+              <div>
+                <div style={{ fontSize: 18, fontWeight: 700 }}>{jour.data.ring.namn}</div>
+                <a href={`tel:${jour.data.ring.lank}`} className="num">{jour.data.ring.nummer}</a>
+                {jour.data.ring.kalla === 'reservnummer' && (
+                  <div className="liten varningstext">
+                    Reservnummer – ingen är schemalagd på det här dygnet.
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="varningstext">
+                Ingen går att ringa just nu. Boka någon på jourraden nedan.
+              </div>
+            )}
+            <a className="knapp" href="/jour">Täckning och reservnummer</a>
+          </div>
+        </Kort>
+      )}
+
       <Kort tat>
         <Rutnat
           data={rutnat.data}
           jag={jag}
           baraHal={baraHal}
           baraMina={baraMina}
-          vidBokning={boka}
+          vidBokning={async (p) => { await boka(p); jour.uppdatera(); }}
           vidOppna={(p) => sattValtPass(p)}
         />
       </Kort>
@@ -156,6 +186,10 @@ export function Bemanning() {
               { falt: 'kvar', rubrik: 'Kvar h', sifra: true, visa: (l) => (l.kvar ? <Bricka farg="varning">{tal(l.kvar)}</Bricka> : <Bricka farg="ok">klar</Bricka>) },
               { falt: 'antal_pass', rubrik: 'Pass', sifra: true },
               { falt: 'natt', rubrik: 'Natt', sifra: true },
+              // Jourdygnen står för sig. De räknas inte i kvoten – att vara
+              // anträffbar är inte samma sak som att stå i backen – men den
+              // som tagit många ska synas, inte försvinna.
+              { falt: 'jourdygn', rubrik: 'Jour', sifra: true, visa: (l) => l.jourdygn || '' },
               { falt: 'helg', rubrik: 'Helg', sifra: true },
             ]}
           />
@@ -329,7 +363,19 @@ function Rutnat({ data, jag, baraHal, baraMina, vidBokning, vidOppna }) {
                         <button
                           className="cellknapp"
                           data-ruta={ruta}
-                          title={`${p.position} ${langDatum(p.datum)} ${p.start}–${p.slut}\n${bokade.map((b) => b.namn).join(', ') || 'ingen bokad'}\n${
+                          title={`${p.position} ${langDatum(p.datum)} ${p.start}–${p.slut}\n${
+                            bokade
+                              .map((b) =>
+                                // På jourraden är numret hela poängen: ett
+                                // namn utan telefon går inte att ringa
+                                // klockan två, och det ska synas här och
+                                // inte först när någon trycker på knappen.
+                                p.positionsnyckel === 'jour'
+                                  ? `${b.namn} ${b.telefon || '– inget telefonnummer!'}`
+                                  : b.namn
+                              )
+                              .join(', ') || 'ingen bokad'
+                          }\n${
                             kravs ? `Kräver rollen ${kravs} – enter visar passet` : `Klicka för att ${min ? 'avboka' : 'boka'}, enter för att öppna`
                           }`}
                           onFocus={() => sattMarkerad(ruta)}
