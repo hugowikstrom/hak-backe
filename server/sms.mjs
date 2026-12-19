@@ -33,7 +33,7 @@ export async function skickaSms({ till, text, slag = 'ovrigt' }) {
       signal: AbortSignal.timeout(15000),
     });
     if (!svar.ok) throw new Error(`46elks svarade ${svar.status}: ${(await svar.text()).slice(0, 120)}`);
-    kor("UPDATE smslogg SET skickat=datetime('now') WHERE id=?", id);
+    kor("UPDATE smslogg SET skickat=datetime('now','localtime') WHERE id=?", id);
     return { id, skickat: true };
   } catch (e) {
     kor('UPDATE smslogg SET fel=? WHERE id=?', String(e.message || e), id);

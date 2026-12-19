@@ -148,7 +148,7 @@ export const uppdragFor = (medlem_id) =>
     `SELECT u.*, s.namn AS sektion, g.namn AS grupp FROM uppdrag u
      LEFT JOIN sektion s ON s.id=u.sektion_id
      LEFT JOIN traningsgrupp g ON g.id=u.grupp_id
-     WHERE u.medlem_id=? AND (u.till IS NULL OR u.till >= date('now'))
+     WHERE u.medlem_id=? AND (u.till IS NULL OR u.till >= date('now','localtime'))
      ORDER BY u.slag`,
     medlem_id
   );
@@ -167,8 +167,8 @@ export function grupperFor(medlem_id) {
        JOIN behorighetsgrupp g ON g.id = t.grupp_id
       WHERE t.medlem_id = ? AND g.aktiv = 1
         AND t.aterkallad IS NULL
-        AND (t.fran IS NULL OR t.fran <= date('now'))
-        AND (t.till IS NULL OR t.till >= date('now'))
+        AND (t.fran IS NULL OR t.fran <= date('now','localtime'))
+        AND (t.till IS NULL OR t.till >= date('now','localtime'))
       ORDER BY g.ordning, g.namn`,
     medlem_id
   );

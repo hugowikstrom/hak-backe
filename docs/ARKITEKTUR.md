@@ -919,6 +919,44 @@ och ett administratörskonto – ingen demodata. Peka domänen hit i Caddy och
 starta om tjänsten. Demodata kan läggas i en förening med
 `node server/fro.mjs --forening vargen --nollstall`.
 
+## Tiden är lokal, överallt utom i sessionen
+
+Hela databasen är skriven i lokal tid som text – `"2026-12-19 09:04:35"` –
+och visas rakt av. Ingen tidszon, inget offset, inget `Z`. Det är med flit:
+texten jämförs som text, så ingen tidszonsräkning kan flytta ett nattpass
+till fel dygn, och `veckodag('2026-12-19')` behöver aldrig gissa.
+
+Det fanns två läckor i den ordningen, och båda gav en timme fel i svensk
+vintertid och två på sommaren:
+
+`toISOString()` ger UTC. Den stod i `tid.mjs:nu()` och på ett tjugotal
+ställen till. En rond kvitterades 06:45 när klockan var 07:45, prognosen
+sade "1 h sedan" direkt efter att den hämtats, och mellan midnatt och ett
+hamnade dagen på gårdagens datum. Nu finns `nu()` och `stampel(d)` i
+`server/tid.mjs`, byggda av `getHours()` och inte av UTC.
+
+`datetime('now')` i SQLite är också alltid UTC, och det är standardvärdet
+för ett sextiotal kolumner i `schema.sql`. Standardvärdet står i tabellens
+CREATE TABLE och går inte att ändra utan att bygga om tabellen – sextio
+tabeller i en databas som är i drift är fel pris för en timme. I stället
+fyller `spara()` i de kolumnerna själv, i lokal tid, lästa ur
+`PRAGMA table_info`. Standardvärdet behöver då aldrig falla ut, och nya och
+gamla databaser får samma sak utan migrering. En uttrycklig tid i anropet
+vinner alltid: historik ska gå att skriva in.
+
+Jämförelser i SQL räknar mot `date('now','localtime')` av samma skäl. En
+lokal stämpel jämförd med UTC:s "nu" flyttar gränsen en timme, och vid
+midnatt ett helt dygn: "dagens order" blev gårdagens mellan 00:00 och
+01:00.
+
+**Undantagen, och varför.** Sessionens `giltig_t` skrivs som ISO-sträng i
+UTC och jämförs mot `datetime('now')`, också UTC. Paret är internt
+konsekvent och syns aldrig för någon; att göra om det hade bara flyttat
+gränsen en timme åt något håll. `/halsa` svarar med en riktig ISO-stämpel,
+för den läses av driftverktyg och inte av människor. Och datumräkning som
+sker helt i UTC – `underhall.mjs`, `kontroll.mjs` – rör aldrig "nu" och är
+därför oberörd av tidszonen.
+
 ## Varför en databas per förening
 
 - **Ingen läcka kan konstrueras.** Alternativet, `forening_id` i varje tabell,

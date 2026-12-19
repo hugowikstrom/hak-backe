@@ -29,6 +29,7 @@ import { klartecken, wetbulb } from './snoteknik.mjs';
 // två kopior av en räkning som styr var man ska börja snölägga är två
 // räkningar som förr eller senare säger olika.
 import { gradient, marken, prognosavvikelse } from './givare.mjs';
+import { nu, stampel } from './tid.mjs';
 
 export { prognosavvikelse };
 /** @deprecated Använd gradient() respektive marken() ur givare.mjs. */
@@ -122,7 +123,7 @@ export function tolkaSno(svar, nu = Date.now()) {
   const medel = vk.length ? avrunda(vk.reduce((a, b) => a + b, 0) / vk.length) : null;
 
   return {
-    uppdaterad: new Date(nu).toISOString(),
+    uppdaterad: stampel(new Date(nu)),
     antal: punkter.length,
     antal_med_varde: medVarde.length,
     punkter,
@@ -187,7 +188,7 @@ export async function stationer() {
   } catch (e) {
     return {
       kalla: BAS(), fel: String(e.message || e),
-      uppdaterad: new Date().toISOString(),
+      uppdaterad: nu(),
       antal: 0, antal_med_varde: 0, punkter: [], medel: null,
       klartecken: klartecken(null), spridning: 0,
       kallast: null, varmast: null, gradient: null, mark: null,

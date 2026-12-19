@@ -77,7 +77,7 @@ export function notiser(medlem, forening) {
       en(
         `SELECT count(*) AS n FROM evenemangsanmalan a JOIN evenemang e ON e.id=a.evenemang_id
           WHERE a.medlem_id=? AND a.status='anmald' AND a.betald_tid IS NULL
-            AND e.avgift_ore > 0 AND e.status <> 'installt' AND e.start >= date('now')`,
+            AND e.avgift_ore > 0 AND e.status <> 'installt' AND e.start >= date('now','localtime')`,
         medlem.id
       ).n
     );

@@ -40,7 +40,7 @@ export const grupp = (id) => {
 export const styrelsen = () =>
   alla(
     `SELECT u.*, m.namn, m.epost, m.telefon FROM uppdrag u JOIN medlem m ON m.id=u.medlem_id
-     WHERE u.slag IN (${STYRELSEN.map(() => '?').join(',')}) AND (u.till IS NULL OR u.till >= date('now'))
+     WHERE u.slag IN (${STYRELSEN.map(() => '?').join(',')}) AND (u.till IS NULL OR u.till >= date('now','localtime'))
      ORDER BY CASE u.slag ${STYRELSEN.map((s, i) => `WHEN '${s}' THEN ${i}`).join(' ')} ELSE 99 END, m.namn`,
     ...STYRELSEN
   );

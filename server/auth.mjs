@@ -36,6 +36,10 @@ export const minstRoll = minstRollGrupp;
  */
 const SESSIONSDYGN = Number(process.env.HAK_SESSIONSDYGN || 180);
 
+// Sessionens giltig_t står med flit i UTC: den skrivs som ISO-sträng och
+// jämförs mot datetime('now'), som också är UTC. Paret är internt
+// konsekvent och syns aldrig för någon – att göra om det till lokal tid
+// skulle bara flytta gränsen en timme fel åt något håll.
 export function loggaIn(anvandarnamn, losenord) {
   const namn = String(anvandarnamn || '').trim().toLowerCase();
   const m = en('SELECT * FROM medlem WHERE lower(anvandarnamn)=? OR lower(epost)=?', namn, namn);

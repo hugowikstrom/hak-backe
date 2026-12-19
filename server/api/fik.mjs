@@ -44,7 +44,7 @@ export const hamtaOrder = (id) => {
 
 /** Löpnummer som ropas ut i luckan: K1, K2 … nollställs varje dag. */
 function nyttNummer(prefix = 'K') {
-  const n = en("SELECT count(*) AS n FROM kundorder WHERE date(skapad)=date('now')").n;
+  const n = en("SELECT count(*) AS n FROM kundorder WHERE date(skapad)=date('now','localtime')").n;
   for (let i = n + 1; i < n + 50; i++) {
     const kandidat = `${prefix}${i}`;
     if (!en('SELECT id FROM kundorder WHERE nummer=?', kandidat)) return kandidat;

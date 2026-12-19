@@ -3,6 +3,7 @@ import { alla, en, spara, uppdatera } from '../db.mjs';
 import { maskinPa } from '../platser.mjs';
 import { kompletteraMatning, klartecken, wetbulb } from '../snoteknik.mjs';
 import { csv, ettAv, fel, heltal, num, rutt, svar, text, txt } from '../http.mjs';
+import { nu } from '../tid.mjs';
 
 const MATFALT = [
   'lufttemp', 'luftfukt', 'wetbulb', 'vattenflode', 'vattentryck',
@@ -133,7 +134,7 @@ export const rutter = [
     const avsluta = kropp.status === 'avslutat';
     uppdatera('snopass', p.id, {
       status: ettAv(kropp.status, ['pagar', 'avslutat'], 'Status'),
-      slut: avsluta ? (txt(kropp.slut) || new Date().toISOString().slice(0, 19).replace('T', ' ')) : txt(kropp.slut),
+      slut: avsluta ? (txt(kropp.slut) || nu()) : txt(kropp.slut),
       ansvarig_id: kropp.ansvarig_id === undefined ? undefined : heltal(kropp.ansvarig_id),
       anteckning: kropp.anteckning === undefined ? undefined : txt(kropp.anteckning),
     });

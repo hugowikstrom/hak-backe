@@ -9,6 +9,7 @@
 // vara inloggad.
 import { alla, en, kor, nyttId, uppdatera } from '../db.mjs';
 import { plats } from '../vader.mjs';
+import { nu } from '../tid.mjs';
 import { enheter as feederEnheter } from '../feeder.mjs';
 import {
   franVaderpunkt, gallande, gradient, KALLOR, marken, oregistrerade, prognosavvikelse,
@@ -106,7 +107,7 @@ export async function uppmatt() {
 
   return {
     plats: backen,
-    uppdaterad: new Date().toISOString(),
+    uppdaterad: nu(),
     givare: punkter,
     stationer: stationspunkter,
     lage,

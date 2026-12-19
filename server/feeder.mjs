@@ -203,7 +203,7 @@ export async function enheter() {
   const detaljer = await Promise.all(ids.map((id) => byggEnhet(id, { telemetriAntal: 24, positionsAntal: 1 }).catch(() => null)));
   return {
     kalla: BAS(),
-    uppdaterad: new Date().toISOString(),
+    uppdaterad: svenskTid(Date.now() / 1000),
     enheter: detaljer.filter(Boolean),
   };
 }
@@ -211,5 +211,5 @@ export async function enheter() {
 /** En enhet i detalj, med längre telemetri- och positionshistorik. */
 export async function enhet(id) {
   const data = await byggEnhet(id, { telemetriAntal: 200, positionsAntal: 50 });
-  return { kalla: BAS(), uppdaterad: new Date().toISOString(), enhet: data };
+  return { kalla: BAS(), uppdaterad: svenskTid(Date.now() / 1000), enhet: data };
 }

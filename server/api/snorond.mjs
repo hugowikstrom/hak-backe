@@ -114,7 +114,7 @@ export async function lage({ lat, lon, hojd } = {}) {
 
   return {
     punkt,
-    nu: new Date().toISOString(),
+    nu: nu(),
     pass: oppetPass(),
     prognos: prognosdata && {
       plats: prognosdata.plats,

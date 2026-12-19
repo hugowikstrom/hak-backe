@@ -64,7 +64,7 @@ export const samakningar = ({ evenemang_id, kommande = true, antal = 200 } = {})
   const villkor = [];
   const varden = [];
   if (evenemang_id) { villkor.push('s.evenemang_id=?'); varden.push(evenemang_id); }
-  if (kommande) villkor.push("date(s.avresa) >= date('now') AND s.status='oppen'");
+  if (kommande) villkor.push("date(s.avresa) >= date('now','localtime') AND s.status='oppen'");
   return alla(
     `${RAD} ${villkor.length ? `WHERE ${villkor.join(' AND ')}` : ''} ORDER BY s.avresa, s.id LIMIT ?`,
     ...varden,
@@ -93,7 +93,7 @@ export const rutter = [
       // Resor att knyta en samåkning till. Fri avresa går också bra.
       evenemang: alla(
         `SELECT id, namn, slag, start, plats FROM evenemang
-         WHERE start >= date('now') AND status <> 'installt' ORDER BY start LIMIT 50`
+         WHERE start >= date('now','localtime') AND status <> 'installt' ORDER BY start LIMIT 50`
       ),
     })
   ),

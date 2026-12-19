@@ -21,6 +21,7 @@
 //   när ronden i övrigt är en "inga avvikelser".
 import { siffror } from './ai.mjs';
 import { klartecken, wetbulb } from './snoteknik.mjs';
+import { stampel } from './tid.mjs';
 
 /** Rimlighetsgränser. Utanför dem kastas värdet – det justeras aldrig. */
 export const GRANSER = {
@@ -443,7 +444,7 @@ export function utkast({ tal, forra = null, nu = new Date() } = {}) {
   const sagt = Object.keys(sagda);
 
   return {
-    tid: nu.toISOString().slice(0, 19).replace('T', ' '),
+    tid: stampel(nu),
     varden,
     sagda: sagt,
     kopierade,

@@ -85,7 +85,7 @@ export const evenemang = ({ slag, fran, kommande, antal = 300 } = {}) => {
   const villkor = [];
   const varden = [];
   if (slag) { villkor.push('e.slag=?'); varden.push(slag); }
-  if (kommande) { villkor.push("e.start >= date('now') AND e.status <> 'installt'"); }
+  if (kommande) { villkor.push("e.start >= date('now','localtime') AND e.status <> 'installt'"); }
   else if (fran) { villkor.push('e.start >= ?'); varden.push(fran); }
   return alla(
     `${RAD} ${villkor.length ? `WHERE ${villkor.join(' AND ')}` : ''} ORDER BY e.start, e.id LIMIT ?`,
@@ -100,7 +100,7 @@ export const minaKommande = (medlem_id) =>
     `SELECT e.*, a.status AS min_status, a.id AS anmalan_id, a.betald_tid
      FROM evenemang e
      JOIN evenemangsanmalan a ON a.evenemang_id=e.id AND a.medlem_id=?
-     WHERE e.start >= date('now') AND e.status <> 'installt' AND a.status <> 'avbokad'
+     WHERE e.start >= date('now','localtime') AND e.status <> 'installt' AND a.status <> 'avbokad'
      ORDER BY e.start LIMIT 10`,
     medlem_id
   );

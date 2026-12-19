@@ -3,6 +3,7 @@
 // ber uttryckligen om att man inte frågar oftare än prognosen uppdateras.
 import { klartecken, wetbulb } from './snoteknik.mjs';
 import { instans } from './foreningar.mjs';
+import { stampel } from './tid.mjs';
 
 /** Föreningens backe. Varje förening har sina egna koordinater. */
 export const plats = () => instans('plats', { namn: 'Backen', lat: 62.627, lon: 17.914, hojd: 170 });
@@ -251,10 +252,10 @@ export async function prognos({ tvinga = false, punkt = null } = {}) {
   return {
     // Punkten prognosen faktiskt gäller, med namnet anroparen gav den.
     plats: { ...plats(), ...p, ...(punkt?.namn ? { namn: punkt.namn } : {}) },
-    uppdaterad: new Date().toISOString(),
+    uppdaterad: stampel(nu),
     kallor: hamtade.map((h) => ({
       nyckel: h.nyckel, namn: h.namn, fel: h.fel,
-      hamtad: h.hamtad ? new Date(h.hamtad).toISOString() : null,
+      hamtad: h.hamtad ? stampel(new Date(h.hamtad)) : null,
       tidsteg: h.punkter.length,
     })),
     nu: punkter.find((p) => p.tid >= lokalTimme(new Date(nu.getTime() - 3600e3))) || null,

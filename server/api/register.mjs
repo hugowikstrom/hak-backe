@@ -3,6 +3,7 @@ import { alla, en, kor, spara, uppdatera } from '../db.mjs';
 import { allaMedlemmar, hasha, publikMedlem, RANG } from '../auth.mjs';
 import { far } from '../behorighet.mjs';
 import { bool, datum, ettAv, fel, heltal, kravTxt, num, rutt, svar, txt } from '../http.mjs';
+import { nu } from '../tid.mjs';
 
 const ROLLER = Object.keys(RANG);
 const UTRUSTNINGSTYPER = ['lans', 'flakt', 'pumpstation', 'kompressor', 'lift', 'band', 'pistmaskin', 'ovrigt'];
@@ -66,7 +67,7 @@ export const rutter = [
           licens: txt(kropp.licens, 60),
           licens_till: kropp.licens_till === undefined ? undefined : datum(kropp.licens_till, 'Licens till'),
           samtycke_bild: kropp.samtycke_bild === undefined ? undefined : kropp.samtycke_bild ? 1 : 0,
-          samtycke_tid: kropp.samtycke_bild ? new Date().toISOString().slice(0, 19).replace('T', ' ') : undefined,
+          samtycke_tid: kropp.samtycke_bild ? nu() : undefined,
           belastningsregister_visat:
             kropp.belastningsregister_visat === undefined ? undefined : datum(kropp.belastningsregister_visat, 'Datum'),
         }

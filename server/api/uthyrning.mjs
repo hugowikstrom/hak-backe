@@ -96,7 +96,7 @@ const publiktAvtal = (a) => ({
 });
 
 function nyttNummer() {
-  const n = en("SELECT count(*) AS n FROM hyresavtal WHERE date(skapad)=date('now')").n;
+  const n = en("SELECT count(*) AS n FROM hyresavtal WHERE date(skapad)=date('now','localtime')").n;
   for (let i = n + 1; i < n + 50; i++) {
     const kandidat = `U${i}`;
     if (!en('SELECT id FROM hyresavtal WHERE nummer=?', kandidat)) return kandidat;

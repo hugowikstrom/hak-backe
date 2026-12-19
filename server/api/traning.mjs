@@ -257,7 +257,7 @@ export const rutter = [
          GROUP BY s.id ORDER BY s.ordning`
       ),
       licenser: alla(
-        "SELECT count(*) AS antal FROM medlem WHERE licens IS NOT NULL AND (licens_till IS NULL OR licens_till >= date('now'))"
+        "SELECT count(*) AS antal FROM medlem WHERE licens IS NOT NULL AND (licens_till IS NULL OR licens_till >= date('now','localtime'))"
       )[0],
     });
   }),

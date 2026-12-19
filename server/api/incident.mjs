@@ -88,7 +88,9 @@ export const incidenter = ({ status, slag, antal = 200 } = {}) => {
 const gallringsdatum = () => {
   const d = new Date();
   d.setFullYear(d.getFullYear() + GALLRINGSAR);
-  return d.toISOString().slice(0, 10);
+  // Lokalt datum: toISOString() hade lagt gallringen på gårdagen för en
+  // incident som skrevs in mellan midnatt och ett.
+  return d.toLocaleDateString('sv-SE');
 };
 
 export function skapaIncident(data, medlem) {

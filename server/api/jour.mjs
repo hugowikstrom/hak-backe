@@ -121,7 +121,7 @@ export const rutter = [
 
   rutt('GET', '/api/jour', 'medlem', ({ res, fraga }) => {
     const fran = minut(fraga.get('fran')) || nuText();
-    const till = minut(fraga.get('till')) || minut(new Date(Date.now() + 42 * 864e5).toISOString());
+    const till = minut(fraga.get('till')) || nuText(new Date(Date.now() + 42 * 864e5));
     const pass = jourpass('WHERE j.till > ? AND j.fran < ?', fran, till);
     const regel = tackningsregel();
     svar(res, 200, {

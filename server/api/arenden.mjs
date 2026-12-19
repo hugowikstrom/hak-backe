@@ -5,6 +5,7 @@ import { RANG } from '../auth.mjs';
 import { csv, datum, ettAv, fel, heltal, kravTxt, rutt, svar, text, txt } from '../http.mjs';
 import { brevArende, skicka } from '../epost.mjs';
 import { bildfinns, sparaBild } from './bilder.mjs';
+import { nu } from '../tid.mjs';
 
 export const TYPER = ['fel', 'brist', 'forbattring', 'risk'];
 export const ALLVAR = ['sakerhetsrisk', 'driftstopp', 'begransar', 'kosmetisk'];
@@ -184,8 +185,8 @@ export const rutter = [
       driftpaverkan: kropp.driftpaverkan === undefined ? undefined : txt(kropp.driftpaverkan, 200),
       tilldelad_id: nyTilldelad,
       deadline: kropp.deadline === undefined ? undefined : datum(kropp.deadline, 'Deadline'),
-      uppdaterad: new Date().toISOString().slice(0, 19).replace('T', ' '),
-      stangd: nyStatus === 'stangd' ? new Date().toISOString().slice(0, 19).replace('T', ' ') : undefined,
+      uppdaterad: nu(),
+      stangd: nyStatus === 'stangd' ? nu() : undefined,
     });
     if (nyStatus && nyStatus !== a.status)
       spara('arendehandelse', { arende_id: a.id, av_id: medlem.id, slag: 'status', text: `Status: ${a.status} → ${nyStatus}` });
@@ -216,7 +217,7 @@ export const rutter = [
       slag: ettAv(kropp.slag, ['kommentar', 'atgard'], 'Slag') || 'kommentar',
       text: kravTxt(kropp.text, 'Text'),
     });
-    uppdatera('arende', a.id, { uppdaterad: new Date().toISOString().slice(0, 19).replace('T', ' ') });
+    uppdatera('arende', a.id, { uppdaterad: nu() });
     svar(res, 201, hamtaArende(a.id));
   }),
 ];

@@ -3,7 +3,7 @@ import { alla, en, kor, spara, transaktion, uppdatera } from '../db.mjs';
 import { RANG } from '../auth.mjs';
 import { planera } from '../autoplan.mjs';
 import { brevBokning, skicka } from '../epost.mjs';
-import { arHelg, datumspann, idag, passSlag, passTimmar, plusDagar, veckonummer } from '../tid.mjs';
+import { arHelg, datumspann, idag, nu, passSlag, passTimmar, plusDagar, veckonummer } from '../tid.mjs';
 import { bool, csv, datum, ettAv, fel, heltal, klocka, num, rutt, svar, text, txt } from '../http.mjs';
 import { aktivSasong, positionslista } from './register.mjs';
 
@@ -152,7 +152,7 @@ function bokaIn({ pass_id, medlem_id, kalla, status, av, kommentar }) {
   if (otill && !ansvarig) throw fel(409, `Du är markerad otillgänglig ${otill.fran}–${otill.till}`);
 
   if (fanns) {
-    uppdatera('bokning', fanns.id, { status: status || 'bokad', kalla, kommentar, tid: new Date().toISOString().slice(0, 19).replace('T', ' ') });
+    uppdatera('bokning', fanns.id, { status: status || 'bokad', kalla, kommentar, tid: nu() });
     return fanns.id;
   }
   return spara('bokning', { pass_id, medlem_id, status: status || 'bokad', kalla, kommentar });

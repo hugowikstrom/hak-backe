@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { idag, nu } from './tid.mjs';
 
 const harDenna = dirname(fileURLToPath(import.meta.url));
 export const ROT = join(harDenna, '..');
@@ -248,11 +249,45 @@ export const kor = (sql, ...p) => db.prepare(sql).run(...p);
 export const nyttId = (sql, ...p) => Number(db.prepare(sql).run(...p).lastInsertRowid);
 export const ivarde = (v) => (v === true ? 1 : v === false ? 0 : v);
 
+/**
+ * Kolumnerna som databasen själv stämplar med tid, per tabell och databas.
+ *
+ * SQLite har ingen tidszon: `datetime('now')` är alltid UTC. Standardvärdet
+ * står skrivet i tabellens CREATE TABLE och går inte att ändra utan att
+ * bygga om tabellen – sextio tabeller i en databas som är i drift är fel
+ * pris för en timme. I stället fylls kolumnerna i här, i lokal tid, så att
+ * standardvärdet aldrig behöver falla ut. Nya och gamla databaser får
+ * samma sak, utan migrering.
+ */
+const stamplade = new WeakMap();
+function tidskolumner(tabell) {
+  const handtag = aktuell();
+  let per = stamplade.get(handtag);
+  if (!per) stamplade.set(handtag, (per = new Map()));
+  let kolumner = per.get(tabell);
+  if (!kolumner) {
+    kolumner = db
+      .prepare(`PRAGMA table_info(${tabell})`)
+      .all()
+      .filter((k) => /^\(?(datetime|date)\('now'\)\)?$/i.test(String(k.dflt_value || '')))
+      .map((k) => [k.name, /^\(?date\(/i.test(String(k.dflt_value)) ? 'datum' : 'tid']);
+    per.set(tabell, kolumner);
+  }
+  return kolumner;
+}
+
 /** Enkel insert från objekt. Hoppar över undefined. */
 export function spara(tabell, data) {
-  const nycklar = Object.keys(data).filter((k) => data[k] !== undefined);
+  const falt = {};
+  for (const k of Object.keys(data)) if (data[k] !== undefined) falt[k] = data[k];
+  // Tidsstämplarna sätts bara när anroparen inte sagt något själv: ett
+  // uttryckligt datum i data vinner alltid, också när det är historik.
+  for (const [namn, slag] of tidskolumner(tabell))
+    if (!(namn in falt)) falt[namn] = slag === 'datum' ? idag() : nu();
+
+  const nycklar = Object.keys(falt);
   const sql = `INSERT INTO ${tabell} (${nycklar.join(',')}) VALUES (${nycklar.map(() => '?').join(',')})`;
-  return nyttId(sql, ...nycklar.map((k) => ivarde(data[k])));
+  return nyttId(sql, ...nycklar.map((k) => ivarde(falt[k])));
 }
 
 /** Enkel update från objekt. Hoppar över undefined. Returnerar antal ändrade rader. */

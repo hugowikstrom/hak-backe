@@ -10,7 +10,7 @@ import { aktuellForening } from '../db.mjs';
 import { bildfinns, sparaBild } from './bilder.mjs';
 import { rondlage } from '../rond.mjs';
 import { aktivSasong, omradeslista, utrustningslista } from './register.mjs';
-import { idag } from '../tid.mjs';
+import { idag, nu } from '../tid.mjs';
 
 const INTERVALL = ['vid_start', 'per_pass', 'dagligen', 'veckovis', 'sasong'];
 
@@ -364,7 +364,7 @@ export const rutter = [
       avvikelse: bool(kropp.avvikelse) ?? 0,
       kommentar: kropp.kommentar === undefined ? undefined : txt(kropp.kommentar),
       bild,
-      tid: new Date().toISOString().slice(0, 19).replace('T', ' '),
+      tid: nu(),
     };
     const fanns = en('SELECT id FROM checklistsvar WHERE korning_id=? AND punkt_id=?', k.id, p.id);
     if (fanns) uppdatera('checklistsvar', fanns.id, data);
@@ -378,7 +378,7 @@ export const rutter = [
       if (u && (!u.drifttimmar || data.varde > u.drifttimmar))
         uppdatera('utrustning', k.utrustning_id, {
           drifttimmar: data.varde,
-          matarstallning_tid: new Date().toISOString().slice(0, 19).replace('T', ' '),
+          matarstallning_tid: nu(),
         });
     }
     svar(res, 200, korning(k.id));
@@ -403,7 +403,7 @@ export const rutter = [
     uppdatera('checklistkorning', k.id, {
       kvittens_beslut: beslut,
       kvittens_av_id: medlem.id,
-      kvittens_tid: new Date().toISOString().slice(0, 19).replace('T', ' '),
+      kvittens_tid: nu(),
       kvittens_anteckning: txt(kropp.anteckning),
     });
     svar(res, 200, { korning: korning(k.id) });
@@ -443,7 +443,7 @@ export const rutter = [
 
     uppdatera('checklistkorning', k.id, {
       status: saknas.length ? 'klar_med_brist' : 'klar',
-      avslutad: new Date().toISOString().slice(0, 19).replace('T', ' '),
+      avslutad: nu(),
       timmar,
       anteckning: kropp.anteckning === undefined ? undefined : txt(kropp.anteckning),
       brister: saknas.length

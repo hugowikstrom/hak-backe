@@ -120,7 +120,7 @@ const berika = (a) => {
       : 0,
     besiktningar_snart: en(
       `SELECT count(*) AS n FROM besiktning WHERE arbetsstalle_id=?
-        AND giltig_till IS NOT NULL AND giltig_till <= date('now','+60 day')`,
+        AND giltig_till IS NOT NULL AND giltig_till <= date('now','localtime','+60 day')`,
       a.id
     ).n,
   };
@@ -273,7 +273,7 @@ export const rutter = [
         `SELECT b.*, u.namn AS utrustning, a.namn AS arbetsstalle FROM besiktning b
            LEFT JOIN utrustning u ON u.id=b.utrustning_id
            LEFT JOIN arbetsstalle a ON a.id=b.arbetsstalle_id
-          ${bara ? "WHERE b.giltig_till IS NOT NULL AND b.giltig_till <= date('now','+60 day')" : ''}
+          ${bara ? "WHERE b.giltig_till IS NOT NULL AND b.giltig_till <= date('now','localtime','+60 day')" : ''}
           ORDER BY b.giltig_till IS NULL, b.giltig_till`
       ).map((b) => ({
         ...b,

@@ -45,6 +45,7 @@ const { hasha } = await import('./auth.mjs');
 const { passSlag, plusDagar, veckodag } = await import('./tid.mjs');
 const { CHECKLISTMALLAR } = await import('./checklistdata.mjs');
 const { standardperiod } = await import('./jour.mjs');
+const { stampel } = await import('./tid.mjs');
 
 const fanns = en('SELECT count(*) AS n FROM medlem').n;
 if (fanns && !nollstall) {
@@ -334,7 +335,7 @@ iForeningen(() => transaktion(() => {
   // Mätningen görs på en position. Maskinen som står där hämtas ur
   // uppställningen, precis som API:et gör.
   const matning = (timmarBak, platsnamn, temp, fukt, flode, extra = {}) => {
-    const t = new Date(Date.now() - timmarBak * 3.6e6).toISOString().slice(0, 19).replace('T', ' ');
+    const t = stampel(new Date(Date.now() - timmarBak * 3.6e6));
     const platsrad = en('SELECT * FROM snoplats WHERE id=?', plats[platsnamn]);
     const star_dar = en(
       'SELECT utrustning_id FROM uppstallning WHERE snoplats_id=? AND till IS NULL',
@@ -975,7 +976,7 @@ iForeningen(() => transaktion(() => {
     const delar = m.namn.split(' ');
     kor(
       `UPDATE medlem SET medlemsnummer=?, fornamn=?, efternamn=?, fodelsedatum=?, kategori=?,
-         adress=?, postnummer=?, ort=?, intradesdatum=?, samtycke_bild=1, samtycke_tid=datetime('now')
+         adress=?, postnummer=?, ort=?, intradesdatum=?, samtycke_bild=1, samtycke_tid=datetime('now','localtime')
        WHERE id=?`,
       String(++medlemsnummer), delar[0], delar.slice(1).join(' '), fodelsedatum, kategori,
       adress, postnummer, ort, '2020-09-01', m.id

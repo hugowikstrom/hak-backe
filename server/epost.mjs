@@ -36,7 +36,7 @@ export async function skicka({ till, amne, text, slag = 'ovrigt' }) {
   try {
     const t = await hamtaTransport();
     await t.sendMail({ from: FRAN(), to: till, subject: amne, text });
-    kor(`UPDATE epostlogg SET skickad=datetime('now') WHERE id=?`, id);
+    kor(`UPDATE epostlogg SET skickad=datetime('now','localtime') WHERE id=?`, id);
     return { id, skickad: true };
   } catch (e) {
     kor('UPDATE epostlogg SET fel=? WHERE id=?', String(e.message || e), id);

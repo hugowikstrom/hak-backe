@@ -1,7 +1,21 @@
 // Tidshjälp. Allt i lokal tid (Europe/Stockholm) som text, för att kalendern ska bli begriplig.
 
 export const idag = () => new Date().toLocaleDateString('sv-SE');
-export const nu = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
+/**
+ * Tidsstämpeln just nu: "YYYY-MM-DD HH:MM:SS" i lokal tid.
+ *
+ * toISOString() stod här förut, och den ger UTC: en timme fel i svensk
+ * vintertid, två på sommaren. Hela databasen är skriven i lokal tid som
+ * text och visas rakt av, så en UTC-stämpel läses som fel klockslag – och
+ * strax efter midnatt som fel datum.
+ */
+export const nu = () => stampel(new Date());
+
+/** Samma stämpel för en given tidpunkt. */
+export function stampel(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
 
 /** Klockslaget just nu, HH:MM i lokal tid. */
 export const klockan = () =>

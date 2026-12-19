@@ -18,6 +18,7 @@ import {
   BEHORIGHETER, BEHORIGHETSNAMN, far, grupperFor, RANG, rollNiva, ROLLNAMN, ARBETSYTOR,
 } from '../behorighet.mjs';
 import { datum, ettAv, fel, heltal, kravTxt, rutt, svar, txt } from '../http.mjs';
+import { idag, nu } from '../tid.mjs';
 
 const ROLLGOLV = Object.keys(RANG);
 
@@ -44,13 +45,13 @@ const medlemmarI = (grupp_id) =>
     `SELECT t.id, t.fran, t.till, t.aterkallad, m.id AS medlem_id, m.namn, m.roll, m.aktiv
        FROM grupptillhorighet t JOIN medlem m ON m.id = t.medlem_id
       WHERE t.grupp_id = ?
-      ORDER BY (t.aterkallad IS NOT NULL OR (t.till IS NOT NULL AND t.till < date('now'))), m.namn`,
+      ORDER BY (t.aterkallad IS NOT NULL OR (t.till IS NOT NULL AND t.till < date('now','localtime'))), m.namn`,
     grupp_id
   ).map((r) => ({
     ...r,
     aktiv: !!r.aktiv,
     // Upphörd av endera skälet: återkallad, eller passerat slutdatum.
-    upphord: !!r.aterkallad || !!(r.till && r.till < new Date().toISOString().slice(0, 10)),
+    upphord: !!r.aterkallad || !!(r.till && r.till < idag()),
   }));
 
 export const gruppen = (id) => {
@@ -75,7 +76,7 @@ export const grupperna = () =>
     ytor: ytorFor(g.id),
     antal: en(
       `SELECT count(*) AS n FROM grupptillhorighet
-        WHERE grupp_id=? AND aterkallad IS NULL AND (till IS NULL OR till >= date('now'))`,
+        WHERE grupp_id=? AND aterkallad IS NULL AND (till IS NULL OR till >= date('now','localtime'))`,
       g.id
     ).n,
   }));
@@ -207,7 +208,7 @@ export const rutter = [
       uppdatera('grupptillhorighet', fanns.id, {
         till: null,
         aterkallad: null,
-        fran: datum(kropp.fran, 'Från') || new Date().toISOString().slice(0, 10),
+        fran: datum(kropp.fran, 'Från') || idag(),
         av_id: medlem.id,
       });
     } else {
@@ -215,7 +216,7 @@ export const rutter = [
         'INSERT INTO grupptillhorighet (grupp_id, medlem_id, fran, till, av_id) VALUES (?, ?, ?, ?, ?)',
         g.id,
         medlem_id,
-        datum(kropp.fran, 'Från') || new Date().toISOString().slice(0, 10),
+        datum(kropp.fran, 'Från') || idag(),
         datum(kropp.till, 'Till') ?? null,
         medlem.id
       );
@@ -238,8 +239,8 @@ export const rutter = [
     );
     if (!t) throw fel(404, 'Tillhörigheten finns inte');
     uppdatera('grupptillhorighet', t.id, {
-      till: new Date().toISOString().slice(0, 10),
-      aterkallad: new Date().toISOString().slice(0, 19).replace('T', ' '),
+      till: idag(),
+      aterkallad: nu(),
     });
     return svar(res, 200, gruppen(Number(param.id)));
   }),
