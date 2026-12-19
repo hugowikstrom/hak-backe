@@ -26,7 +26,7 @@ process.env.HAK_PORT = '8477';
 process.env.HAK_VARD = '127.0.0.1';
 process.env.HAK_EPOST_AV = '0';
 
-const { jourfraga, jourlage, krockar, luckor, minut, tackning, telefonlank } = await import('../server/jour.mjs');
+const { jourfraga, jourlage, krockar, luckor, minut, standardperiod, tackning, telefonlank } = await import('../server/jour.mjs');
 
 // ---------------------------------------------------------------------------
 // Tid och nummer
@@ -529,4 +529,42 @@ const nastaDygn = (tid) => {
 test('ett schema bakåt i tiden läggs inte ut', () => {
   const regel = { produktion_fran: '2020-01-01', produktion_till: '2020-01-31', dagtid: '08:00-20:00' };
   assert.deepEqual(schemalagg(regel, '2026-12-17 14:30', 4), []);
+});
+
+// ---------------------------------------------------------------------------
+// Utgångspunkten för produktionsperioden
+// ---------------------------------------------------------------------------
+
+test('standardperioden följer vintern man står i', () => {
+  // December hör till vintern som börjar samma år.
+  assert.deepEqual(standardperiod(new Date('2026-12-19T07:45:00')), {
+    produktion_fran: '2026-11-15', produktion_till: '2027-01-31', dagtid: '08:00-20:00',
+  });
+
+  // Januari hör till vintern som började året innan – annars hade schemat
+  // lagts ut för en säsong som inte börjat, mitt under den som pågår.
+  assert.deepEqual(standardperiod(new Date('2027-01-20T07:45:00')), {
+    produktion_fran: '2026-11-15', produktion_till: '2027-01-31', dagtid: '08:00-20:00',
+  });
+
+  // Maj och framåt räknas till vintern som kommer.
+  assert.equal(standardperiod(new Date('2027-06-01T12:00:00')).produktion_fran, '2027-11-15');
+
+  // Och den åldras inte: ett år senare pekar den på året efter.
+  assert.equal(standardperiod(new Date('2030-12-01T12:00:00')).produktion_till, '2031-01-31');
+});
+
+test('schemat läggs ut i lokal tid, inte i UTC', () => {
+  // toISOString() ligger en timme fel i svensk vintertid. Ett pass som
+  // börjar 06:45 när klockan är 07:45 ser ut som ett pass någon redan
+  // missat, och strax efter midnatt hamnar hela dygnet på fel datum.
+  const stund = new Date('2026-12-19T07:45:00');
+  const lokalt = `${stund.getFullYear()}-12-19 07:45`;
+  const pass = schemalagg(
+    { produktion_fran: '2026-12-15', produktion_till: '2026-12-25', dagtid: '08:00-20:00' },
+    lokalt,
+    1
+  );
+  assert.equal(pass[0].fran, '2026-12-19 07:45');
+  assert.notEqual(pass[0].fran.slice(11), stund.toISOString().slice(11, 16));
 });

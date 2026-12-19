@@ -190,6 +190,28 @@ export function jourlage({ pass = [], nu = new Date(), reserv = null } = {}) {
  */
 export const STANDARDREGEL = { produktion_fran: null, produktion_till: null, dagtid: '08:00-20:00' };
 
+/**
+ * Produktionsperioden att utgå från när klubben inte satt någon:
+ * 15 november–31 januari, för den vinter vi står i.
+ *
+ * Som två datum i koden hade den åldrats tyst – ett år senare pekar
+ * `2026-11-15` på en vinter som varit, och schemat hade lagts ut i det
+ * förflutna. Som månad och dag räknas den om varje säsong. Den är en
+ * utgångspunkt, inte ett påstående om klubbens säsong: den ändras under
+ * Täckning.
+ */
+export function standardperiod(nu = new Date()) {
+  const ar = nu.getFullYear();
+  // Januari–april hör till vintern som började året innan. Maj och framåt
+  // räknas till den vinter som kommer.
+  const start = nu.getMonth() + 1 <= 4 ? ar - 1 : ar;
+  return {
+    produktion_fran: `${start}-11-15`,
+    produktion_till: `${start + 1}-01-31`,
+    dagtid: STANDARDREGEL.dagtid,
+  };
+}
+
 const DAGTID = /^([0-2]\d:[0-5]\d)-([0-2]\d:[0-5]\d)$/;
 
 /** Dagen efter ett datum, räknat i lokal tid och tillbaka som text. */

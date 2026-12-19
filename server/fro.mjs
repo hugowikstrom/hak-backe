@@ -44,6 +44,7 @@ const iForeningen = (fn) => medSkal({ db: handtag, forening: foreningen }, fn);
 const { hasha } = await import('./auth.mjs');
 const { passSlag, plusDagar, veckodag } = await import('./tid.mjs');
 const { CHECKLISTMALLAR } = await import('./checklistdata.mjs');
+const { standardperiod } = await import('./jour.mjs');
 
 const fanns = en('SELECT count(*) AS n FROM medlem').n;
 if (fanns && !nollstall) {
@@ -373,9 +374,10 @@ iForeningen(() => transaktion(() => {
   // något sönder klockan tre måste någon gå att nå. Däremellan står backen
   // stilla på natten och jouren är en dagtidsfråga.
   const installning = (nyckel, varde, beskrivning) => spara('installning', { nyckel, varde, beskrivning });
-  installning('jour_produktion_fran', '2026-11-15', 'Snöläggningens produktionsperiod börjar – då har jouren dygnet runt');
-  installning('jour_produktion_till', '2027-01-31', 'Snöläggningens produktionsperiod slutar');
-  installning('jour_dagtid', '08:00-20:00', 'Jourens täckning utanför produktionsperioden');
+  const period = standardperiod();
+  installning('jour_produktion_fran', period.produktion_fran, 'Snöläggningens produktionsperiod börjar – då har jouren dygnet runt');
+  installning('jour_produktion_till', period.produktion_till, 'Snöläggningens produktionsperiod slutar');
+  installning('jour_dagtid', period.dagtid, 'Jourens täckning utanför produktionsperioden');
 
   // ---------- Ärenden ----------
   const arende = (titel, data) => {

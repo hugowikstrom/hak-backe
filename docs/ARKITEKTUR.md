@@ -407,6 +407,25 @@ Passen pekar på `medlem_id`, aldrig på en nummersträng. Byter hen telefon
 räcker det att ändra på medlemsraden. Ett dygn i taget gör att ett enskilt
 dygn går att lämna över till någon annan med en ändring.
 
+Täckningsregeln kom till med fröet, och **fröet körs bara på en tom
+databas**. En klubb som redan var igång hade alltså ingen regel – och utan
+regel läggs inget schema ut, hur många gånger man än startar om. Joursidan
+stod tom och det gick inte att ändra. `sakerstallJour()` skriver därför in
+`standardperiod()` när ingen regel finns: 15 november–31 januari för den
+vinter man står i, synlig och ändringsbar under Täckning. Perioden räknas
+ur månad och dag och inte ur två datum i koden, för två datum hade åldrats
+tyst och lagt schemat i en vinter som varit.
+
+Provkontona bär kontrollnumret som telefonnummer. Utan det vägrade
+`kravNummer()` varje jourpass som pekade på dem – med rätta, för ett namn
+utan nummer går inte att ringa – och jourschemat gick därmed inte att prova
+med de konton som finns till för att prova med.
+
+Tiden läses med `nuText()` och inte med `toISOString()`. Den senare ligger
+en timme fel i svensk vintertid och två på sommaren: passet började 06:45
+när klockan var 07:45, och en omstart halv ett på natten hade lagt hela
+dygnet på gårdagens datum.
+
 ### Knappen
 
 `Jourknapp` i mobilappen bär svaret på sin framsida: det står **Jour**, och

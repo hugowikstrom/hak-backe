@@ -101,6 +101,11 @@ export function sakerstallProvkonton() {
       roll: k.roll,
       losenordshash: hasha(k.kod || PROVKOD),
       aktiv: 1,
+      // Provkontona behöver ett nummer för att gå att lägga på jour:
+      // ett jourpass utan nummer vägras, med rätta, och utan det här
+      // gick jourschemat inte att prova alls. Kontrollnumret duger –
+      // det står redan öppet i provrutan.
+      telefon: KONTROLLNUMMER,
       kompetens: JSON.stringify(['snolaggning', 'fik', 'uthyrning', 'backansvarig']),
       // Provkontot ska inte räknas in i någons bemanningskvot.
       kvot_timmar: 0,

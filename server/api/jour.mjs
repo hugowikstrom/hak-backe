@@ -10,7 +10,7 @@
 // förbifarten.
 import { alla, en, kor, spara, uppdatera } from '../db.mjs';
 import { ettAv, fel, heltal, kravTxt, rutt, svar, txt } from '../http.mjs';
-import { jourlage, krockar, luckor, minut, SLAG, STANDARDREGEL, tackning, telefonlank } from '../jour.mjs';
+import { jourlage, krockar, luckor, minut, nuText, SLAG, standardperiod, STANDARDREGEL, tackning, telefonlank } from '../jour.mjs';
 
 /**
  * Klubbens stående nummer, för luckorna i schemat.
@@ -120,7 +120,7 @@ export const rutter = [
   rutt('GET', '/api/jour/nu', 'medlem', ({ res }) => svar(res, 200, nulage())),
 
   rutt('GET', '/api/jour', 'medlem', ({ res, fraga }) => {
-    const fran = minut(fraga.get('fran')) || minut(new Date().toISOString());
+    const fran = minut(fraga.get('fran')) || nuText();
     const till = minut(fraga.get('till')) || minut(new Date(Date.now() + 42 * 864e5).toISOString());
     const pass = jourpass('WHERE j.till > ? AND j.fran < ?', fran, till);
     const regel = tackningsregel();
@@ -289,8 +289,23 @@ export function sakerstallJour() {
   skriv(RESERV_NAMN, namn, 'Klubbens stående journummer – namn');
   skriv(RESERV_TELEFON, telefon, 'Klubbens stående journummer');
 
+  // Täckningsregeln kom till med fröet, och fröet körs bara på en tom
+  // databas. En klubb som redan var igång hade alltså ingen regel – och
+  // utan regel läggs inget schema ut, hur många gånger man än startar om.
+  // Saknas den skrivs utgångspunkten in, synlig och ändringsbar under
+  // Täckning, i stället för att joursidan står tom igen.
+  if (!tackningsregel()) {
+    const p = standardperiod();
+    skriv(REGEL_FRAN, p.produktion_fran, 'Snöläggningens produktionsperiod börjar – då har jouren dygnet runt');
+    skriv(REGEL_TILL, p.produktion_till, 'Snöläggningens produktionsperiod slutar');
+    skriv(REGEL_DAGTID, p.dagtid, 'Jourens täckning utanför produktionsperioden');
+  }
+
   const regel = tackningsregel();
-  const nu = minut(new Date().toISOString());
+  // Lokal tid, inte toISOString(): den ligger en timme fel i svensk
+  // vintertid och två på sommaren, och ett schema som börjar i går kväll
+  // för att klockan var 00:30 är inte ett schema man litar på.
+  const nu = nuText();
   const framat = en('SELECT count(*) AS n FROM jourpass WHERE till > ?', nu)?.n ?? 0;
   if (framat > 0 || !regel) return { medlem_id: ansvarig.id, pass: 0 };
 
