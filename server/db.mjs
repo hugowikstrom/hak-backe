@@ -8,7 +8,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { idag, nu } from './tid.mjs';
 
@@ -18,8 +18,40 @@ export const ROT = join(harDenna, '..');
 const skal = new AsyncLocalStorage();
 const oppnade = new Map();
 
+/**
+ * Spärren mot att råka öppna driften.
+ *
+ * Att öppna en databas kör schemat och migreringarna mot den. Det är
+ * ofarligt i sig – allt är CREATE IF NOT EXISTS och ADD COLUMN – men det
+ * sker tyst, och nästa rad i samma skript är sällan lika ofarlig. Ett
+ * `node -e` som importerar serverkoden utan att sätta HAK_DB hamnar i
+ * driftdatabasen, och det har hänt två gånger i det här projektet.
+ *
+ * Tjänsten släpps igenom på att den ÄR server/index.mjs. Allt annat måste
+ * säga att det menar det, med HAK_TILLAT_DRIFT=1. Ett skript som ska röra
+ * driften gör det fortfarande – men på en rad man ser i efterhand.
+ */
+const DRIFTFIL = resolve(join(ROT, 'data', 'hak.db'));
+const arServern = () => {
+  const start = process.argv[1] ? resolve(process.argv[1]) : '';
+  return start === resolve(join(ROT, 'server', 'index.mjs'));
+};
+
+export function provaDriftsparr(sokvag) {
+  if (sokvag === ':memory:') return;
+  if (process.env.HAK_TILLAT_DRIFT === '1') return;
+  if (resolve(sokvag) !== DRIFTFIL) return;
+  if (arServern()) return;
+  throw new Error(
+    `Vägrar öppna driftdatabasen ${DRIFTFIL} från ${process.argv[1] || 'okänt skript'}.\n` +
+      'Peka om med HAK_DB=/annan/plats.db, eller säg att du menar det med ' +
+      'HAK_TILLAT_DRIFT=1 om skriptet verkligen ska röra driften.'
+  );
+}
+
 /** Öppnar en databas och kör schema och migreringar. Samma fil återanvänds. */
 export function oppna(sokvag) {
+  provaDriftsparr(sokvag);
   // :memory: cachas inte – två föreningar i minnet ska inte dela databas.
   if (sokvag !== ':memory:' && oppnade.has(sokvag)) return oppnade.get(sokvag);
   if (sokvag !== ':memory:') mkdirSync(dirname(sokvag), { recursive: true });
@@ -98,6 +130,10 @@ function migrera(db) {
     ['artikel', 'giltighet_slag', 'TEXT'],
     ['artikel', 'giltighet_dagar', 'INTEGER'],
     ['artikel', 'klipp', 'INTEGER'],
+    // Blippar som gjordes utan täckning. Se blipp i schema.sql.
+    ['blipp', 'kalla', "TEXT NOT NULL DEFAULT 'direkt'"],
+    ['blipp', 'lokalt_resultat', 'TEXT'],
+    ['blipp', 'lokal_id', 'TEXT'],
     // Matrikeln: personuppgifter ligger kvar i medlemstabellen men läses bara
     // av den som har behörigheten medlemsregister.
     ['medlem', 'medlemsnummer', 'TEXT'],
@@ -245,6 +281,14 @@ function migrera(db) {
     const finns = db.prepare(`PRAGMA table_info(${tabell})`).all().some((k) => k.name === kolumn);
     if (!finns) db.exec(`ALTER TABLE ${tabell} ADD COLUMN ${kolumn} ${typ}`);
   }
+
+  // Index som vilar på kolumner ovan. Måste stå EFTER loopen: schema.sql
+  // körs före migreringarna, och ett index där hade kraschat varje databas
+  // som skapades innan kolumnen fanns.
+  //
+  // Unikt på telefonens eget blipp-id, så att en omsändning från
+  // offlinekön inte blir en andra person i kontrollen.
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_blipp_lokal ON blipp(lokal_id) WHERE lokal_id IS NOT NULL');
 }
 
 export const alla = (sql, ...p) => db.prepare(sql).all(...p);

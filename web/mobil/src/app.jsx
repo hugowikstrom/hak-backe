@@ -160,7 +160,7 @@ export function App() {
                   <div className="slut" />
                 </header>
                 {!online && (
-                  <div className="offlinerad">Offline – ronden sparas i telefonen och skickas sedan</div>
+                  <div className="offlinerad">Offline – {vy.namn === 'svep' ? 'blipparna köas i telefonen och skickas sedan' : 'ronden sparas i telefonen och skickas sedan'}</div>
                 )}
                 <main className="innehall">
                   <div className="sida">
@@ -262,7 +262,7 @@ export function App() {
                 )}
               </div>
             </header>
-            {!online && <div className="offlinerad">Offline – ronden sparas i telefonen och skickas sedan</div>}
+            {!online && <div className="offlinerad">Offline – {vy.namn === 'svep' ? 'blipparna köas i telefonen och skickas sedan' : 'ronden sparas i telefonen och skickas sedan'}</div>}
             <main className="innehall">
               <div className="sida">
                 <Sida vy={vy} ronder={ronder} />

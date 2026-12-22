@@ -20,7 +20,7 @@
 // en rättelse i kassan till en ändring av vem som får åka.
 import { alla, en, spara, transaktion, uppdatera } from '../db.mjs';
 import { ettAv, fel, heltal, rutt, svar, txt } from '../http.mjs';
-import { idag, nu } from '../tid.mjs';
+import { idag, nu, plusDagar } from '../tid.mjs';
 import {
   giltighetFor, normaliseraKod, provaBlipp, RESULTATNAMN, skaKlippa,
 } from '../liftkort.mjs';
@@ -148,10 +148,13 @@ export function saljLiftkort({ skipass_id, artikel_id, fran, betalsatt, mobil, a
  * åkte utan liftkort? Ett okänt kort loggas med sin kod i klartext, för
  * utan koden går blippen inte att följa upp efteråt.
  */
-export function blippa({ kod, svep_id, metod = 'kod', plats, av }) {
+export function blippa({
+  kod, svep_id, metod = 'kod', plats, av,
+  tid: angivenTid, kalla = 'direkt', lokalt_resultat, lokal_id,
+}) {
   const k = normaliseraKod(kod);
   if (!k) throw fel(400, 'Ingen kod att blippa');
-  const tid = nu().slice(0, 16);
+  const tid = kalla === 'offline' ? rimligTid(angivenTid) : nu().slice(0, 16);
   const pass = slaUppKort(k);
   const kort = pass ? liftkortFor(pass.id) : [];
 
@@ -183,7 +186,14 @@ export function blippa({ kod, svep_id, metod = 'kod', plats, av }) {
       resultat: dom.resultat,
       metod: METODER.includes(metod) ? metod : 'kod',
       plats: txt(plats, 60),
+      tid: `${tid}:00`,
       av_id: av?.id ?? null,
+      kalla: kalla === 'offline' ? 'offline' : 'direkt',
+      // Bara när domarna skiljer sig. Står telefonens besked kvar på varje
+      // rad blir kolumnen brus; står det bara när det avviker är det en
+      // signal man faktiskt tittar på.
+      lokalt_resultat: lokalt_resultat && lokalt_resultat !== dom.resultat ? txt(lokalt_resultat, 20) : null,
+      lokal_id: lokal_id ? txt(lokal_id, 60) : null,
     });
   });
 
@@ -201,6 +211,27 @@ export function blippa({ kod, svep_id, metod = 'kod', plats, av }) {
           giltig_till: dom.liftkort.giltig_till, klipp_kvar: dom.liftkort.klipp_kvar }
       : null,
   };
+}
+
+/**
+ * Telefonens tid, inom rimlighetens gräns.
+ *
+ * En blipp ur offlinekön bär tiden den gjordes, inte tiden den kom fram –
+ * annars hamnar hela förmiddagens kontroll på klockan som täckningen kom
+ * tillbaka, och svepet går inte att läsa.
+ *
+ * Men telefonens klocka är telefonens. En tid i framtiden flyttas till nu,
+ * och något äldre än en vecka läses som en trasig klocka och inte som en
+ * kontroll någon gjort. Utan spärrarna kan en felställd telefon skriva in
+ * blippar i nästa säsong.
+ */
+export function rimligTid(v) {
+  const nuText = nu().slice(0, 16);
+  const t = String(v ?? '').replace('T', ' ').slice(0, 16);
+  if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(t)) return nuText;
+  if (t > nuText) return nuText;
+  if (t < `${plusDagar(idag(), -7)} 00:00`) return nuText;
+  return t;
 }
 
 const namnPa = (pass) =>
@@ -237,6 +268,114 @@ export function svepLage(id) {
     utan,
     andel_utan: unika.size ? Math.round((utan / unika.size) * 100) : 0,
   };
+}
+
+/**
+ * Kortläget som telefonen tar med sig ned i backen.
+ *
+ * Svepet görs i liftkön, och där tappar telefonen täckningen. Ett svep som
+ * dör med nätet är inget svep: kontrollanten står med kortet i handen och
+ * får en snurra. Därför hämtar appen hela det läge den behöver för att
+ * döma själv, och dömer med exakt samma regler som servern – se
+ * web/delad/liftregler.js.
+ *
+ * Bara det som behövs följer med, och av två skäl. Det ena är storlek. Det
+ * andra är att en telefon i en lift är en telefon som kan tappas: hela
+ * medlemsregistret ska inte ligga i den för att någon ska kunna svepa.
+ *
+ * Med följer: korten som är spärrade eller förlorade – de MÅSTE fångas –
+ * och korten som har ett liftkort som gäller i fönstret. Ingenting annat.
+ */
+export function kortlage({ dagar = 7 } = {}) {
+  const fran = `${idag()} 00:00`;
+  const till = `${plusDagar(idag(), Math.min(60, Math.max(1, dagar)))} 23:59`;
+  const kort = alla(
+    `SELECT DISTINCT s.id, s.kod, s.nfc_id, s.status, s.innehavare, m.namn AS medlemsnamn
+       FROM skipass s
+       LEFT JOIN medlem m ON m.id = s.medlem_id
+       LEFT JOIN liftkort k ON k.skipass_id = s.id
+      WHERE s.status <> 'aktivt'
+         OR (k.status = 'giltigt' AND k.giltig_fran <= ? AND k.giltig_till >= ?)
+      ORDER BY s.id`,
+    till, fran
+  );
+  const giltiga = alla(
+    `SELECT k.id, k.skipass_id, k.namn, k.slag, k.giltig_fran, k.giltig_till, k.klipp_kvar, k.status
+       FROM liftkort k
+      WHERE k.status = 'giltigt' AND k.giltig_fran <= ? AND k.giltig_till >= ?`,
+    till, fran
+  );
+  const per = new Map();
+  for (const k of giltiga) {
+    if (!per.has(k.skipass_id)) per.set(k.skipass_id, []);
+    per.get(k.skipass_id).push(k);
+  }
+  // Enbart koderna på alla övriga aktiva kort. Utan dem kan telefonen inte
+  // skilja "finns inte" från "finns men har inget liftkort", och säger till
+  // någon som bara glömt köpa dagkort att kortet inte existerar. Det är två
+  // olika besked: det ena betyder köp ett, det andra gå till kassan.
+  //
+  // Bara koder, inga namn. Hela medlemsregistret ska inte ligga i en telefon
+  // som kan tappas i en lift för att någon ska kunna svepa.
+  const medKort = new Set(kort.map((s) => s.id));
+  const kanda = alla("SELECT id, kod, nfc_id FROM skipass WHERE status='aktivt'")
+    .filter((s) => !medKort.has(s.id))
+    .flatMap((s) => (s.nfc_id ? [s.kod, s.nfc_id] : [s.kod]));
+
+  return {
+    hamtad: nu(),
+    fonster: { fran, till },
+    kort: kort.map((s) => ({
+      id: s.id,
+      kod: s.kod,
+      nfc_id: s.nfc_id,
+      status: s.status,
+      namn: s.medlemsnamn || s.innehavare || null,
+      liftkort: per.get(s.id) || [],
+    })),
+    kanda,
+  };
+}
+
+/**
+ * Tar emot blippar som gjordes utan täckning.
+ *
+ * Servern dömer om varje blipp mot sin egen data, men skriver INTE över
+ * vad telefonen sa. Skiljer sig domarna sparas båda: vinkade kontrollanten
+ * in någon på ett grönt besked är det vad som hände, även om kortet
+ * spärrades en timme senare. Ett svep som i efterhand skriver om vad
+ * kontrollanten såg är inget protokoll.
+ *
+ * Telefonens `lokal_id` gör omsändningar ofarliga. Kön skickar om tills
+ * den fått kvitto, och utan ett eget id hade varje omsändning blivit en
+ * extra person i kontrollen.
+ */
+export function taEmotKo({ blippar, av }) {
+  if (!Array.isArray(blippar)) throw fel(400, 'Inga blippar');
+  if (blippar.length > 500) throw fel(400, 'För många blippar i en sändning');
+  const kvitton = [];
+  for (const b of blippar) {
+    const lokal_id = txt(b.lokal_id, 60);
+    if (!lokal_id) throw fel(400, 'Blippen saknar lokal_id');
+    const fanns = en('SELECT id, resultat FROM blipp WHERE lokal_id=?', lokal_id);
+    if (fanns) {
+      kvitton.push({ lokal_id, blipp_id: fanns.id, resultat: fanns.resultat, redan_mottagen: true });
+      continue;
+    }
+    const d = blippa({
+      kod: b.kod,
+      svep_id: b.svep_id,
+      metod: b.metod,
+      plats: b.plats,
+      tid: b.tid,
+      kalla: 'offline',
+      lokalt_resultat: b.resultat,
+      lokal_id,
+      av,
+    });
+    kvitton.push({ lokal_id, blipp_id: d.blipp_id, resultat: d.resultat, redan_mottagen: false });
+  }
+  return kvitton;
 }
 
 /**
@@ -395,6 +534,16 @@ export const rutter = [
     uppdatera('svep', id, data);
     svar(res, 200, svepLage(id));
   }),
+
+  // --- Offline --------------------------------------------------------------
+  // Kortläget som telefonen tar med sig ned i backen, och kön tillbaka.
+  rutt('GET', '/api/liftkort/kortlage', '@liftkort', ({ res, fraga }) =>
+    svar(res, 200, kortlage({ dagar: heltal(fraga.get('dagar'), 7) }))
+  ),
+
+  rutt('POST', '/api/blipp/ko', '@liftkort', ({ res, kropp, medlem }) =>
+    svar(res, 200, { kvitton: taEmotKo({ blippar: kropp.blippar, av: medlem }) })
+  ),
 
   // --- Blippet ------------------------------------------------------------
   rutt('POST', '/api/blipp', '@liftkort', ({ res, kropp, medlem }) => {

@@ -1067,6 +1067,27 @@ sessionsstädningen och `npm run foreningar` redan.
   och `bokforing`s uträkningar rör varken databas eller nät. Det är därför de
   går att testa, och därför de överlever en omskrivning av lagret under.
 
+## Spärren mot att råka öppna driften
+
+Att öppna en databas kör schemat och migreringarna mot den. Ofarligt i sig –
+allt är `CREATE IF NOT EXISTS` och `ADD COLUMN` – men det sker tyst, och
+nästa rad i samma skript är sällan lika ofarlig. Ett `node -e` som
+importerar serverkoden utan att sätta `HAK_DB` hamnar i driftdatabasen, och
+det hände två gånger under arbetet med jouren och liftkorten.
+
+`provaDriftsparr()` i `server/db.mjs` vägrar därför öppna
+`data/hak.db` när processen inte **är** `server/index.mjs`. Ett skript som
+verkligen ska röra driften säger det med `HAK_TILLAT_DRIFT=1` – på en rad
+man ser i efterhand.
+
+Jämförelsen går på absolut väg, så en relativ stavning av samma fil fångas
+också. Misstaget stavas sällan likadant två gånger.
+
+**Index måste skapas i `migrera()`, inte i `schema.sql`.** Schemat körs före
+kolumnmigreringarna, så ett index på en kolumn som tillkommit efteråt
+kraschar varje databas som fanns innan den – inklusive driften, vid nästa
+omstart.
+
 ## Skipass och liftkort
 
 ### Tre saker som hänger ihop men inte är samma
@@ -1213,6 +1234,57 @@ Att **sälja** kräver `kassa`. En försäljning är pengar och hamnar i
 bokföringen; ett blipp är ett besked till någon som står i kön. Den som
 sveper behöver inte kunna bokföra, och den som bokför behöver inte stå i
 kön.
+
+### Svepet måste överleva att nätet försvinner
+
+Kontrollen görs i liftkön, och där tappar telefonen täckningen. Ett svep som
+dör med nätet är inget svep: kontrollanten står med kortet i handen och får
+en snurra.
+
+Därför dömer appen **lokalt**, mot ett kortläge den hämtat i förväg, med
+**exakt samma regler som servern**. De reglerna bor i
+`web/delad/liftregler.js` och importeras från båda hållen – servern genom
+`server/liftkort.mjs`. Två kopior av dem vore värre än nästan vilken
+arkitektur som helst: de avgör vem som får åka, och den dag kopiorna glider
+isär säger telefonen grönt och kvittot rött.
+
+`GET /api/liftkort/kortlage` ger telefonen tre saker och inget mer:
+
+- kort som är **spärrade eller förlorade** – de måste fångas
+- kort med ett **liftkort som gäller i fönstret**, med giltigheterna
+- `kanda`: **bara koderna** på övriga aktiva kort
+
+Den sista listan finns för att telefonen annars inte kan skilja "finns inte"
+från "finns men har inget liftkort", och säger till någon som bara glömt
+köpa dagkort att kortet inte existerar. Det är två olika besked: det ena
+betyder köp ett, det andra gå till kassan.
+
+Bara koder, inga namn. En telefon som kan tappas i en lift ska inte bära
+hela medlemsregistret för att någon ska kunna svepa.
+
+Saknas kortläget helt **sägs det rakt ut**. Ett "okänt kort" när appen i
+själva verket inte vet något vore en lögn som kontrollanten agerar på – hen
+hade vänt bort någon som betalat.
+
+### Kön, och vem som har rätt i efterhand
+
+Blippen läggs i `web/mobil/src/liftko.js` och skickas när det går. Varje
+blipp bär ett eget `lokal_id`; utan det blir varje omsändning en extra
+person i kontrollen.
+
+En köad blipp bär **tiden den gjordes**, inte tiden den kom fram – annars
+hamnar hela förmiddagens kontroll på klockan när täckningen kom tillbaka.
+Men telefonens klocka är telefonens: `rimligTid()` flyttar en tid i
+framtiden till nu, och läser något äldre än en vecka som en trasig klocka.
+
+Servern dömer om varje blipp mot sin egen data, men **skriver inte över vad
+telefonen sa**. Skiljer sig domarna sparas båda: `resultat` är serverns,
+`lokalt_resultat` telefonens. Vinkade kontrollanten in någon på ett grönt
+besked är det vad som hände, även om kortet spärrades en timme senare. Ett
+svep som i efterhand skriver om vad kontrollanten såg är inget protokoll.
+
+Kolumnen fylls bara när domarna avviker. Står telefonens besked på varje rad
+blir den brus i stället för en signal man tittar på.
 
 ### Var kontrollen görs
 

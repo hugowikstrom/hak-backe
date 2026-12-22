@@ -179,6 +179,14 @@ const ok = async (metod, stig, kropp) => {
   assert.ok(r.status < 400, `${metod} ${stig} gav ${r.status}: ${JSON.stringify(r.kropp)}`);
   return r.kropp;
 };
+/** Ett datum n dygn från i dag, i lokal tid – samma form som servern jämför i. */
+const dag = (n) => {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  const p = (x) => String(x).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+
 const loggaIn = (anvandarnamn) => {
   kaka = '';
   return ok('POST', '/api/logga-in', { anvandarnamn, losenord: 'hemligt' });
@@ -394,4 +402,132 @@ test('en sökning på ett namn med å, ä eller ö visar inte alla kort', async 
   assert.equal(traffar[0].kod, 'NAMN0001');
   // Och kortnumret går fortfarande att söka på i vilken stavning som helst.
   assert.equal((await ok('GET', '/api/skipass?q=namn-0002'))[0].kod, 'NAMN0002');
+});
+
+// ---------------------------------------------------------------------------
+// Svep utan täckning
+// ---------------------------------------------------------------------------
+
+test('kortläget bär med sig det telefonen behöver – och inget mer', async () => {
+  const giltigt = await ok('POST', '/api/skipass', { kod: 'OFF-0001' });
+  await ok('POST', `/api/skipass/${giltigt.id}/liftkort`, { artikel_id: DAGKORT, betalsatt: 'swish' });
+  const sparrat = await ok('POST', '/api/skipass', { kod: 'OFF-0002' });
+  await ok('PATCH', `/api/skipass/${sparrat.id}`, { status: 'sparrat' });
+  await ok('POST', '/api/skipass', { kod: 'OFF-0003' }); // aktivt, utan liftkort
+
+  const lage = await ok('GET', '/api/liftkort/kortlage');
+  const koder = lage.kort.map((k) => k.kod);
+  assert.ok(koder.includes('OFF0001'), 'kort med giltigt liftkort följer med');
+  assert.ok(koder.includes('OFF0002'), 'spärrade kort MÅSTE följa med för att kunna fångas');
+  assert.ok(!koder.includes('OFF0003'), 'ett aktivt kort utan liftkort behövs inte – det döms ändå som okänt');
+  // Liftkorten följer med, för annars går giltigheten inte att pröva.
+  assert.equal(lage.kort.find((k) => k.kod === 'OFF0001').liftkort.length, 1);
+});
+
+test('telefonen och servern dömer likadant, för de delar regler', async () => {
+  // Samma funktion, importerad ur delad kod. Glider kopiorna isär säger
+  // telefonen grönt och kvittot rött.
+  const lage = await ok('GET', '/api/liftkort/kortlage');
+  const tid = `${dag(0)} 12:00`;
+  for (const kod of ['OFF0001', 'OFF0002']) {
+    const pass = lage.kort.find((k) => k.kod === kod);
+    const lokal = provaBlipp({ skipass: pass, liftkort: pass.liftkort, tid });
+    const server = await ok('POST', '/api/blipp', { kod });
+    assert.equal(lokal.resultat, server.resultat, kod);
+  }
+});
+
+test('en köad blipp bär tiden den gjordes, inte tiden den kom fram', async () => {
+  // Annars hamnar hela förmiddagens kontroll på klockan när täckningen kom
+  // tillbaka, och svepet går inte att läsa.
+  const svep = await ok('POST', '/api/svep', { plats: 'Offline' });
+  const tid = `${dag(0)} 07:15`;
+  await ok('POST', '/api/blipp/ko', {
+    blippar: [{ lokal_id: 'k-tid-1', kod: 'OFF-0001', svep_id: svep.id, tid, resultat: 'giltigt', metod: 'kamera' }],
+  });
+  const rad = db.en("SELECT * FROM blipp WHERE lokal_id='k-tid-1'");
+  assert.equal(rad.tid.slice(0, 16), tid);
+  assert.equal(rad.kalla, 'offline');
+});
+
+test('en omsändning blir inte en andra person i kontrollen', async () => {
+  const svep = await ok('POST', '/api/svep', { plats: 'Omsänd' });
+  const blipp = { lokal_id: 'k-dubbel-1', kod: 'OFF-0001', svep_id: svep.id, tid: `${dag(0)} 08:00`, resultat: 'giltigt' };
+  const ett = await ok('POST', '/api/blipp/ko', { blippar: [blipp] });
+  const tva = await ok('POST', '/api/blipp/ko', { blippar: [blipp] });
+  assert.equal(ett.kvitton[0].redan_mottagen, false);
+  assert.equal(tva.kvitton[0].redan_mottagen, true, 'andra gången ska kvitteras utan att skrivas igen');
+  assert.equal(tva.kvitton[0].blipp_id, ett.kvitton[0].blipp_id);
+  assert.equal(db.en("SELECT count(*) AS n FROM blipp WHERE lokal_id='k-dubbel-1'").n, 1);
+});
+
+test('servern skriver inte om vad kontrollanten såg', async () => {
+  // Kortet spärras efter svepet. Servern dömer "spärrat" nu, men
+  // kontrollanten vinkade in personen på ett grönt besked – och det är
+  // vad som hände.
+  const p = await ok('POST', '/api/skipass', { kod: 'OFF-0010' });
+  await ok('POST', `/api/skipass/${p.id}/liftkort`, { artikel_id: DAGKORT, betalsatt: 'swish' });
+  await ok('PATCH', `/api/skipass/${p.id}`, { status: 'sparrat' });
+
+  await ok('POST', '/api/blipp/ko', {
+    blippar: [{ lokal_id: 'k-avvik-1', kod: 'OFF-0010', tid: `${dag(0)} 09:00`, resultat: 'giltigt' }],
+  });
+  const rad = db.en("SELECT * FROM blipp WHERE lokal_id='k-avvik-1'");
+  assert.equal(rad.resultat, 'sparrat', 'serverns dom gäller i efterhand');
+  assert.equal(rad.lokalt_resultat, 'giltigt', 'men telefonens besked står kvar');
+});
+
+test('telefonens besked sparas bara när det avviker', async () => {
+  // Står det på varje rad blir kolumnen brus i stället för en signal.
+  await ok('POST', '/api/blipp/ko', {
+    blippar: [{ lokal_id: 'k-lika-1', kod: 'OFF-0001', tid: `${dag(0)} 09:30`, resultat: 'giltigt' }],
+  });
+  assert.equal(db.en("SELECT lokalt_resultat FROM blipp WHERE lokal_id='k-lika-1'").lokalt_resultat, null);
+});
+
+test('en felställd telefonklocka skriver inte in blippar i nästa säsong', async () => {
+  const framtid = `${dag(400)} 12:00`;
+  await ok('POST', '/api/blipp/ko', {
+    blippar: [{ lokal_id: 'k-klocka-1', kod: 'OFF-0001', tid: framtid, resultat: 'giltigt' }],
+  });
+  const rad = db.en("SELECT tid FROM blipp WHERE lokal_id='k-klocka-1'");
+  assert.ok(rad.tid.slice(0, 10) <= dag(0), `tiden ska dras tillbaka till nu, blev ${rad.tid}`);
+
+  // Och en klocka som står ett år fel åt andra hållet är inte en kontroll
+  // någon gjort, utan en trasig klocka.
+  await ok('POST', '/api/blipp/ko', {
+    blippar: [{ lokal_id: 'k-klocka-2', kod: 'OFF-0001', tid: `${dag(-400)} 12:00`, resultat: 'giltigt' }],
+  });
+  assert.equal(db.en("SELECT tid FROM blipp WHERE lokal_id='k-klocka-2'").tid.slice(0, 10), dag(0));
+});
+
+test('en blipp utan lokal_id vägras', async () => {
+  // Utan det går omsändningar inte att skilja från nya personer.
+  const r = await anrop('POST', '/api/blipp/ko', { blippar: [{ kod: 'OFF-0001', tid: `${dag(0)} 10:00` }] });
+  assert.equal(r.status, 400);
+});
+
+test('ett känt kort utan liftkort döms inte som okänt i telefonen', async () => {
+  // Skillnaden avgör vad kontrollanten säger: "köp ett dagkort" eller
+  // "kortet finns inte, gå till kassan". Fel besked skickar någon som
+  // betalat medlemsavgift till fel ställe.
+  await ok('POST', '/api/skipass', { kod: 'KAND-0001' });
+  const lage = await ok('GET', '/api/liftkort/kortlage');
+
+  assert.ok(!lage.kort.some((k) => k.kod === 'KAND0001'), 'kortet bär inget liftkort och behöver ingen full rad');
+  assert.ok(lage.kanda.includes('KAND0001'), 'men koden måste följa med');
+
+  // Så här dömer telefonen, med samma regler som servern.
+  const synthetiskt = { status: 'aktivt', liftkort: [] };
+  assert.equal(provaBlipp({ skipass: synthetiskt, tid: `${dag(0)} 12:00` }).resultat, 'utan_liftkort');
+  assert.equal(provaBlipp({ skipass: null, tid: `${dag(0)} 12:00` }).resultat, 'okant');
+
+  // Och servern säger samma sak.
+  assert.equal((await ok('POST', '/api/blipp', { kod: 'KAND-0001' })).resultat, 'utan_liftkort');
+});
+
+test('kortläget bär inga namn på kort utan liftkort', async () => {
+  // En telefon som kan tappas i en lift ska inte bära hela medlemsregistret.
+  const lage = await ok('GET', '/api/liftkort/kortlage');
+  assert.ok(lage.kanda.every((k) => typeof k === 'string'), 'bara koder, inga objekt med namn');
 });

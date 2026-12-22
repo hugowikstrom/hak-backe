@@ -1476,7 +1476,21 @@ CREATE TABLE IF NOT EXISTS blipp (
   metod       TEXT NOT NULL DEFAULT 'kod',    -- nfc | kamera | kod
   plats       TEXT,
   tid         TEXT NOT NULL DEFAULT (datetime('now')),
-  av_id       INTEGER REFERENCES medlem(id) ON DELETE SET NULL
+  av_id       INTEGER REFERENCES medlem(id) ON DELETE SET NULL,
+  -- Blippar som gjordes utan täckning. `kalla` säger hur blippen kom in,
+  -- `lokalt_resultat` vad telefonen sa i kön när det INTE är det servern
+  -- säger nu. Båda sparas med flit: vände kontrollanten bort någon på ett
+  -- rött besked, eller vinkade in någon på ett grönt, så är det vad som
+  -- hände – även om kortet spärrades en timme senare. Ett svep som i
+  -- efterhand skriver om vad kontrollanten såg är inget protokoll.
+  kalla          TEXT NOT NULL DEFAULT 'direkt',  -- direkt | offline
+  lokalt_resultat TEXT,
+  -- Telefonens eget id för blippen, så att en omsändning inte blir en
+  -- andra person i statistiken.
+  -- Indexet på lokal_id skapas i migrera() och inte här. Schemat körs
+  -- FÖRE kolumnmigreringarna, så ett index på en kolumn som tillkommit
+  -- efteråt kraschar varje databas som fanns innan den.
+  lokal_id       TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_blipp_svep ON blipp(svep_id, tid);
 CREATE INDEX IF NOT EXISTS idx_blipp_pass ON blipp(skipass_id, tid);

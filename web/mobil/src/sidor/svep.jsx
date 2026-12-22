@@ -17,7 +17,11 @@
 //              och det är den väg som aldrig slutar fungera.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { anrop } from '../api.js';
-import { Bricka, Tomt, useNotis, Vanta } from '../delar.jsx';
+import { Bricka, Tomt, useNat, useNotis, Vanta } from '../delar.jsx';
+import {
+  hamtaKortlage, koaBlipp, kortlage, kvarIKon, prenumerera, startaLiftsynk, synka,
+} from '../liftko.js';
+import { RESULTATNAMN as RUBRIK } from '../../../delad/liftregler.js';
 
 const KAN_KAMERA = typeof window !== 'undefined' && 'BarcodeDetector' in window;
 const KAN_NFC = typeof window !== 'undefined' && 'NDEFReader' in window;
@@ -57,6 +61,9 @@ export function Svep() {
   const [kod, sattKod] = useState('');
   const [skannar, sattSkannar] = useState(false);
   const [nfc, sattNfc] = useState(false);
+  const [lage, sattLage] = useState(kortlage);
+  const [kvar, sattKvar] = useState(kvarIKon);
+  const online = useNat();
   const video = useRef(null);
   const strom = useRef(null);
   const sistaKod = useRef({ kod: '', tid: 0 });
@@ -70,13 +77,36 @@ export function Svep() {
       // som ska visa vilka som nyss blippats är tom.
       sattSvep(oppet ? await anrop('GET', `/api/svep/${oppet.id}`) : null);
     } catch (e) {
-      notis(e.message, 'fel');
+      // Utan täckning går svepets läge inte att hämta, och det är inget
+      // fel att klaga på: appen ska fortsätta kunna blippa ändå.
+      if (navigator.onLine) notis(e.message, 'fel');
     } finally {
       sattLaddar(false);
     }
   }, [notis]);
 
   useEffect(() => { las(); }, [las]);
+
+  // Kortläget hämtas när appen har täckning, inte när det behövs: när det
+  // behövs står man i liftkön utan nät.
+  useEffect(() => {
+    if (!navigator.onLine) return;
+    hamtaKortlage().then(sattLage).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const av = prenumerera(() => {
+      const nu = kvarIKon();
+      sattKvar((forr) => {
+        // Töms kön i bakgrunden ska svepets siffror ritas om. Annars står
+        // kontrollanten och läser gamla tal medan blipparna redan gått fram.
+        if (forr > 0 && nu === 0) las();
+        return nu;
+      });
+    });
+    const stoppa = startaLiftsynk();
+    return () => { av(); stoppa(); };
+  }, [las]);
 
   const blippa = useCallback(
     async (rakod, metod) => {
@@ -87,17 +117,24 @@ export function Svep() {
       const nu = Date.now();
       if (sistaKod.current.kod === k && nu - sistaKod.current.tid < 3000) return;
       sistaKod.current = { kod: k, tid: nu };
-      try {
-        const d = await anrop('POST', '/api/blipp', { kod: k, svep_id: svep?.id ?? null, metod });
-        sattDom(d);
-        sattKod('');
-        // Telefonen i fickan, vanten på handen: en vibration säger utfallet
-        // utan att skärmen behöver läsas.
-        navigator.vibrate?.(d.ok ? 40 : [80, 60, 80]);
-        if (svep) las();
-      } catch (e) {
-        notis(e.message, 'fel');
-      }
+      // Domen fälls i telefonen och blippen läggs i kön. Beskedet får
+      // aldrig vänta på nätet: kontrollanten står med kortet i handen och
+      // en kö bakom sig, och ett svar som kommer när täckningen kommer
+      // tillbaka är inget svar.
+      const d = koaBlipp({ kod: k, svep_id: svep?.id ?? null, metod });
+      sattDom({
+        ...d,
+        rubrik: RUBRIK[d.resultat],
+        text: d.okand_anledning === 'inget_kortlage'
+          ? 'Kortläget är inte hämtat. Hämta det med täckning innan svepet.'
+          : d.text,
+        skipass: d.skipass ? { kod: d.skipass.kod, namn: d.skipass.namn } : null,
+      });
+      sattKod('');
+      // Telefonen i fickan, vanten på handen: en vibration säger utfallet
+      // utan att skärmen behöver läsas.
+      navigator.vibrate?.(d.ok ? 40 : [80, 60, 80]);
+      if (svep) las().catch(() => {});
     },
     [svep, las, notis]
   );
@@ -203,6 +240,38 @@ export function Svep() {
         <div className="blippsvar vilande">
           <strong>Redo</strong>
           <span>Blippa, skanna eller skriv kortnumret.</span>
+        </div>
+      )}
+
+      {/* Kontrollanten måste veta om hen står utan underlag. Ett svep mot
+          ett ohämtat kortläge dömer alla till "okänt kort", och det är
+          värre än att inte svepa alls. */}
+      {!lage ? (
+        <div className="varningstext">
+          Kortläget är inte hämtat. Blipparna köas men kan inte dömas här nere –
+          hämta det medan du har täckning.
+          {online && (
+            <button onClick={() => hamtaKortlage().then(sattLage).catch((e) => notis(e.message, 'fel'))}>
+              Hämta nu
+            </button>
+          )}
+        </div>
+      ) : (
+        <p className="svag liten">
+          {lage.kort.length + (lage.kanda?.length || 0)} kort i telefonen
+          {lage.kort.length ? ` (${lage.kort.length} med liftkort)` : ''} · hämtat {lage.hamtad.slice(5, 16)}
+          {online && (
+            <button className="tom" onClick={() => hamtaKortlage().then(sattLage).catch(() => {})}>
+              uppdatera
+            </button>
+          )}
+        </p>
+      )}
+
+      {kvar > 0 && (
+        <div className="varningstext">
+          {kvar} {kvar === 1 ? 'blipp' : 'blippar'} väntar på att skickas.
+          {online && <button onClick={() => synka().then(() => las()).catch(() => {})}>Skicka nu</button>}
         </div>
       )}
 
