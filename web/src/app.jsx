@@ -29,6 +29,7 @@ import { Incidenter } from './sidor/incidenter.jsx';
 import { Underhall } from './sidor/underhall.jsx';
 import { Snoplan } from './sidor/snoplan.jsx';
 import { Jour } from './sidor/jour.jsx';
+import { Liftkort } from './sidor/liftkort.jsx';
 import { Projekt } from './sidor/projekt.jsx';
 import { Utlagg } from './sidor/utlagg.jsx';
 import { Planbok } from './sidor/planbok.jsx';
@@ -55,6 +56,7 @@ const SIDOR = [
   { nyckel: 'underhall', stig: '/underhall', text: 'Underhåll', komp: Underhall, behorighet: 'anlaggning' },
   { nyckel: 'luckan', stig: '/luckan', text: 'Luckan', komp: Luckan, behorighet: 'kassa' },
   { nyckel: 'kassa', stig: '/kassa', text: 'Kassa', komp: Kassa, behorighet: 'kassa' },
+  { nyckel: 'liftkort', stig: '/liftkort', text: 'Liftkort', komp: Liftkort, behorighet: 'liftkort' },
   { nyckel: 'traning', stig: '/traning', text: 'Träning', komp: Traning, behorighet: 'traning' },
   { nyckel: 'evenemang', stig: '/evenemang', text: 'Läger och tävling', komp: Evenemang },
   { nyckel: 'samakning', stig: '/samakning', text: 'Samåkning', komp: Samakning },

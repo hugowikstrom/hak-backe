@@ -1066,3 +1066,162 @@ sessionsstädningen och `npm run foreningar` redan.
 - **Räknelogiken är ren.** `snoteknik`, `autoplan`, `stod`, `tid`, `pengar`
   och `bokforing`s uträkningar rör varken databas eller nät. Det är därför de
   går att testa, och därför de överlever en omskrivning av lagret under.
+
+## Skipass och liftkort
+
+### Tre saker som hänger ihop men inte är samma
+
+`skipass` är det fysiska kortet. `liftkort` är en giltighet som ligger på
+ett kort. `svep` är kontrollrundan där alla i backen blippar.
+
+Kortet bär identiteten, inte personen. Ett skipass går från hand till hand:
+det lånas ut, tappas bort, pantas in och ärvs inom familjen. Därför är den
+som råkar hålla i kortet en *uppgift om kortet* och inte tvärtom, och
+`skipass.medlem_id` får vara tomt utan att något går sönder. En gäst som
+ska åka en dag behöver inte lämna ifrån sig sitt namn för det.
+
+### Koden är kortet
+
+`skipass.kod` är det som står tryckt på kortet, normaliserat till versaler
+utan skiljetecken av `normaliseraKod()` i `server/liftkort.mjs`.
+
+Normaliseringen finns för att kortnumret läses tre vägar som alla stavar
+det olika: kameran tar med bindestrecken, NFC ger gement hex, och den som
+skriver av det för hand sätter mellanslag i grupper om fyra. Jämförs de
+rått blir samma kort tre kort, och den tredje blippen säger "okänt" med
+kortet i handen.
+
+`nfc_id` är en **andra ingång till samma kort**, inte ett eget kort. Därför
+prövar `slaUppKort()` båda kolumnerna: annars hade kortet blivit två rader
+så fort kontrollanten bytte från kamera till telefon.
+
+### Varför NFC aldrig får vara enda vägen
+
+Ett vanligt Skidata- eller Axess-kort är MIFARE Classic eller UHF. **Ingen
+av dem går att läsa med Web NFC** – `NDEFReader` når bara NFC
+Forum-taggar, och UHF ligger på ett helt annat frekvensband än telefonens
+läsare. Dessutom finns API:et bara i Chrome på Android.
+
+Därför tre vägar in i `web/mobil/src/sidor/svep.jsx`, och den som alltid
+fungerar står först i gränssnittet: koden för hand. Kameran
+(`BarcodeDetector`) läser den tryckta streckkoden där API:et finns, NFC är
+en bonus där kortet råkar vara läsbart. En telefon som varken kan skanna
+eller läsa NFC får det sagt rakt ut i stället för att visa två knappar som
+inte gör något.
+
+Kameran läser samma kod trettio gånger i sekunden. Utan spärren i
+`blippa()` – samma kod inom tre sekunder ignoreras – blir en person trettio
+blippar och servern får en storm.
+
+### Orderraden är affären, liftkortet är giltigheten
+
+Ett liftkort säljs som en **vanlig kassaorder med en vanlig orderrad**, och
+faller därmed in i Swish, plånbok, dagsavstämning och intäktskonto 3030
+utan att något av det skrivs en gång till.
+
+Raden i `liftkort` är något annat: vad som gäller i backen. Att låta
+orderraden vara båda hade gjort en rättelse i kassan till en ändring av vem
+som får åka. Ordern och giltigheten skrivs i samma transaktion – skulle
+bara den ena gå igenom vore resultatet antingen en betalning utan åkning
+eller en åkning utan betalning, och båda upptäcks först när någon står i
+kön.
+
+Ett sålt liftkort **tas aldrig bort, det spärras**. Raden är underlag till
+en order som finns i bokföringen, och underlag som försvinner är ingen
+rättelse utan ett hål.
+
+### Giltigheten står på artikeln
+
+`artikel.giltighet_slag` (`dag`, `period`, `sasong`, `klipp`) med
+`giltighet_dagar` och `klipp`. Utan den vet kassan priset men inte vad
+kunden köpte: ett dagkort och ett säsongskort är samma rad i en order och
+helt olika saker i backen.
+
+`giltighetFor()` räknar ut spannet. Några val värda att säga rakt ut:
+
+- **En artikel utan giltighet blir ett dagkort.** Det minst generösa
+  rimliga valet – en felkonfigurerad artikel ska inte råka dela ut en hel
+  vinter.
+- **Ett sjudagarskort som köps på måndag gäller till och med söndag.** Alltså
+  `dagar - 1`: den första dagen är redan en av dem.
+- **Ett säsongskort går till 31 maj**, räknat ur `sasongsslut()`. Ett kort
+  köpt i december ska gälla hela vårvintern och inte ta slut på nyårsafton.
+- **Ett klippkort tar slut på klippen och inte på kalendern**, därav ett
+  vitt spann och ett saldo.
+
+`sakerstallLiftkort()` skriver ut `dag` på liftkortsartiklar som saknar
+giltighet. Kolumnen kom efter att sortimenten redan fanns, och ett tomt
+fält som i hemlighet betyder "dag" biter den dag någon lägger upp ett
+säsongskort och undrar varför raden bredvid står tom. Inga artiklar skapas
+och inga priser rörs: vad klubben säljer och vad det kostar är klubbens
+beslut, inte ett uppstartsskript.
+
+### Ett nej ska säga varför
+
+`provaBlipp()` svarar med ett av fem ord, och de är skilda åt med flit:
+
+| resultat | betyder i kön |
+|---|---|
+| `giltigt` | åk |
+| `utan_liftkort` | köp ett |
+| `utgangen` | förnya – och vilket datum det gick ut |
+| `sparrat` | hämta någon ansvarig |
+| `okant` | gå till kassan, kortet finns inte |
+
+Den som står i liftkön ska få veta *varför* det blev rött. Ett gemensamt
+"nej" gör kontrollen till ett gräl.
+
+Av samma skäl skiljs "gick ut i går" från "har aldrig haft", och ett
+förlorat kort säger att det är **anmält förlorat** och inte bara spärrat –
+den som står med kortet i handen ska förstå att någon annan anmält det, inte
+att systemet strular.
+
+Finns flera giltiga kort används **det som tar slut först**, annars ligger
+dagkortet oanvänt bredvid säsongskortet.
+
+### Ett svep är en kontroll, inte en spärr
+
+Det är hela poängen med gateless drift: ingen vändkors, utan någon som går
+genom liftkön en eller två gånger om dagen och låter alla blippa.
+
+Två följder i koden:
+
+**Samma kort två gånger i ett svep räknas en gång.** Den som gått förbi
+kontrollanten två gånger har åkt en dag, inte två. Blippen går igenom men
+säger ifrån, och `svepLage()` räknar unika kort och inte antal blippar.
+
+**Klippet dras en gång per dygn**, på dagens första blipp, inte vid varje
+blipp. Se `skaKlippa()`.
+
+### Också det som inte gick igenom loggas
+
+Särskilt det. En kontroll som bara sparar de godkända kan inte svara på den
+enda fråga den gjordes för: *hur många åkte utan liftkort?*
+
+Därför loggas okända kort och saknade liftkort i `blipp`, och `kod` står
+kvar i klartext även när inget skipass hittades – annars går blippen inte
+att följa upp efteråt.
+
+### Vem som får göra vad
+
+Behörigheten `liftkort` ger rätt att **blippa och registrera kort**: rollen
+backansvarig och uppåt, uppdragen kassör, ordförande och volontär, samt
+kompetens på liftpositionerna och i luckan. Kretsen är bred med flit – en
+kontroll som bara en administratör får göra blir ingen kontroll.
+
+Att **sälja** kräver `kassa`. En försäljning är pengar och hamnar i
+bokföringen; ett blipp är ett besked till någon som står i kön. Den som
+sveper behöver inte kunna bokföra, och den som bokför behöver inte stå i
+kön.
+
+### Var kontrollen görs
+
+I mobilappen, under fliken **Svep**. Egen flik och inte gömd under Pass:
+kontrollen görs stående i kön med en vante på handen, och då ska den vara
+ett tryck bort, inte tre. Beskedet ritas stort och färgen säger utfallet
+innan texten hunnit läsas; telefonen vibrerar olika för ja och nej, så att
+svaret går fram utan att skärmen läses.
+
+Webbsidan `/liftkort` är administrationen: registrera kort, sälja, spärra
+och läsa ett svep i efterhand.
+

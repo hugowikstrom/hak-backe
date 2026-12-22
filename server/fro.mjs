@@ -742,10 +742,11 @@ iForeningen(() => transaktion(() => {
   // ---------- Kioskens sortiment ----------
   // Priser är klubbens egna och ska stämmas av mot kassan före säsongsstart.
   let artikelordning = 0;
-  const artikel = (namn, kategori, kronor, emoji, beskrivning = null) =>
+  const artikel = (namn, kategori, kronor, emoji, beskrivning = null, giltighet = {}) =>
     spara('artikel', {
       namn, kategori, pris_ore: Math.round(kronor * 100), emoji, beskrivning,
       ordning: artikelordning++,
+      ...giltighet,
     });
 
   for (const [namn, kronor, emoji, bes] of [
@@ -788,17 +789,27 @@ iForeningen(() => transaktion(() => {
   ])
     artikel(namn, 'godis', kronor, emoji, null);
 
-  for (const [namn, kronor, bes] of [
-    ['Dagkort vuxen', 270, '18–64 år'],
-    ['Dagkort ungdom/senior', 250, '8–17 år och 65+'],
-    ['Eftermiddagskort vuxen', 140, 'Efter kl 13.30'],
-    ['Eftermiddagskort ungdom/senior', 120, 'Efter kl 13.30'],
-    ['Kvällskort vuxen', 180, null],
-    ['Kvällskort ungdom/senior', 155, null],
-    ['Barnbacken', 150, 'Gäller barnbacken hela dagen'],
-    ['Barnbacken efter 13.30 och kväll', 90, null],
+  // Giltigheten står på artikeln: ett dagkort och ett säsongskort är samma
+  // rad i en order och helt olika saker i backen. Se server/liftkort.mjs.
+  // Eftermiddags- och kvällskort är dagkort här – de gäller resten av dagen,
+  // och att spärra dem före 13.30 är en prisfråga i kassan och inte något
+  // liftkontrollen ska avgöra åt den som redan betalat.
+  for (const [namn, kronor, bes, giltighet] of [
+    ['Dagkort vuxen', 270, '18–64 år', { giltighet_slag: 'dag' }],
+    ['Dagkort ungdom/senior', 250, '8–17 år och 65+', { giltighet_slag: 'dag' }],
+    ['Eftermiddagskort vuxen', 140, 'Efter kl 13.30', { giltighet_slag: 'dag' }],
+    ['Eftermiddagskort ungdom/senior', 120, 'Efter kl 13.30', { giltighet_slag: 'dag' }],
+    ['Kvällskort vuxen', 180, null, { giltighet_slag: 'dag' }],
+    ['Kvällskort ungdom/senior', 155, null, { giltighet_slag: 'dag' }],
+    ['Barnbacken', 150, 'Gäller barnbacken hela dagen', { giltighet_slag: 'dag' }],
+    ['Barnbacken efter 13.30 och kväll', 90, null, { giltighet_slag: 'dag' }],
+    ['Veckokort vuxen', 1100, 'Sju dagar i rad', { giltighet_slag: 'period', giltighet_dagar: 7 }],
+    ['Veckokort ungdom/senior', 950, 'Sju dagar i rad', { giltighet_slag: 'period', giltighet_dagar: 7 }],
+    ['Klippkort 10 dagar', 2200, 'Tio åkdagar, ett klipp per dag', { giltighet_slag: 'klipp', klipp: 10 }],
+    ['Säsongskort vuxen', 3200, 'Hela säsongen ut', { giltighet_slag: 'sasong' }],
+    ['Säsongskort ungdom/senior', 2600, 'Hela säsongen ut', { giltighet_slag: 'sasong' }],
   ])
-    artikel(namn, 'liftkort', kronor, '🎟️', bes);
+    artikel(namn, 'liftkort', kronor, '🎟️', bes, giltighet);
 
   // ---------- Uthyrningens prislista ----------
   // Hämtad från harnosandsalpina.se/skiduthyrningen. Stäm av före säsongen.

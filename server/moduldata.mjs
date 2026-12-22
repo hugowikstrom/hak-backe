@@ -170,6 +170,19 @@ export const MODULDATA = [
     gastklient: '/fik/',
   },
   {
+    // Skipassen står som egen modul och inte som en del av kiosken. En klubb
+    // kan ha kiosk utan liftkortskontroll, och en klubb som kör utan spärrar
+    // behöver kontrollen även de dagar luckan är stängd. Beroendet går åt
+    // andra hållet: liftkort säljs som en vanlig order, därav `kiosk`.
+    nyckel: 'liftkort',
+    namn: 'Liftkort',
+    beskrivning: 'Skipass, liftkort och kontrollsvep i backen',
+    beroenden: ['kiosk'],
+    sidor: [
+      { nyckel: 'liftkort', grupp: 'pengar', text: 'Liftkort', stig: '/liftkort', behorighet: 'liftkort' },
+    ],
+  },
+  {
     nyckel: 'uthyrning',
     namn: 'Uthyrning',
     beskrivning: 'Prislista, utlämning och återlämning',

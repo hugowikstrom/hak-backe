@@ -15,6 +15,7 @@ import { Passet } from './sidor/passet.jsx';
 import { Snorond } from './sidor/snorond.jsx';
 import { Mitt } from './sidor/mitt.jsx';
 import { Utlagg } from './sidor/utlagg.jsx';
+import { Svep } from './sidor/svep.jsx';
 import { Kontrollvy } from './kontroll/index.jsx';
 
 const RANG = { medlem: 1, backansvarig: 2, anlaggningsansvarig: 3, admin: 4 };
@@ -181,7 +182,7 @@ export function App() {
 
   const Sida = {
     mitt: Mitt, hem: Hem, rond: Rond, historik: Historik, mallar: Mallar, konto: Konto,
-    handelse: Handelse, passet: Passet, utlagg: Utlagg, snorond: Snorond,
+    handelse: Handelse, passet: Passet, utlagg: Utlagg, snorond: Snorond, svep: Svep,
   }[vy.namn] || (medlem.fokus === 'snolaggning' ? Snorond : Mitt);
 
   // Ett konto med fokus gör en sak och inget annat: ingen flikrad, inga
@@ -203,6 +204,13 @@ export function App() {
           { namn: 'passet', text: 'Pass', fig: '☷' },
           { namn: 'mallar', text: 'Mallar', fig: '✎' },
         ]
+      : []),
+    // Svepet är sin egen flik och inte gömt under Pass. Kontrollen görs
+    // stående i kön med en vante på handen – då ska den vara ett tryck bort,
+    // inte tre. Kretsen är behörigheten och inte rollen: en liftvärd med
+    // kompetens på stora backen ska ha knappen utan att vara backansvarig.
+    ...(medlem.behorigheter?.includes('liftkort') && moduler.includes('liftkort')
+      ? [{ namn: 'svep', text: 'Svep', fig: '◎' }]
       : []),
     { namn: 'historik', text: 'Historik', fig: '≡' },
     { namn: 'konto', text: 'Konto', fig: '☻' },
@@ -228,6 +236,8 @@ export function App() {
                   <span>{ronder.find((r) => r.lokalId === vy.lokalId)?.mallnamn || 'Kontroll'}</span>
                 ) : vy.namn === 'snorond' ? (
                   <span>Snöläggningsronden</span>
+                ) : vy.namn === 'svep' ? (
+                  <span>Liftkontroll</span>
                 ) : (
                   <>
                     <Marke storlek={34} />

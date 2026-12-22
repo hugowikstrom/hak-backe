@@ -286,7 +286,13 @@ CREATE TABLE IF NOT EXISTS artikel (
   ordning     INTEGER NOT NULL DEFAULT 0,
   aktiv       INTEGER NOT NULL DEFAULT 1,
   slut        INTEGER NOT NULL DEFAULT 0,      -- tillfälligt slut i dag
-  anteckning  TEXT
+  anteckning  TEXT,
+  -- Liftkortsartiklar bär sin egen giltighet. Utan den vet kassan priset
+  -- men inte vad kunden köpte: ett dagkort och ett säsongskort är samma
+  -- rad i en order och helt olika saker i backen.
+  giltighet_slag  TEXT,        -- dag | period | sasong | klipp
+  giltighet_dagar INTEGER,     -- antal dagar för period
+  klipp           INTEGER      -- antal klipp för klippkort
 );
 
 CREATE TABLE IF NOT EXISTS kundorder (
@@ -1388,3 +1394,89 @@ CREATE TABLE IF NOT EXISTS jourpass (
   skapad_av_id INTEGER REFERENCES medlem(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_jourpass_tid ON jourpass(fran, till);
+
+-- Skipass och liftkort.
+--
+-- Kortet är sakens identitet, inte personen. Ett skipass går från hand till
+-- hand: det lånas ut, tappas bort, pantas in och säljs vidare inom familjen.
+-- Därför bär `skipass` koden och `liftkort` giltigheten, och den som råkar
+-- hålla i kortet är en uppgift om kortet och inte tvärtom.
+--
+-- `kod` är det som står tryckt på kortet, normaliserat till versaler utan
+-- skiljetecken. Den är sanningen. `nfc_id` är kortets serienummer när
+-- telefonen råkar kunna läsa det – ett vanligt Skidata- eller Axess-kort är
+-- MIFARE Classic eller UHF, och inget av dem går att blippa med Web NFC.
+-- Kameran och den tryckta koden fungerar alltid, NFC ibland, och därför får
+-- NFC aldrig vara den enda vägen in.
+CREATE TABLE IF NOT EXISTS skipass (
+  id         INTEGER PRIMARY KEY,
+  kod        TEXT NOT NULL UNIQUE,
+  nfc_id     TEXT UNIQUE,
+  innehavare TEXT,                            -- namn, när kortet inte hör till en medlem
+  medlem_id  INTEGER REFERENCES medlem(id) ON DELETE SET NULL,
+  status     TEXT NOT NULL DEFAULT 'aktivt',  -- aktivt | sparrat | forlorat
+  anteckning TEXT,
+  skapad     TEXT NOT NULL DEFAULT (datetime('now')),
+  av_id      INTEGER REFERENCES medlem(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_skipass_medlem ON skipass(medlem_id);
+
+-- Ett liftkort ligger *på* ett skipass och är en giltighet, inte en
+-- orderrad. Orderraden säger vad som såldes och hamnar i bokföringen;
+-- liftkortet säger vad som gäller i backen. Att låta orderraden vara både
+-- och hade gjort en rättelse i kassan till en ändring av vem som får åka.
+--
+-- Tiderna är lokal tid som text, "YYYY-MM-DD HH:MM", och jämförs som text.
+CREATE TABLE IF NOT EXISTS liftkort (
+  id          INTEGER PRIMARY KEY,
+  skipass_id  INTEGER NOT NULL REFERENCES skipass(id) ON DELETE CASCADE,
+  artikel_id  INTEGER REFERENCES artikel(id) ON DELETE SET NULL,
+  namn        TEXT NOT NULL,
+  slag        TEXT NOT NULL DEFAULT 'dag',      -- dag | period | sasong | klipp
+  giltig_fran TEXT NOT NULL,
+  giltig_till TEXT NOT NULL,
+  klipp_kvar  INTEGER,                          -- bara klippkort
+  status      TEXT NOT NULL DEFAULT 'giltigt',  -- giltigt | sparrat | aterkopt
+  pris_ore    INTEGER NOT NULL DEFAULT 0,
+  order_id    INTEGER REFERENCES kundorder(id) ON DELETE SET NULL,
+  anteckning  TEXT,
+  skapad      TEXT NOT NULL DEFAULT (datetime('now')),
+  av_id       INTEGER REFERENCES medlem(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_liftkort_pass ON liftkort(skipass_id, giltig_till);
+
+-- Ett svep: kontrollrundan när backen körs utan spärrar. Någon går genom
+-- liftkön med telefonen och alla blippar. Svepet finns som egen rad för att
+-- en kontroll ska gå att läsa i efterhand – vem som gick, när, och vad som
+-- kom fram – och inte bara som en hög lösa blippar.
+CREATE TABLE IF NOT EXISTS svep (
+  id       INTEGER PRIMARY KEY,
+  datum    TEXT NOT NULL DEFAULT (date('now')),
+  namn     TEXT,
+  plats    TEXT,
+  startat  TEXT NOT NULL DEFAULT (datetime('now')),
+  avslutat TEXT,
+  av_id    INTEGER REFERENCES medlem(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_svep_datum ON svep(datum);
+
+-- Varje blipp, också de som inte gick igenom.
+--
+-- Särskilt de. En kontroll som bara sparar de godkända svarar inte på den
+-- enda fråga den ställdes för: hur många åkte utan liftkort? Därför loggas
+-- okända kort och saknade liftkort med, och `kod` står kvar i klartext även
+-- när inget skipass hittades – annars går blippen inte att följa upp.
+CREATE TABLE IF NOT EXISTS blipp (
+  id          INTEGER PRIMARY KEY,
+  svep_id     INTEGER REFERENCES svep(id) ON DELETE SET NULL,
+  skipass_id  INTEGER REFERENCES skipass(id) ON DELETE SET NULL,
+  liftkort_id INTEGER REFERENCES liftkort(id) ON DELETE SET NULL,
+  kod         TEXT NOT NULL,
+  resultat    TEXT NOT NULL,                  -- giltigt | utan_liftkort | sparrat | okant | utgangen
+  metod       TEXT NOT NULL DEFAULT 'kod',    -- nfc | kamera | kod
+  plats       TEXT,
+  tid         TEXT NOT NULL DEFAULT (datetime('now')),
+  av_id       INTEGER REFERENCES medlem(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_blipp_svep ON blipp(svep_id, tid);
+CREATE INDEX IF NOT EXISTS idx_blipp_pass ON blipp(skipass_id, tid);

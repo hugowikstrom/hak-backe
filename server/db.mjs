@@ -94,6 +94,10 @@ function migrera(db) {
     ['checklistkorning', 'kalla', "TEXT NOT NULL DEFAULT 'webb'"],
     ['checklistmall', 'position_nyckel', 'TEXT'],
     ['kundorder', 'kod', 'TEXT'],
+    // Liftkortsartiklarnas giltighet. Se artikel i schema.sql.
+    ['artikel', 'giltighet_slag', 'TEXT'],
+    ['artikel', 'giltighet_dagar', 'INTEGER'],
+    ['artikel', 'klipp', 'INTEGER'],
     // Matrikeln: personuppgifter ligger kvar i medlemstabellen men läses bara
     // av den som har behörigheten medlemsregister.
     ['medlem', 'medlemsnummer', 'TEXT'],

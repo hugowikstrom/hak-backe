@@ -688,3 +688,46 @@ input[type='checkbox'] { width: 24px; height: 24px; min-height: 0; accent-color:
 .kurva .linjen { fill: none; stroke: var(--klubb); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
 .kurva .gransen { stroke: var(--varning); stroke-width: 1; stroke-dasharray: 4 4; }
 .kurva .klockan { font-size: 10px; fill: var(--text-svagare); font-family: var(--mono); }
+
+/* --- Liftkontrollen -------------------------------------------------------
+   Beskedet läses i solljus, med en vante på handen och en kö bakom sig.
+   Färgen säger utfallet innan texten hunnit läsas, och texten är stor nog
+   att läsas utan att telefonen lyfts till ögonhöjd. */
+.blippsvar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 1.25rem 1rem;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  margin-bottom: 0.75rem;
+  min-height: 7.5rem;
+  justify-content: center;
+}
+.blippsvar strong { font-size: 1.75rem; line-height: 1.1; }
+.blippsvar span { font-size: 1.05rem; }
+.blippsvar small { opacity: 0.75; }
+.blippsvar.ok { background: #16351f; border-color: #3f9e5b; color: #d8f3df; }
+.blippsvar.nej { background: #3d1a1a; border-color: #c0564f; color: #fadbd8; }
+.blippsvar.varning { background: #3b3115; border-color: #c9a227; color: #f6ecc9; }
+.blippsvar.vilande { background: var(--yta, #1c1c1c); border-color: #44444a; opacity: 0.8; }
+.blippsvar.vilande strong { font-size: 1.25rem; }
+
+.kodrad { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+.kodrad input { flex: 1; min-width: 0; text-transform: uppercase; font-size: 1.1rem; }
+
+/* Kamerabilden är ett hjälpmedel och inte innehållet: den tar en begränsad
+   höjd så att beskedet aldrig trycks ur bild när skannern är på. */
+.skannare { margin-bottom: 0.75rem; }
+.skannare video {
+  width: 100%;
+  max-height: 38vh;
+  object-fit: cover;
+  border-radius: 12px;
+  background: #000;
+}
+
+/* Ljust läge: kontrollvyn körs ljus med flit. */
+:root[data-tema='ljust'] .blippsvar.ok { background: #e6f6ec; color: #14532d; }
+:root[data-tema='ljust'] .blippsvar.nej { background: #fdecea; color: #7f1d1d; }
+:root[data-tema='ljust'] .blippsvar.varning { background: #fdf6e3; color: #713f12; }

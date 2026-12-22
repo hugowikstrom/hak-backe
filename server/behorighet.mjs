@@ -123,6 +123,20 @@ export const BEHORIGHETER = {
     uppdrag: ['kassor', 'ordforande', 'volontar'],
     kompetens: ['uthyrning', 'fik'],
   },
+  // Skipassen: att blippa ett kort, att registrera ett nytt och att sveka
+  // igenom liftkön. Vid kontroll utan spärrar är det den som står i backen
+  // som gör kontrollen, inte en administratör – därför samma breda krets
+  // som kassan, utökad med liftpositionerna.
+  //
+  // Att *sälja* ett liftkort står med flit inte här utan kräver `kassa`.
+  // En försäljning är pengar och hamnar i bokföringen; ett blipp är ett
+  // besked till någon som står i kön. Den som sveper behöver inte kunna
+  // bokföra, och den som bokför behöver inte stå i kön.
+  liftkort: {
+    roller: ['backansvarig', 'anlaggningsansvarig', 'admin'],
+    uppdrag: ['kassor', 'ordforande', 'volontar'],
+    kompetens: ['stora-backen', 'lilla-backen', 'bandet', 'fik', 'uthyrning'],
+  },
 };
 
 /** Behörigheterna med läsbara namn, för gränssnittet som delar ut dem. */
@@ -140,6 +154,7 @@ export const BEHORIGHETSNAMN = {
   evenemang: 'Lägga upp läger, tävlingar och aktiviteter',
   uthyrning: 'Sköta uthyrningen',
   jour: 'Lägga jourschema',
+  liftkort: 'Blippa skipass och sköta korten',
   behorighetsstyrning: 'Styra grupper och tillträden',
 };
 
@@ -247,12 +262,12 @@ export const ARBETSYTOR = {
     namn: 'Backen',
     beskrivning: 'Dagens drift: bemanning, ronder och ärenden',
     sidor: ['bemanning', 'snoplan', 'checklistor', 'journal', 'arenden', 'incidenter', 'snolaggning',
-      'enheter', 'underhall', 'jour', 'utlagg', 'ideer', 'mina'],
+      'enheter', 'underhall', 'jour', 'liftkort', 'utlagg', 'ideer', 'mina'],
   },
   kiosk: {
     namn: 'Kiosken',
     beskrivning: 'Beställningar, försäljning och sortiment',
-    sidor: ['luckan', 'kassa', 'planbok', 'ideer', 'mina'],
+    sidor: ['luckan', 'kassa', 'liftkort', 'planbok', 'ideer', 'mina'],
   },
   uthyrning: {
     namn: 'Uthyrningen',

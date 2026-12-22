@@ -1,0 +1,411 @@
+// Skipass, liftkort och svep.
+//
+// Tre saker som hänger ihop men inte är samma:
+//
+//   skipass  – det fysiska kortet. Bär en kod och ingenting annat av värde.
+//   liftkort – en giltighet som ligger på ett kort. Säljs, kan spärras.
+//   svep     – kontrollrundan där alla i backen blippar sitt kort.
+//
+// Behörigheterna skiljer dem åt. Att *blippa* och att registrera ett kort
+// kräver `liftkort` – kretsen som står vid liften eller i luckan, för annars
+// går ingen kontroll att genomföra. Att *sälja* kräver `kassa`, för en
+// försäljning är pengar och hamnar i bokföringen. Den som sveper behöver
+// inte kunna bokföra, och den som bokför behöver inte stå i kön.
+//
+// Försäljningen får ingen egen väg förbi kassan. Ett liftkort säljs som en
+// vanlig order med en vanlig orderrad, och faller därmed in i Swish,
+// plånbok, dagsavstämning och intäktskontot 3030 utan att något av det
+// behöver skrivas en gång till. Liftkortsraden i `liftkort` är giltigheten
+// i backen; orderraden är affären. Att låta orderraden vara båda hade gjort
+// en rättelse i kassan till en ändring av vem som får åka.
+import { alla, en, spara, transaktion, uppdatera } from '../db.mjs';
+import { ettAv, fel, heltal, rutt, svar, txt } from '../http.mjs';
+import { idag, nu } from '../tid.mjs';
+import {
+  giltighetFor, normaliseraKod, provaBlipp, RESULTATNAMN, skaKlippa,
+} from '../liftkort.mjs';
+import { skapaOrder } from './fik.mjs';
+
+const STATUSAR = ['aktivt', 'sparrat', 'forlorat'];
+const METODER = ['nfc', 'kamera', 'kod'];
+
+const PASS_SQL = `
+  SELECT s.*, m.namn AS medlemsnamn
+    FROM skipass s
+    LEFT JOIN medlem m ON m.id = s.medlem_id`;
+
+export const liftkortFor = (skipass_id) =>
+  alla('SELECT * FROM liftkort WHERE skipass_id=? ORDER BY giltig_till DESC, id DESC', skipass_id);
+
+/**
+ * Kortet, dess liftkort och den senaste historiken.
+ *
+ * Namnet på kortet är medlemmens när det finns en, annars det lösa namnet.
+ * Ett kort utan båda är inte ett fel: panta in ett kort till en gäst som
+ * bara ska åka en dag, och ingen behöver lämna ifrån sig sitt namn för det.
+ */
+export function hamtaPass(id) {
+  const p = en(`${PASS_SQL} WHERE s.id=?`, id);
+  if (!p) return null;
+  return {
+    ...p,
+    namn: p.medlemsnamn || p.innehavare || null,
+    liftkort: liftkortFor(id),
+    blippar: alla('SELECT * FROM blipp WHERE skipass_id=? ORDER BY tid DESC LIMIT 20', id),
+  };
+}
+
+export const passMedKod = (kod) => en('SELECT * FROM skipass WHERE kod=?', normaliseraKod(kod));
+
+/**
+ * Kortet som en kod pekar ut, oavsett om koden är tryckt eller läst med NFC.
+ *
+ * NFC-serienumret är en andra ingång till samma kort och inte ett eget
+ * kort. Hittas inget på `kod` prövas `nfc_id`, för annars hade samma kort
+ * blivit två rader så fort kontrollanten bytte från kamera till telefon.
+ */
+export function slaUppKort(kod) {
+  const k = normaliseraKod(kod);
+  if (!k) return null;
+  return en('SELECT * FROM skipass WHERE kod=? OR nfc_id=?', k, k);
+}
+
+/** Registrerar ett kort, eller lämnar tillbaka det som redan finns. */
+export function sakerstallKort({ kod, nfc_id, innehavare, medlem_id, anteckning, av }) {
+  const k = normaliseraKod(kod);
+  if (!k) throw fel(400, 'Kortet saknar kod');
+  if (k.length < 4) throw fel(400, 'Koden är för kort för att vara ett kortnummer');
+  const fanns = slaUppKort(k);
+  if (fanns) {
+    // Ett kort som redan finns ska inte få sina uppgifter överskrivna av
+    // ett slarvigt andra försök. Bara det som faktiskt saknas fylls i.
+    const fyll = {};
+    if (nfc_id && !fanns.nfc_id) fyll.nfc_id = normaliseraKod(nfc_id);
+    if (innehavare && !fanns.innehavare && !fanns.medlem_id) fyll.innehavare = txt(innehavare, 120);
+    if (medlem_id && !fanns.medlem_id) fyll.medlem_id = heltal(medlem_id);
+    if (Object.keys(fyll).length) uppdatera('skipass', fanns.id, fyll);
+    return { id: fanns.id, nytt: false };
+  }
+  return {
+    id: spara('skipass', {
+      kod: k,
+      nfc_id: nfc_id ? normaliseraKod(nfc_id) : null,
+      innehavare: txt(innehavare, 120),
+      medlem_id: medlem_id ? heltal(medlem_id) : null,
+      anteckning: txt(anteckning, 300),
+      av_id: av?.id ?? null,
+    }),
+    nytt: true,
+  };
+}
+
+/**
+ * Säljer ett liftkort på ett kort.
+ *
+ * Ordern och giltigheten skrivs i samma transaktion. Skulle bara den ena
+ * gå igenom vore resultatet antingen en betalning utan åkning eller en
+ * åkning utan betalning, och båda upptäcks först när någon står i kön.
+ */
+export function saljLiftkort({ skipass_id, artikel_id, fran, betalsatt, mobil, av }) {
+  const pass = en('SELECT * FROM skipass WHERE id=?', skipass_id);
+  if (!pass) throw fel(404, 'Kortet finns inte');
+  if (pass.status !== 'aktivt') throw fel(409, `Kortet är ${pass.status === 'forlorat' ? 'anmält förlorat' : 'spärrat'}`);
+  const artikel = en('SELECT * FROM artikel WHERE id=? AND aktiv=1', heltal(artikel_id));
+  if (!artikel) throw fel(400, 'Artikeln finns inte');
+  if (artikel.kategori !== 'liftkort') throw fel(400, `${artikel.namn} är inte ett liftkort`);
+
+  const g = giltighetFor(artikel, fran || idag());
+  return transaktion(() => {
+    const order = skapaOrder({
+      rader: [{ artikel_id: artikel.id, antal: 1 }],
+      kanal: 'kassa',
+      mobil,
+      anteckning: `Liftkort på skipass ${pass.kod}`,
+      betalsatt,
+      av,
+    });
+    const id = spara('liftkort', {
+      skipass_id: pass.id,
+      artikel_id: artikel.id,
+      namn: artikel.namn,
+      slag: g.slag,
+      giltig_fran: g.giltig_fran,
+      giltig_till: g.giltig_till,
+      klipp_kvar: g.klipp_kvar,
+      pris_ore: artikel.pris_ore,
+      order_id: order.id,
+      av_id: av?.id ?? null,
+    });
+    return { liftkort: en('SELECT * FROM liftkort WHERE id=?', id), order };
+  });
+}
+
+/**
+ * Blippet: kortet in, besked ut.
+ *
+ * Allt loggas, också det som inte gick igenom. En kontroll som bara sparar
+ * de godkända kan inte svara på den enda fråga den gjordes för – hur många
+ * åkte utan liftkort? Ett okänt kort loggas med sin kod i klartext, för
+ * utan koden går blippen inte att följa upp efteråt.
+ */
+export function blippa({ kod, svep_id, metod = 'kod', plats, av }) {
+  const k = normaliseraKod(kod);
+  if (!k) throw fel(400, 'Ingen kod att blippa');
+  const tid = nu().slice(0, 16);
+  const pass = slaUppKort(k);
+  const kort = pass ? liftkortFor(pass.id) : [];
+
+  // Samma kort i samma svep: en kontroll och inte en spärr. Den som gått
+  // förbi kontrollanten två gånger har åkt en dag, inte två.
+  const tidigare = pass && svep_id
+    ? alla('SELECT * FROM blipp WHERE svep_id=? AND skipass_id=?', svep_id, pass.id)
+    : [];
+
+  const dom = provaBlipp({ skipass: pass, liftkort: kort, tid, tidigare });
+
+  const id = transaktion(() => {
+    if (dom.liftkort) {
+      const idag_ = tid.slice(0, 10);
+      const iDag = pass
+        ? en(
+            "SELECT count(*) AS n FROM blipp WHERE skipass_id=? AND resultat='giltigt' AND substr(tid,1,10)=?",
+            pass.id, idag_
+          ).n
+        : 0;
+      if (skaKlippa(dom.liftkort, tid, iDag))
+        uppdatera('liftkort', dom.liftkort.id, { klipp_kvar: Math.max(0, (dom.liftkort.klipp_kvar ?? 0) - 1) });
+    }
+    return spara('blipp', {
+      svep_id: svep_id ? heltal(svep_id) : null,
+      skipass_id: pass?.id ?? null,
+      liftkort_id: dom.liftkort?.id ?? null,
+      kod: k,
+      resultat: dom.resultat,
+      metod: METODER.includes(metod) ? metod : 'kod',
+      plats: txt(plats, 60),
+      av_id: av?.id ?? null,
+    });
+  });
+
+  return {
+    blipp_id: id,
+    resultat: dom.resultat,
+    ok: dom.ok,
+    redan: !!dom.redan,
+    rubrik: RESULTATNAMN[dom.resultat],
+    text: dom.text,
+    kod: k,
+    skipass: pass ? { id: pass.id, kod: pass.kod, namn: namnPa(pass), status: pass.status } : null,
+    liftkort: dom.liftkort
+      ? { id: dom.liftkort.id, namn: dom.liftkort.namn, slag: dom.liftkort.slag,
+          giltig_till: dom.liftkort.giltig_till, klipp_kvar: dom.liftkort.klipp_kvar }
+      : null,
+  };
+}
+
+const namnPa = (pass) =>
+  pass.medlem_id ? en('SELECT namn FROM medlem WHERE id=?', pass.medlem_id)?.namn ?? null : pass.innehavare;
+
+/** Svepets utfall: vad kontrollen faktiskt visade. */
+export function svepLage(id) {
+  const s = en('SELECT * FROM svep WHERE id=?', id);
+  if (!s) return null;
+  const blippar = alla(
+    `SELECT b.*, s.kod AS passkod, m.namn AS medlemsnamn, s.innehavare
+       FROM blipp b
+       LEFT JOIN skipass s ON s.id=b.skipass_id
+       LEFT JOIN medlem m ON m.id=s.medlem_id
+      WHERE b.svep_id=? ORDER BY b.tid DESC, b.id DESC`,
+    id
+  );
+  // Unika kort, inte antal blippar: den som blippades två gånger är en
+  // person. Okända kort räknas per kod, för de har inget kort att räkna på.
+  const unika = new Set();
+  const summa = { giltigt: 0, utan_liftkort: 0, utgangen: 0, sparrat: 0, okant: 0 };
+  for (const b of blippar) {
+    const nyckel = b.skipass_id ? `p${b.skipass_id}` : `k${b.kod}`;
+    if (unika.has(nyckel)) continue;
+    unika.add(nyckel);
+    summa[b.resultat] = (summa[b.resultat] || 0) + 1;
+  }
+  const utan = summa.utan_liftkort + summa.utgangen + summa.sparrat + summa.okant;
+  return {
+    ...s,
+    blippar,
+    summa,
+    kontrollerade: unika.size,
+    utan,
+    andel_utan: unika.size ? Math.round((utan / unika.size) * 100) : 0,
+  };
+}
+
+/**
+ * Gör den tysta giltigheten synlig på liftkortsartiklar som saknar den.
+ *
+ * Kolumnen `giltighet_slag` kom efter att sortimenten redan fanns. En artikel
+ * utan den läses som ett dagkort – se `giltighetFor()` – och för en klubb som
+ * bara säljer dagkort stämmer det. Men ett tomt fält som i hemlighet betyder
+ * "dag" är precis det som biter den dag någon lägger upp ett säsongskort och
+ * undrar varför raden bredvid står tom.
+ *
+ * Därför skrivs `dag` ut en gång, för de artiklar som redan finns. Inga nya
+ * artiklar skapas och inga priser rörs: vad klubben säljer och vad det kostar
+ * är klubbens beslut, inte ett uppstartsskript.
+ */
+export function sakerstallLiftkort() {
+  const utan = alla("SELECT id, namn FROM artikel WHERE kategori='liftkort' AND giltighet_slag IS NULL");
+  for (const a of utan) uppdatera('artikel', a.id, { giltighet_slag: 'dag' });
+  if (utan.length) console.log(`Liftkort: ${utan.length} artiklar märkta som dagkort.`);
+}
+
+export const rutter = [
+  // --- Korten -------------------------------------------------------------
+  rutt('GET', '/api/skipass', '@liftkort', ({ res, fraga }) => {
+    // Två stavningar av samma sökning: kortnumret jämförs normaliserat,
+    // namnet som det skrevs. Tomhetsprövningen går på fritexten och inte
+    // på koden – normaliseringen plockar bort å, ä och ö, så en sökning på
+    // "Öhman" hade blivit en tom kod och visat samtliga kort.
+    const fritext = txt(fraga.get('q'), 60) || '';
+    const q = normaliseraKod(fritext);
+    const rader = alla(
+      `${PASS_SQL}
+        WHERE (?='' OR (?<>'' AND (s.kod LIKE ? OR s.nfc_id LIKE ?)) OR m.namn LIKE ? OR s.innehavare LIKE ?)
+        ORDER BY s.id DESC LIMIT 100`,
+      fritext, q, `%${q}%`, `%${q}%`, `%${fritext}%`, `%${fritext}%`
+    );
+    svar(res, 200, rader.map((p) => ({ ...p, namn: p.medlemsnamn || p.innehavare || null })));
+  }),
+
+  // Uppslag på kod ligger på en egen stig och inte på /:id, för koden är
+  // text och id är ett tal: hade de delat mönster hade ett kortnummer som
+  // råkar vara siffror lästs som ett databas-id.
+  rutt('GET', '/api/skipass/kod/:kod', '@liftkort', ({ res, param }) => {
+    const p = slaUppKort(param.kod);
+    if (!p) throw fel(404, 'Okänt kort');
+    svar(res, 200, hamtaPass(p.id));
+  }),
+
+  rutt('GET', '/api/skipass/:id', '@liftkort', ({ res, param }) => {
+    const p = hamtaPass(heltal(param.id));
+    if (!p) throw fel(404, 'Kortet finns inte');
+    svar(res, 200, p);
+  }),
+
+  rutt('POST', '/api/skipass', '@liftkort', ({ res, kropp, medlem }) => {
+    const { id, nytt } = sakerstallKort({ ...kropp, av: medlem });
+    svar(res, nytt ? 201 : 200, hamtaPass(id));
+  }),
+
+  rutt('PATCH', '/api/skipass/:id', '@liftkort', ({ res, param, kropp }) => {
+    const id = heltal(param.id);
+    if (!en('SELECT id FROM skipass WHERE id=?', id)) throw fel(404, 'Kortet finns inte');
+    const data = {};
+    if (kropp.status !== undefined) data.status = ettAv(kropp.status, STATUSAR, 'Status');
+    if (kropp.innehavare !== undefined) data.innehavare = txt(kropp.innehavare, 120);
+    if (kropp.anteckning !== undefined) data.anteckning = txt(kropp.anteckning, 300);
+    if (kropp.nfc_id !== undefined) data.nfc_id = kropp.nfc_id ? normaliseraKod(kropp.nfc_id) : null;
+    if (kropp.medlem_id !== undefined) {
+      const m = kropp.medlem_id ? heltal(kropp.medlem_id) : null;
+      if (m && !en('SELECT id FROM medlem WHERE id=?', m)) throw fel(400, 'Medlemmen finns inte');
+      data.medlem_id = m;
+    }
+    if (!Object.keys(data).length) throw fel(400, 'Inget att ändra');
+    uppdatera('skipass', id, data);
+    svar(res, 200, hamtaPass(id));
+  }),
+
+  // --- Liftkorten ---------------------------------------------------------
+  // Försäljning kräver `kassa` och inte `liftkort`: det är pengar, och det
+  // hamnar i bokföringen.
+  rutt('POST', '/api/skipass/:id/liftkort', '@kassa', ({ res, param, kropp, medlem }) =>
+    svar(res, 201, saljLiftkort({
+      skipass_id: heltal(param.id),
+      artikel_id: kropp.artikel_id,
+      fran: kropp.fran,
+      betalsatt: kropp.betalsatt,
+      mobil: kropp.mobil,
+      av: medlem,
+    }))
+  ),
+
+  // Ett sålt liftkort tas inte bort, det spärras. Raden är underlag till en
+  // order som finns i bokföringen, och underlag som försvinner är ingen
+  // rättelse utan ett hål.
+  rutt('PATCH', '/api/liftkort/:id', '@kassa', ({ res, param, kropp }) => {
+    const id = heltal(param.id);
+    const k = en('SELECT * FROM liftkort WHERE id=?', id);
+    if (!k) throw fel(404, 'Liftkortet finns inte');
+    const data = {};
+    if (kropp.status !== undefined) data.status = ettAv(kropp.status, ['giltigt', 'sparrat', 'aterkopt'], 'Status');
+    if (kropp.anteckning !== undefined) data.anteckning = txt(kropp.anteckning, 300);
+    if (!Object.keys(data).length) throw fel(400, 'Inget att ändra');
+    uppdatera('liftkort', id, data);
+    svar(res, 200, en('SELECT * FROM liftkort WHERE id=?', id));
+  }),
+
+  rutt('GET', '/api/liftkort/artiklar', '@liftkort', ({ res }) =>
+    svar(res, 200, alla("SELECT * FROM artikel WHERE kategori='liftkort' AND aktiv=1 ORDER BY ordning, namn"))
+  ),
+
+  // --- Svepet -------------------------------------------------------------
+  rutt('GET', '/api/svep', '@liftkort', ({ res, fraga }) =>
+    svar(res, 200, alla(
+      `SELECT s.*, m.namn AS av_namn,
+              (SELECT count(DISTINCT coalesce(b.skipass_id, b.kod)) FROM blipp b WHERE b.svep_id=s.id) AS kontrollerade,
+              (SELECT count(DISTINCT coalesce(b.skipass_id, b.kod)) FROM blipp b
+                WHERE b.svep_id=s.id AND b.resultat<>'giltigt') AS utan
+         FROM svep s LEFT JOIN medlem m ON m.id=s.av_id
+        WHERE (?='' OR s.datum=?) ORDER BY s.startat DESC LIMIT 60`,
+      txt(fraga.get('datum'), 10) || '', txt(fraga.get('datum'), 10) || ''
+    ))
+  ),
+
+  rutt('GET', '/api/svep/:id', '@liftkort', ({ res, param }) => {
+    const s = svepLage(heltal(param.id));
+    if (!s) throw fel(404, 'Svepet finns inte');
+    svar(res, 200, s);
+  }),
+
+  rutt('POST', '/api/svep', '@liftkort', ({ res, kropp, medlem }) => {
+    // Ett pågående svep per person återanvänds i stället för att starta ett
+    // nytt. Telefonen tappar nätet mitt i kön, appen laddas om, och utan
+    // det här blir kontrollen två halva svep som ingen kan läsa ihop.
+    const pagaende = en(
+      'SELECT * FROM svep WHERE av_id=? AND avslutat IS NULL AND datum=? ORDER BY id DESC',
+      medlem.id, idag()
+    );
+    if (pagaende) return svar(res, 200, svepLage(pagaende.id));
+    const id = spara('svep', {
+      namn: txt(kropp.namn, 80),
+      plats: txt(kropp.plats, 60),
+      av_id: medlem.id,
+    });
+    svar(res, 201, svepLage(id));
+  }),
+
+  rutt('PATCH', '/api/svep/:id', '@liftkort', ({ res, param, kropp }) => {
+    const id = heltal(param.id);
+    const s = en('SELECT * FROM svep WHERE id=?', id);
+    if (!s) throw fel(404, 'Svepet finns inte');
+    const data = {};
+    if (kropp.namn !== undefined) data.namn = txt(kropp.namn, 80);
+    if (kropp.plats !== undefined) data.plats = txt(kropp.plats, 60);
+    if (kropp.avsluta) data.avslutat = s.avslutat || nu();
+    if (!Object.keys(data).length) throw fel(400, 'Inget att ändra');
+    uppdatera('svep', id, data);
+    svar(res, 200, svepLage(id));
+  }),
+
+  // --- Blippet ------------------------------------------------------------
+  rutt('POST', '/api/blipp', '@liftkort', ({ res, kropp, medlem }) => {
+    if (kropp.svep_id && !en('SELECT id FROM svep WHERE id=?', heltal(kropp.svep_id)))
+      throw fel(400, 'Svepet finns inte');
+    svar(res, 200, blippa({
+      kod: kropp.kod,
+      svep_id: kropp.svep_id,
+      metod: kropp.metod,
+      plats: kropp.plats,
+      av: medlem,
+    }));
+  }),
+];

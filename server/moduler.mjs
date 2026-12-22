@@ -44,6 +44,7 @@ import { rutter as kontroll } from './api/kontroll.mjs';
 import { rutter as enheter } from './api/enheter.mjs';
 import { rutter as givare } from './api/givare.mjs';
 import { rutter as karta } from './api/karta.mjs';
+import { rutter as skipass } from './api/skipass.mjs';
 
 // Rutterna kopplas på metadatan i moduldata.mjs. Lägg till modulen där,
 // och dess rutter här.
@@ -66,6 +67,7 @@ const RUTTER = {
   snoplan: snoplan,
   ekonomi: [...bokforing, ...planbok],
   kiosk: fik,
+  liftkort: skipass,
   uthyrning: uthyrning,
   traning: traning,
   utlagg: utlagg,
