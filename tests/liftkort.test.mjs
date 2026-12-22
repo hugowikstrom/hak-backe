@@ -630,3 +630,113 @@ test('utan Swish-nummer ber sidan inte gästen swisha till ingen', async () => {
   // I testmiljön finns inget nummer satt, och då ska fältet vara tomt.
   assert.equal(kort.swish, publik.swish);
 });
+
+// ---------------------------------------------------------------------------
+// Mitt eget kort
+// ---------------------------------------------------------------------------
+
+test('medlemmen ser sina egna kort utan att ha någon behörighet', async () => {
+  const nils = db.en("SELECT id FROM medlem WHERE anvandarnamn='nils'").id;
+  const p = await ok('POST', '/api/skipass', { kod: 'MITT-0001', medlem_id: nils });
+  await ok('POST', `/api/skipass/${p.id}/liftkort`, { artikel_id: SASONG, betalsatt: 'swish' });
+
+  await loggaIn('nils');
+  const mina = await ok('GET', '/api/mitt/liftkort');
+  assert.equal(mina.length, 1);
+  assert.equal(mina[0].kod, 'MITT0001');
+  assert.equal(mina[0].liftkort[0].namn, 'Säsongskort');
+  await loggaIn('kim');
+});
+
+test('medlemmen ser INTE någon annans kort', async () => {
+  // Ett misstag i filtret här läcker hela klubbens kort till vem som helst.
+  await ok('POST', '/api/skipass', { kod: 'ANNANS-0001', innehavare: 'Någon Annan' });
+  await loggaIn('nils');
+  const mina = await ok('GET', '/api/mitt/liftkort');
+  assert.ok(!mina.some((k) => k.kod === 'ANNANS0001'), mina.map((k) => k.kod).join(','));
+  await loggaIn('kim');
+});
+
+test('ett tappat säsongskort flyttas till ett nytt kort', async () => {
+  // Flera tusen kronor ska inte gå förlorade för att plastbiten ligger i
+  // en snödriva.
+  const gammalt = await ok('POST', '/api/skipass', { kod: 'TAPPAT-01', innehavare: 'Tappar Tappsson' });
+  await ok('POST', `/api/skipass/${gammalt.id}/liftkort`, { artikel_id: SASONG, betalsatt: 'swish' });
+
+  const r = await ok('POST', `/api/skipass/${gammalt.id}/flytta`, { till_kod: 'NYTT-01' });
+  assert.equal(r.flyttade, 1);
+  assert.equal(r.till.liftkort.length, 1);
+  assert.equal(r.till.namn, 'Tappar Tappsson', 'innehavaren följer med');
+
+  // Det nya kortet går, det gamla gör det inte.
+  assert.equal((await ok('POST', '/api/blipp', { kod: 'NYTT-01' })).resultat, 'giltigt');
+  assert.equal((await ok('POST', '/api/blipp', { kod: 'TAPPAT-01' })).resultat, 'sparrat');
+});
+
+test('giltigheten finns aldrig på två kort samtidigt', async () => {
+  // Annars åker den som hittar det gamla kortet gratis.
+  const g = await ok('POST', '/api/skipass', { kod: 'TAPPAT-02' });
+  await ok('POST', `/api/skipass/${g.id}/liftkort`, { artikel_id: DAGKORT, betalsatt: 'swish' });
+  await ok('POST', `/api/skipass/${g.id}/flytta`, { till_kod: 'NYTT-02' });
+  assert.equal(db.en('SELECT count(*) AS n FROM liftkort WHERE skipass_id=?', g.id).n, 0);
+  assert.equal(db.en("SELECT status FROM skipass WHERE kod='TAPPAT02'").status, 'forlorat');
+});
+
+test('ett kort utan giltiga liftkort går inte att flytta', async () => {
+  const tomt = await ok('POST', '/api/skipass', { kod: 'TOMFLYTT-1' });
+  assert.equal((await anrop('POST', `/api/skipass/${tomt.id}/flytta`, { till_kod: 'NYTT-03' })).status, 400);
+});
+
+test('en liftvärd får inte flytta betalt värde', async () => {
+  // Att flytta ett säsongskort är att flytta flera tusen kronor. Det hör
+  // till kassan, och det ska gå att följa vem som gjorde det.
+  const g = await ok('POST', '/api/skipass', { kod: 'TAPPAT-03' });
+  await ok('POST', `/api/skipass/${g.id}/liftkort`, { artikel_id: DAGKORT, betalsatt: 'swish' });
+  await loggaIn('lia');
+  assert.equal((await anrop('POST', `/api/skipass/${g.id}/flytta`, { till_kod: 'NYTT-04' })).status, 403);
+  await loggaIn('kim');
+});
+
+// ---------------------------------------------------------------------------
+// Rapporten
+// ---------------------------------------------------------------------------
+
+test('rapporten räknar läckaget på det som faktiskt kontrollerats', async () => {
+  // Spätt över hela säsongen hade andelen sett lugn ut för att ingen svepte.
+  const r = await ok('GET', `/api/liftkort/rapport?fran=${dag(-30)}&till=${dag(0)}`);
+  assert.ok(r.kontroll.kontrollerade > 0, 'det har svepts i testet');
+  const vantad = Math.round((r.kontroll.utan / r.kontroll.kontrollerade) * 100);
+  assert.equal(r.kontroll.andel_utan, vantad);
+});
+
+test('en period utan svep ger ingen andel, inte noll procent', async () => {
+  // Noll procent läser som "inget läckage". Ingen kontroll är inte samma
+  // sak som ingen smitning.
+  const r = await ok('GET', `/api/liftkort/rapport?fran=${dag(-400)}&till=${dag(-390)}`);
+  assert.equal(r.kontroll.svep, 0);
+  assert.equal(r.kontroll.andel_utan, null);
+});
+
+test('rapporten visar vad som sålts och vad som inte kvitterats', async () => {
+  const r = await ok('GET', `/api/liftkort/rapport?fran=${dag(-30)}&till=${dag(0)}`);
+  assert.ok(r.sammanlagt.antal > 0);
+  assert.ok(r.sammanlagt.belopp_ore > 0);
+  assert.ok(r.sammanlagt.okvitterade > 0, 'gästköpen i testet är okvitterade');
+  // Återköpta kort ska inte räknas som intäkt.
+  const summa = r.salt.reduce((a, x) => a + x.antal, 0);
+  assert.equal(summa, r.sammanlagt.antal);
+});
+
+test('rapporten lyfter fram blippar där telefonen sa något annat än servern', async () => {
+  // Det är de gånger kontrollen och verkligheten gled isär, och de ska
+  // gå att läsa en och en.
+  const r = await ok('GET', `/api/liftkort/rapport?fran=${dag(-30)}&till=${dag(0)}`);
+  const avvik = r.avvikande.find((a) => a.kod === 'OFF0010');
+  assert.ok(avvik, 'den kända avvikelsen ska finnas med');
+  assert.equal(avvik.resultat, 'sparrat');
+  assert.equal(avvik.lokalt_resultat, 'giltigt');
+});
+
+test('ett bakvänt datumspann vägras i stället för att ge tomt', async () => {
+  assert.equal((await anrop('GET', `/api/liftkort/rapport?fran=${dag(0)}&till=${dag(-5)}`)).status, 400);
+});

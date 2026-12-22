@@ -10,7 +10,7 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import { useJag } from '../app.jsx';
-import { Bricka, Kort, Lada, Text, Tomt, Val, useHamta, useNotis, Vanta } from '../delar/bitar.jsx';
+import { Bricka, Kort, Lada, Nyckeltal, Text, Tomt, Val, useHamta, useNotis, Vanta } from '../delar/bitar.jsx';
 import { Tabell } from '../delar/tabell.jsx';
 
 const kronor = (ore) => `${(ore / 100).toLocaleString('sv-SE')} kr`;
@@ -87,6 +87,8 @@ export function Liftkort() {
         )}
       </Kort>
 
+      <Rapport />
+
       <Kort titel="Kontrollsvep" undertext="Vad svepen i backen visat">
         {svep.laddar ? (
           <Vanta />
@@ -153,6 +155,99 @@ export function Liftkort() {
   );
 }
 
+/**
+ * Bär gateless?
+ *
+ * Det är den enda frågan rapporten finns för: vad som sålts, och hur mycket
+ * kontrollerna visar att det läcker. Andelen räknas på de personer som
+ * faktiskt kontrollerats – spätt över hela säsongen hade den sett lugn ut
+ * för att ingen svepte.
+ */
+function Rapport() {
+  const [dagar, sattDagar] = useState(30);
+  const { data, laddar } = useHamta(
+    () => api.hamta(`/api/liftkort/rapport?fran=${franDagar(dagar)}`),
+    [dagar]
+  );
+
+  if (laddar && !data) return null;
+  if (!data) return null;
+  const k = data.kontroll;
+
+  return (
+    <Kort
+      titel="Bär gateless?"
+      undertext={`${data.fran} – ${data.till}`}
+      verktyg={
+        <>
+          {[7, 30, 90].map((d) => (
+            <button key={d} className={d === dagar ? 'primar' : ''} onClick={() => sattDagar(d)}>
+              {d} d
+            </button>
+          ))}
+        </>
+      }
+    >
+      <div className="rad gap-16 hopp">
+        <Nyckeltal etikett="Sålda liftkort" varde={data.sammanlagt.antal} />
+        <Nyckeltal etikett="Intäkt" varde={kronor(data.sammanlagt.belopp_ore)} />
+        <Nyckeltal etikett="Svep" varde={k.svep} />
+        <Nyckeltal etikett="Kontrollerade" varde={k.kontrollerade} />
+        {/* Ingen kontroll är inte samma sak som ingen smitning. Därför ett
+            streck och inte en nolla när inget svepts. */}
+        <Nyckeltal
+          etikett="Utan giltigt"
+          varde={k.andel_utan == null ? '–' : `${k.andel_utan} %`}
+          farg={k.andel_utan == null ? undefined : k.andel_utan > 10 ? 'fara' : 'ok'}
+        />
+      </div>
+
+      {k.andel_utan == null && (
+        <p className="svag liten">Inga svep i perioden. Utan kontroll går läckaget inte att veta.</p>
+      )}
+      {data.sammanlagt.okvitterade > 0 && (
+        <p className="svag liten">
+          {data.sammanlagt.okvitterade} gästköpta liftkort har en betalning som ingen kvitterat.
+        </p>
+      )}
+
+      {!!data.avvikande.length && (
+        <>
+          <h4>Där telefonen och servern sa olika</h4>
+          <p className="svag liten">
+            Blippar som gjordes utan täckning och som servern dömt om efteråt. Kontrollanten agerade på
+            det vänstra beskedet.
+          </p>
+          <Tabell
+            rader={data.avvikande}
+            nyckel={(r) => `${r.tid}${r.kod}`}
+            maxhojd="24vh"
+            kolumner={[
+              { falt: 'tid', rubrik: 'Tid', visa: (r) => r.tid.slice(0, 16) },
+              { falt: 'kod', rubrik: 'Kort' },
+              {
+                falt: 'lokalt_resultat', rubrik: 'I kön',
+                visa: (r) => <Bricka farg={RESULTATFARG[r.lokalt_resultat]}>{RESULTATTEXT[r.lokalt_resultat]}</Bricka>,
+              },
+              {
+                falt: 'resultat', rubrik: 'Enligt servern',
+                visa: (r) => <Bricka farg={RESULTATFARG[r.resultat]}>{RESULTATTEXT[r.resultat]}</Bricka>,
+              },
+            ]}
+          />
+        </>
+      )}
+    </Kort>
+  );
+}
+
+/** Datumet n dagar tillbaka, i lokal tid. */
+function franDagar(n) {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return d.toLocaleDateString('sv-SE');
+}
+
 function NyttKort({ stang, klar }) {
   const notis = useNotis();
   const [kod, sattKod] = useState('');
@@ -194,12 +289,36 @@ function NyttKort({ stang, klar }) {
 
 function Kortlada({ pass, farSalja, stang, uppdatera, salj }) {
   const notis = useNotis();
+  const [flyttar, sattFlyttar] = useState(false);
+  const [tillKod, sattTillKod] = useState('');
   const giltiga = (pass.liftkort || []).filter((k) => k.status === 'giltigt');
+
+  const flytta = async () => {
+    try {
+      const r = await api.skapa(`/api/skipass/${pass.id}/flytta`, { till_kod: tillKod });
+      sattFlyttar(false);
+      sattTillKod('');
+      await uppdatera();
+      notis(`${r.flyttade} liftkort flyttade till ${r.till.kod}`, 'ok');
+    } catch (e) {
+      notis(e.message, 'fel');
+    }
+  };
 
   const satt = async (data) => {
     try {
       await api.andra(`/api/skipass/${pass.id}`, data);
       await uppdatera();
+    } catch (e) {
+      notis(e.message, 'fel');
+    }
+  };
+
+  const kvittera = async (k) => {
+    try {
+      await api.andra(`/api/liftkort/${k.id}`, { betalning: 'bekraftad' });
+      await uppdatera();
+      notis(`${k.namn} är kvitterad som betald`, 'ok');
     } catch (e) {
       notis(e.message, 'fel');
     }
@@ -236,6 +355,12 @@ function Kortlada({ pass, farSalja, stang, uppdatera, salj }) {
         )}
         {pass.status === 'aktivt' ? (
           <>
+            {/* Flytten finns för att ett tappat säsongskort är flera tusen
+                kronor. Utan en väg i systemet blir alternativet att någon
+                ändrar i databasen för hand. */}
+            {farSalja && giltiga.length > 0 && (
+              <button onClick={() => sattFlyttar((v) => !v)}>Flytta till nytt kort</button>
+            )}
             <button onClick={() => satt({ status: 'sparrat' })}>Spärra kortet</button>
             <button onClick={() => satt({ status: 'forlorat' })}>Anmäl förlorat</button>
           </>
@@ -243,6 +368,18 @@ function Kortlada({ pass, farSalja, stang, uppdatera, salj }) {
           <button onClick={() => satt({ status: 'aktivt' })}>Häv spärren</button>
         )}
       </div>
+
+      {flyttar && (
+        <div className="kort" style={{ marginTop: 10 }}>
+          <Text etikett="Nytt kortnummer" varde={tillKod} satt={sattTillKod} autoFocus
+            placeholder="Koden på det nya kortet" />
+          <p className="svag liten">
+            {giltiga.length} giltiga liftkort flyttas hit, och {pass.kod} anmäls förlorat i samma steg –
+            annars går det att åka på båda.
+          </p>
+          <button className="primar" onClick={flytta} disabled={!tillKod.trim()}>Flytta</button>
+        </div>
+      )}
 
       <h4>Liftkort på kortet</h4>
       {!pass.liftkort?.length ? (
@@ -259,6 +396,17 @@ function Kortlada({ pass, farSalja, stang, uppdatera, salj }) {
               visa: (k) => (k.klipp_kvar == null ? <span className="svag">–</span> : k.klipp_kvar),
             },
             { falt: 'pris_ore', rubrik: 'Pris', sifra: true, visa: (k) => kronor(k.pris_ore) },
+            {
+              falt: 'betalning', rubrik: 'Betalning',
+              visa: (k) =>
+                k.betalning === 'uppgiven' ? (
+                  <button className="tom" onClick={() => kvittera(k)} title="Kvittera att pengarna kommit">
+                    <Bricka farg="varning">uppgiven</Bricka>
+                  </button>
+                ) : (
+                  <Bricka farg="ok">kvitterad</Bricka>
+                ),
+            },
             {
               falt: 'status', rubrik: '',
               sortlos: true,

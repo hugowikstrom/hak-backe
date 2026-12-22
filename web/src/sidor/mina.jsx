@@ -53,6 +53,47 @@ function Mittilltrade({ jag }) {
   );
 }
 
+/**
+ * Mina liftkort.
+ *
+ * Svarar på en enda fråga: gäller mitt kort, och till när? Ingen historik
+ * över var jag blippat – en medlemssida ska inte vara ett rörelseregister
+ * över den som läser den.
+ */
+function MittLiftkort() {
+  const { data, laddar } = useHamta(() => api.hamta('/api/mitt/liftkort'));
+  if (laddar || !data?.length) return null;
+  const idag = new Date().toLocaleDateString('sv-SE');
+  return (
+    <Kort titel="Mina liftkort" undertext="Korten du har och vad som gäller på dem">
+      {data.map((p) => {
+        const giltiga = p.liftkort.filter((k) => k.status === 'giltigt' && k.giltig_till.slice(0, 10) >= idag);
+        return (
+          <div key={p.id} className="rad" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+            <div>
+              <strong style={{ fontFamily: 'var(--mono)' }}>{p.kod}</strong>
+              <div className="liten svag">
+                {giltiga.length
+                  ? giltiga
+                      .map((k) =>
+                        `${k.namn} till ${k.giltig_till.slice(0, 10)}` +
+                        (k.klipp_kvar != null ? ` · ${k.klipp_kvar} klipp kvar` : '') +
+                        (k.betalning === 'uppgiven' ? ' · betalningen är inte kvitterad' : '')
+                      )
+                      .join(' · ')
+                  : 'Inget giltigt liftkort'}
+              </div>
+            </div>
+            <Bricka farg={p.status === 'aktivt' ? (giltiga.length ? 'ok' : 'varning') : 'fara'}>
+              {p.status === 'aktivt' ? (giltiga.length ? 'gäller' : 'tomt') : p.status}
+            </Bricka>
+          </div>
+        );
+      })}
+    </Kort>
+  );
+}
+
 export function Mina() {
   const jag = useJag();
   const notis = useNotis();
@@ -89,6 +130,7 @@ export function Mina() {
       </div>
 
       <div className="rutor bred">
+        <MittLiftkort />
         <Mittilltrade jag={jag} />
         <Kort titel="Säsongens kvot">
           {lage.undantagen ? (

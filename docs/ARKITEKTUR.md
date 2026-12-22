@@ -1320,6 +1320,46 @@ svep som i efterhand skriver om vad kontrollanten såg är inget protokoll.
 Kolumnen fylls bara när domarna avviker. Står telefonens besked på varje rad
 blir den brus i stället för en signal man tittar på.
 
+### Mitt eget kort, och kortet som tappats
+
+`GET /api/mitt/liftkort` kräver ingen behörighet. Att se sitt eget kort är
+inte en administrativ rättighet utan att se vad man själv betalat för.
+Filtret går hårt på `medlem_id` och inget annat – ett misstag där läcker
+klubbens kort till vem som helst.
+
+Sidan visar **om kortet gäller och till när**, och ingenting om var man
+blippat. En medlemssida ska inte vara ett rörelseregister över den som läser
+den.
+
+`POST /api/skipass/:id/flytta` flyttar giltigheterna från ett tappat kort
+till ett nytt. Ett säsongskort är flera tusen kronor, och att behöva köpa
+ett nytt för att plastbiten ligger i en snödriva är inte en regel någon klubb
+vill ha – utan en väg i systemet blir alternativet att någon ändrar i
+databasen för hand.
+
+Det gamla kortet **spärras i samma transaktion**. Annars finns giltigheten på
+två kort under tiden däremellan, och den som hittar det gamla åker gratis.
+Kräver `kassa`: det är betalt värde som flyttas, och det ska gå att följa vem
+som flyttade det.
+
+### Bär gateless?
+
+Det är den enda frågan rapporten finns för. `GET /api/liftkort/rapport` ger
+vad som sålts, vad som inte kvitterats, och vad kontrollerna visat.
+
+Två val värda att säga rakt ut:
+
+**Andelen räknas på kontrollerade personer, inte på blippar, och bara på de
+dagar det faktiskt svepts.** Spätt över hela säsongen hade talet sett lugnt
+ut för att ingen kontrollerat.
+
+**En period utan svep ger inget tal, inte noll procent.** Noll läser som
+"inget läckage", och ingen kontroll är inte samma sak som ingen smitning.
+
+Rapporten lyfter också fram de blippar där telefonen sa något annat än
+servern. De är få och värda att läsa en och en: det är de gånger kontrollen
+och verkligheten gled isär.
+
 ### Var kontrollen görs
 
 I mobilappen, under fliken **Svep**. Egen flik och inte gömd under Pass:

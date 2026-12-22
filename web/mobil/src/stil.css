@@ -731,3 +731,7 @@ input[type='checkbox'] { width: 24px; height: 24px; min-height: 0; accent-color:
 :root[data-tema='ljust'] .blippsvar.ok { background: #e6f6ec; color: #14532d; }
 :root[data-tema='ljust'] .blippsvar.nej { background: #fdecea; color: #7f1d1d; }
 :root[data-tema='ljust'] .blippsvar.varning { background: #fdf6e3; color: #713f12; }
+
+/* Kortkoden. Kortet kan ligga hemma; då är telefonen det man har att visa. */
+.liftkod { font-family: var(--mono, monospace); font-weight: 700; letter-spacing: .06em; }
+.liftkod.liten { font-size: 0.95rem; }

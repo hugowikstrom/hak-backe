@@ -14,6 +14,56 @@ import { Bricka, Post, Tomt, useHamta, useNotis, Vanta } from '../delar.jsx';
 
 const DAGNAMN = ['söndag', 'måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag'];
 
+/**
+ * Mitt liftkort.
+ *
+ * Svarar på en enda fråga: gäller mitt kort, och till när? Koden står i
+ * monospace och stor nog att visas upp – kortet kan ligga hemma, och då är
+ * telefonen det man har.
+ *
+ * Ingen historik över var jag blippat. En medlemssida ska inte vara ett
+ * rörelseregister över den som läser den.
+ */
+function MittLiftkort() {
+  const kort = useHamta(() => api.hamta('/api/mitt/liftkort'));
+  const rader = kort.data || [];
+  if (kort.laddar || !rader.length) return null;
+  const idag = new Date().toLocaleDateString('sv-SE');
+  return (
+    <section className="kort">
+      <header><h2>Mitt liftkort</h2></header>
+      <div className="lista">
+        {rader.map((p) => {
+          const giltiga = p.liftkort.filter(
+            (k) => k.status === 'giltigt' && k.giltig_till.slice(0, 10) >= idag
+          );
+          return (
+            <div key={p.id} className="passrad">
+              <div>
+                <div className="liftkod liten">{p.kod}</div>
+                <div className="liten svag">
+                  {giltiga.length
+                    ? giltiga
+                        .map((k) =>
+                          `${k.namn} till ${k.giltig_till.slice(0, 10)}` +
+                          (k.klipp_kvar != null ? ` · ${k.klipp_kvar} klipp kvar` : '') +
+                          (k.betalning === 'uppgiven' ? ' · betalningen är inte kvitterad' : '')
+                        )
+                        .join(' · ')
+                    : 'Inget giltigt liftkort'}
+                </div>
+              </div>
+              <Bricka farg={p.status !== 'aktivt' ? 'fara' : giltiga.length ? 'ok' : 'varning'}>
+                {p.status !== 'aktivt' ? p.status : giltiga.length ? 'gäller' : 'tomt'}
+              </Bricka>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 /** "i kväll 22:00", "i morgon 09:00", "tisdag 14 dec 09:00". */
 function nar(pass, nu) {
   const d = new Date(`${pass.datum}T12:00:00`);
@@ -169,6 +219,9 @@ export function Mitt() {
           </span>
         </button>
       )}
+
+      {/* ---- Mitt liftkort ---- */}
+      <MittLiftkort />
 
       {/* ---- Ronderna som hör till passet ---- */}
       {!!ronder.length && (

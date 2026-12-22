@@ -289,6 +289,152 @@ export function gastkop({ artikel_id, mobil }) {
   });
 }
 
+/**
+ * Liftkortens utfall över en period.
+ *
+ * Frågan rapporten finns för är en enda: **bär gateless?** Alltså vad som
+ * sålts, och hur mycket kontrollerna visar att det läcker. Allt annat är
+ * trevligt att veta.
+ *
+ * Läckaget räknas på kontrollerade personer och inte på blippar, och bara
+ * på de dagar det faktiskt svepts. Att dela ut andelen över hela säsongen
+ * hade gett ett tal som ser lugnt ut för att ingen kontrollerat.
+ */
+export function liftrapport({ fran, till }) {
+  const f = `${fran} 00:00:00`;
+  const t = `${till} 23:59:59`;
+
+  const salt = alla(
+    `SELECT substr(k.skapad,1,10) AS datum, k.slag,
+            count(*) AS antal, sum(k.pris_ore) AS belopp_ore,
+            sum(CASE WHEN k.betalning='uppgiven' THEN 1 ELSE 0 END) AS okvitterade
+       FROM liftkort k
+      WHERE k.skapad BETWEEN ? AND ? AND k.status <> 'aterkopt'
+      GROUP BY datum, k.slag ORDER BY datum`,
+    f, t
+  );
+
+  const svepen = alla(
+    `SELECT s.id, s.datum, s.plats, m.namn AS av_namn, s.startat, s.avslutat
+       FROM svep s LEFT JOIN medlem m ON m.id=s.av_id
+      WHERE s.datum BETWEEN ? AND ? ORDER BY s.datum, s.startat`,
+    fran, till
+  ).map((s) => {
+    const l = svepLage(s.id);
+    return { ...s, kontrollerade: l.kontrollerade, utan: l.utan, andel_utan: l.andel_utan, summa: l.summa };
+  });
+
+  const kontrollerade = svepen.reduce((a, s) => a + s.kontrollerade, 0);
+  const utan = svepen.reduce((a, s) => a + s.utan, 0);
+
+  // Blippar där telefonen sa något annat än servern. Få, och värda att
+  // läsa en och en: de är de gånger kontrollen och verkligheten gled isär.
+  const avvikande = alla(
+    `SELECT b.tid, b.kod, b.resultat, b.lokalt_resultat, s.kod AS passkod
+       FROM blipp b LEFT JOIN skipass s ON s.id=b.skipass_id
+      WHERE b.lokalt_resultat IS NOT NULL AND b.tid BETWEEN ? AND ?
+      ORDER BY b.tid DESC LIMIT 50`,
+    f, t
+  );
+
+  return {
+    fran,
+    till,
+    salt,
+    sammanlagt: {
+      antal: salt.reduce((a, r) => a + r.antal, 0),
+      belopp_ore: salt.reduce((a, r) => a + r.belopp_ore, 0),
+      okvitterade: salt.reduce((a, r) => a + r.okvitterade, 0),
+    },
+    svepen,
+    kontroll: {
+      svep: svepen.length,
+      dagar: new Set(svepen.map((s) => s.datum)).size,
+      kontrollerade,
+      utan,
+      // Andelen räknas på det som faktiskt kontrollerats. Spätt över hela
+      // säsongen hade den sett lugn ut för att ingen svepte.
+      andel_utan: kontrollerade ? Math.round((utan / kontrollerade) * 100) : null,
+    },
+    avvikande,
+  };
+}
+
+/**
+ * Flyttar giltigheterna från ett tappat kort till ett nytt.
+ *
+ * Ett säsongskort är flera tusen kronor. Att behöva köpa ett nytt för att
+ * plastbiten ligger i en snödriva är inte en regel någon klubb vill ha, och
+ * utan en väg i systemet blir alternativet att någon ändrar i databasen för
+ * hand.
+ *
+ * Det gamla kortet spärras i samma transaktion. Annars finns giltigheten på
+ * två kort under tiden däremellan, och den som hittar det gamla åker gratis.
+ *
+ * Kräver `kassa`: det är betalt värde som flyttas, och det ska gå att följa
+ * i efterhand vem som flyttade det.
+ */
+export function flyttaKort({ fran_id, till_kod, av }) {
+  const fran = en('SELECT * FROM skipass WHERE id=?', heltal(fran_id));
+  if (!fran) throw fel(404, 'Kortet finns inte');
+  const { id: till_id } = sakerstallKort({ kod: till_kod, av });
+  if (till_id === fran.id) throw fel(400, 'Det är samma kort');
+  const till = en('SELECT * FROM skipass WHERE id=?', till_id);
+  if (till.status !== 'aktivt') throw fel(409, 'Det nya kortet är spärrat');
+
+  const attFlytta = liftkortFor(fran.id).filter((k) => k.status === 'giltigt');
+  if (!attFlytta.length) throw fel(400, 'Kortet har inga giltiga liftkort att flytta');
+
+  transaktion(() => {
+    for (const k of attFlytta)
+      uppdatera('liftkort', k.id, {
+        skipass_id: till_id,
+        anteckning: [k.anteckning, `Flyttat från ${fran.kod} ${nu().slice(0, 16)}`]
+          .filter(Boolean)
+          .join(' · '),
+      });
+    // Innehavaren följer med: det är samma person som tappat kortet.
+    uppdatera('skipass', till_id, {
+      medlem_id: till.medlem_id ?? fran.medlem_id,
+      innehavare: till.innehavare ?? fran.innehavare,
+    });
+    uppdatera('skipass', fran.id, {
+      status: 'forlorat',
+      anteckning: [fran.anteckning, `Ersatt av ${till.kod} ${nu().slice(0, 16)}`]
+        .filter(Boolean)
+        .join(' · '),
+    });
+  });
+  return { fran: hamtaPass(fran.id), till: hamtaPass(till_id), flyttade: attFlytta.length };
+}
+
+/**
+ * Medlemmens egna kort.
+ *
+ * Ingen behörighet krävs: att se sitt eget kort är inte en administrativ
+ * rättighet utan att se vad man själv betalat för. Därför filtrerat hårt på
+ * medlem_id och inget annat – ett misstag här läcker andras kort.
+ */
+export function mittLiftkort(medlem_id) {
+  const kort = alla('SELECT * FROM skipass WHERE medlem_id=? ORDER BY id DESC', medlem_id);
+  return kort.map((p) => ({
+    id: p.id,
+    kod: p.kod,
+    status: p.status,
+    liftkort: liftkortFor(p.id).map((k) => ({
+      id: k.id, namn: k.namn, slag: k.slag, status: k.status, betalning: k.betalning,
+      giltig_fran: k.giltig_fran, giltig_till: k.giltig_till, klipp_kvar: k.klipp_kvar,
+      pris_ore: k.pris_ore,
+    })),
+    // Bara de egna blippen, och bara de senaste: sidan ska svara på
+    // "gäller mitt kort?" och inte vara ett rörelseregister över en person.
+    senaste_blipp: en(
+      'SELECT tid, resultat FROM blipp WHERE skipass_id=? ORDER BY tid DESC LIMIT 1',
+      p.id
+    ),
+  }));
+}
+
 /** Gästens vy av sitt eget kort. Inga uppgifter om någon annan. */
 export function gastkort(kod) {
   const pass = passMedKod(kod);
@@ -544,6 +690,10 @@ export const rutter = [
     }))
   ),
 
+  rutt('POST', '/api/skipass/:id/flytta', '@kassa', ({ res, param, kropp, medlem }) =>
+    svar(res, 200, flyttaKort({ fran_id: param.id, till_kod: kropp.till_kod, av: medlem }))
+  ),
+
   // Ett sålt liftkort tas inte bort, det spärras. Raden är underlag till en
   // order som finns i bokföringen, och underlag som försvinner är ingen
   // rättelse utan ett hål.
@@ -614,6 +764,21 @@ export const rutter = [
     uppdatera('svep', id, data);
     svar(res, 200, svepLage(id));
   }),
+
+  // --- Rapporten ------------------------------------------------------------
+  rutt('GET', '/api/liftkort/rapport', '@liftkort', ({ res, fraga }) => {
+    const till = txt(fraga.get('till'), 10) || idag();
+    const fran = txt(fraga.get('fran'), 10) || plusDagar(till, -30);
+    if (fran > till) throw fel(400, 'Från-datumet ligger efter till-datumet');
+    svar(res, 200, liftrapport({ fran, till }));
+  }),
+
+  // --- Mitt eget kort -------------------------------------------------------
+  // Varje medlem, utan behörighet. Att se sitt eget kort är inte en
+  // administrativ rättighet: det är att se vad man själv betalat för.
+  rutt('GET', '/api/mitt/liftkort', 'medlem', ({ res, medlem }) =>
+    svar(res, 200, mittLiftkort(medlem.id))
+  ),
 
   // --- Gästen köper själv ---------------------------------------------------
   // Öppna rutter: en gäst i liftkön har inget konto, och ska inte behöva ett
