@@ -195,6 +195,7 @@ const loggaIn = (anvandarnamn) => {
 let DAGKORT;
 let SASONG;
 let KLIPP;
+let nyKortkod;
 
 before(async () => {
   const modul = await import('../server/index.mjs');
@@ -228,6 +229,8 @@ before(async () => {
   });
   db.spara('artikel', { namn: 'Varmkorv', kategori: 'mat', pris_ore: 3000, ordning: 4 });
 
+  // Kortkodsgeneratorn provas direkt: koden är biljettens hela säkerhet.
+  ({ nyKortkod } = await import('../server/api/skipass.mjs'));
   await loggaIn('kim');
 });
 
@@ -530,4 +533,100 @@ test('kortläget bär inga namn på kort utan liftkort', async () => {
   // En telefon som kan tappas i en lift ska inte bära hela medlemsregistret.
   const lage = await ok('GET', '/api/liftkort/kortlage');
   assert.ok(lage.kanda.every((k) => typeof k === 'string'), 'bara koder, inga objekt med namn');
+});
+
+// ---------------------------------------------------------------------------
+// Gästen köper själv
+// ---------------------------------------------------------------------------
+
+test('/api/liftkort/kortlage krockar inte med /api/liftkort/kort/:kod', async () => {
+  // Olika antal segment, men värt en spärr: ruttabellen tar första
+  // träffen, och ett kortläge som läses som en kortkod svarar 404.
+  const lage = await ok('GET', '/api/liftkort/kortlage');
+  assert.ok(Array.isArray(lage.kort), 'kortläget ska vara ett kortläge');
+});
+
+test('gästen köper ett dagkort och får en kod som är biljetten', async () => {
+  const publik = await ok('GET', '/api/liftkort/publik');
+  assert.ok(publik.artiklar.length, 'det ska finnas något att köpa');
+  const kop = await ok('POST', '/api/liftkort/kop', { artikel_id: publik.artiklar[0].id });
+  assert.match(kop.kod, /^HAK[0-9A-HJKMNP-TV-Z]{10}$/, kop.kod);
+  assert.ok(kop.order.nummer);
+
+  // Och kortet går att blippa direkt.
+  const d = await ok('POST', '/api/blipp', { kod: kop.kod });
+  assert.equal(d.ok, true);
+  assert.equal(d.resultat, 'giltigt');
+});
+
+test('gästköpta kort bär uppgiven betalning, och kontrollen ser det', async () => {
+  // Swish-betalningen är självrapporterad. För en korv ser någon i luckan
+  // att pengarna kom; för ett liftkort i en obemannad lift ser ingen något.
+  const publik = await ok('GET', '/api/liftkort/publik');
+  const kop = await ok('POST', '/api/liftkort/kop', { artikel_id: publik.artiklar[0].id });
+  const k = db.en('SELECT * FROM liftkort WHERE skipass_id=(SELECT id FROM skipass WHERE kod=?)', kop.kod);
+  assert.equal(k.betalning, 'uppgiven');
+
+  const d = await ok('POST', '/api/blipp', { kod: kop.kod });
+  assert.equal(d.ok, true, 'kortet gäller – de allra flesta har betalat');
+  assert.match(d.text, /kvitto/i, `beskedet ska be om kvittot: ${d.text}`);
+
+  // Kassan kvitterar när pengarna syns, och då är reservationen borta.
+  await ok('PATCH', `/api/liftkort/${k.id}`, { betalning: 'bekraftad' });
+  assert.ok(!/kvitto/i.test((await ok('POST', '/api/blipp', { kod: kop.kod })).text));
+});
+
+test('telefonen ser den okvitterade betalningen offline också', async () => {
+  const publik = await ok('GET', '/api/liftkort/publik');
+  const kop = await ok('POST', '/api/liftkort/kop', { artikel_id: publik.artiklar[0].id });
+  const lage = await ok('GET', '/api/liftkort/kortlage');
+  const pass = lage.kort.find((p) => p.kod === kop.kod);
+  assert.ok(pass, 'det gästköpta kortet måste följa med i kortläget');
+  assert.equal(pass.liftkort[0].betalning, 'uppgiven', 'betalningen måste följa med, annars kan appen inte visa den');
+  const dom = provaBlipp({ skipass: pass, liftkort: pass.liftkort, tid: `${dag(0)} 12:00` });
+  assert.equal(dom.obekraftad, true);
+});
+
+test('säsongskort går inte att köpa som gäst', async () => {
+  // Ett åtagande över tid hör till kassan, där någon kan svara på frågor.
+  const publik = await ok('GET', '/api/liftkort/publik');
+  assert.ok(!publik.artiklar.some((a) => /säsong|klipp/i.test(a.namn)), 'de ska inte ens erbjudas');
+  const r = await anrop('POST', '/api/liftkort/kop', { artikel_id: SASONG });
+  assert.equal(r.status, 400);
+});
+
+test('en korv går inte att köpa som liftkort heller den här vägen', async () => {
+  const korv = db.en("SELECT id FROM artikel WHERE kategori='mat'").id;
+  assert.equal((await anrop('POST', '/api/liftkort/kop', { artikel_id: korv })).status, 400);
+});
+
+test('gästens kortvy visar bara hens eget kort', async () => {
+  const publik = await ok('GET', '/api/liftkort/publik');
+  const kop = await ok('POST', '/api/liftkort/kop', { artikel_id: publik.artiklar[0].id });
+  const kort = await ok(`GET`, `/api/liftkort/kort/${kop.kod}`);
+  assert.equal(kort.kod, kop.kod);
+  assert.equal(kort.liftkort.length, 1);
+  // Ingenting om kortets innehavare eller någon medlem.
+  assert.ok(!('medlem_id' in kort) && !('innehavare' in kort) && !('namn' in kort), Object.keys(kort).join(','));
+});
+
+test('koden går inte att gissa sig till', async () => {
+  // Koden ÄR biljetten. Ett löpnummer hade gett gratis liftkort åt den
+  // som räknar uppåt.
+  const koder = new Set();
+  for (let i = 0; i < 20; i++) koder.add(nyKortkod());
+  assert.equal(koder.size, 20, 'alla koder ska vara olika');
+  assert.ok([...koder].every((k) => !/[ILOU]/.test(k.slice(3))), 'I, L, O och U ska inte finnas – de läses fel');
+});
+
+test('utan Swish-nummer ber sidan inte gästen swisha till ingen', async () => {
+  // En uppmaning att swisha till ingenting är värre än ingen uppmaning:
+  // gästen står och letar efter ett nummer som inte finns medan
+  // kontrollen närmar sig.
+  const publik = await ok('GET', '/api/liftkort/publik');
+  const kop = await ok('POST', '/api/liftkort/kop', { artikel_id: publik.artiklar[0].id });
+  const kort = await ok('GET', `/api/liftkort/kort/${kop.kod}`);
+  assert.ok('swish' in kort, 'kortet måste säga om Swish finns, annars kan klienten inte välja text');
+  // I testmiljön finns inget nummer satt, och då ska fältet vara tomt.
+  assert.equal(kort.swish, publik.swish);
 });

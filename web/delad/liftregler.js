@@ -70,12 +70,21 @@ export function provaBlipp({ skipass, liftkort = [], tid, tidigare = [] }) {
   // ligger oanvänt bredvid ett säsongskort.
   const valt = giltiga.sort((a, b) => (a.giltig_till > b.giltig_till ? 1 : -1))[0];
   const redan = tidigare.length > 0;
+  // Gästköpta kort bär en betalning som ingen sett. Kortet gäller – de
+  // allra flesta har betalat – men kontrollanten ska veta att hen kan be
+  // om kvittot. Grönt med en reservation, inte rött.
+  const obekraftad = valt.betalning === 'uppgiven';
   return {
     resultat: 'giltigt',
     ok: true,
     liftkort: valt,
     redan,
-    text: redan ? `${valt.namn} – redan blippad i det här svepet.` : valt.namn,
+    obekraftad,
+    text: redan
+      ? `${valt.namn} – redan blippad i det här svepet.`
+      : obekraftad
+        ? `${valt.namn} – betalningen är inte kvitterad. Be om kvittot.`
+        : valt.namn,
   };
 }
 

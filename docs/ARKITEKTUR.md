@@ -1235,6 +1235,40 @@ bokföringen; ett blipp är ett besked till någon som står i kön. Den som
 sveper behöver inte kunna bokföra, och den som bokför behöver inte stå i
 kön.
 
+### Gästen köper själv – och betalningen är självrapporterad
+
+`/fik/liftkort` i gästklienten: gästen väljer dagkort, får en kod, och den
+koden **är** liftkortet. Inget konto, inget fysiskt kort, ingen som behöver
+stå i en lucka. Det är det som gör gateless möjligt utan bemanning.
+
+Koden är slumpad ur Crockfords alfabet utan I, L, O och U, med `HAK` först.
+Slumpad för att koden är biljetten – ett löpnummer går att gissa, och gissade
+liftkort är gratis liftkort. Utan de fyra bokstäverna för att koden läses upp
+i telefon och skrivs av för hand, och ett O som blir en nolla är ett kort som
+inte finns.
+
+**Swish-betalningen är självrapporterad.** Kunden säger att hen swishat, och
+utan handelsavtal kan servern inte veta något annat – samma sak som gäller
+kioskens ordrar. För en korv ser någon i luckan att pengarna kom. För ett
+liftkort i en obemannad lift ser ingen något alls.
+
+Därför `liftkort.betalning`: `uppgiven` för gästköp, `bekraftad` när kassan
+sålt det eller kvitterat pengarna. Ett `uppgivet` kort **gäller** – de allra
+flesta har betalat – men blippet säger det, och kontrollanten kan be om
+kvittot. Att låta det se ut som ett betalt kort hade gjort kontrollen till
+teater; att neka det hade straffat de ärliga.
+
+Reservationen följer med i kortläget, så att telefonen visar den **offline
+också**. Den fälls i `provaBlipp()` och inte i gränssnittet: den hör till
+domen.
+
+Gästen kan bara köpa **dagkort**. Säsongs- och klippkort är åtaganden över
+tid och hör till kassan, där någon kan svara på frågor.
+
+Saknar klubben Swish-nummer säger sidan "betala i kassan" i stället. En
+uppmaning att swisha till ingenting är värre än ingen uppmaning: gästen står
+och letar efter ett nummer som inte finns medan kontrollen närmar sig.
+
 ### Svepet måste överleva att nätet försvinner
 
 Kontrollen görs i liftkön, och där tappar telefonen täckningen. Ett svep som

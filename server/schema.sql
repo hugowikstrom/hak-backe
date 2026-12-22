@@ -1438,6 +1438,18 @@ CREATE TABLE IF NOT EXISTS liftkort (
   klipp_kvar  INTEGER,                          -- bara klippkort
   status      TEXT NOT NULL DEFAULT 'giltigt',  -- giltigt | sparrat | aterkopt
   pris_ore    INTEGER NOT NULL DEFAULT 0,
+  -- Såld i kassan, eller köpt av gästen själv i mobilen?
+  --
+  -- Swish-betalningen är SJÄLVRAPPORTERAD: kunden säger att hen swishat,
+  -- och utan handelsavtal kan servern inte veta något annat. För en korv
+  -- ser någon i luckan att pengarna kom. För ett liftkort i en obemannad
+  -- lift ser ingen något alls.
+  --
+  -- Därför gäller ett gästköpt kort, men märkt. Kontrollanten ser det i
+  -- svepet och kan be att få se kvittot. Att låta det se ut som ett betalt
+  -- kort hade gjort kontrollen till teater; att neka det hade straffat de
+  -- allra flesta som faktiskt betalat.
+  betalning   TEXT NOT NULL DEFAULT 'bekraftad',  -- bekraftad | uppgiven
   order_id    INTEGER REFERENCES kundorder(id) ON DELETE SET NULL,
   anteckning  TEXT,
   skapad      TEXT NOT NULL DEFAULT (datetime('now')),

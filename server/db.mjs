@@ -134,6 +134,8 @@ function migrera(db) {
     ['blipp', 'kalla', "TEXT NOT NULL DEFAULT 'direkt'"],
     ['blipp', 'lokalt_resultat', 'TEXT'],
     ['blipp', 'lokal_id', 'TEXT'],
+    // Gästköpta liftkort har uppgiven betalning. Se liftkort i schema.sql.
+    ['liftkort', 'betalning', "TEXT NOT NULL DEFAULT 'bekraftad'"],
     // Matrikeln: personuppgifter ligger kvar i medlemstabellen men läses bara
     // av den som har behörigheten medlemsregister.
     ['medlem', 'medlemsnummer', 'TEXT'],

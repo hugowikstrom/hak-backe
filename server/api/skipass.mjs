@@ -18,13 +18,15 @@
 // behöver skrivas en gång till. Liftkortsraden i `liftkort` är giltigheten
 // i backen; orderraden är affären. Att låta orderraden vara båda hade gjort
 // en rättelse i kassan till en ändring av vem som får åka.
+import { randomBytes } from 'node:crypto';
 import { alla, en, spara, transaktion, uppdatera } from '../db.mjs';
-import { ettAv, fel, heltal, rutt, svar, txt } from '../http.mjs';
+import { ettAv, fel, heltal, rutt, svar, text, txt } from '../http.mjs';
 import { idag, nu, plusDagar } from '../tid.mjs';
 import {
   giltighetFor, normaliseraKod, provaBlipp, RESULTATNAMN, skaKlippa,
 } from '../liftkort.mjs';
-import { skapaOrder } from './fik.mjs';
+import { skapaOrder, tak } from './fik.mjs';
+import { qrkod, swishPa, swishnummer } from '../swish.mjs';
 
 const STATUSAR = ['aktivt', 'sparrat', 'forlorat'];
 const METODER = ['nfc', 'kamera', 'kod'];
@@ -106,7 +108,7 @@ export function sakerstallKort({ kod, nfc_id, innehavare, medlem_id, anteckning,
  * gå igenom vore resultatet antingen en betalning utan åkning eller en
  * åkning utan betalning, och båda upptäcks först när någon står i kön.
  */
-export function saljLiftkort({ skipass_id, artikel_id, fran, betalsatt, mobil, av }) {
+export function saljLiftkort({ skipass_id, artikel_id, fran, betalsatt, mobil, av, betalning = 'bekraftad' }) {
   const pass = en('SELECT * FROM skipass WHERE id=?', skipass_id);
   if (!pass) throw fel(404, 'Kortet finns inte');
   if (pass.status !== 'aktivt') throw fel(409, `Kortet är ${pass.status === 'forlorat' ? 'anmält förlorat' : 'spärrat'}`);
@@ -133,6 +135,7 @@ export function saljLiftkort({ skipass_id, artikel_id, fran, betalsatt, mobil, a
       giltig_till: g.giltig_till,
       klipp_kvar: g.klipp_kvar,
       pris_ore: artikel.pris_ore,
+      betalning: betalning === 'uppgiven' ? 'uppgiven' : 'bekraftad',
       order_id: order.id,
       av_id: av?.id ?? null,
     });
@@ -234,6 +237,80 @@ export function rimligTid(v) {
   return t;
 }
 
+/**
+ * Koden på ett kort som klubben själv delar ut.
+ *
+ * Koden ÄR biljetten: den som har den får åka, precis som med ett fysiskt
+ * kort man lånar ut. Därför slumpad och inte löpande – ett löpnummer går
+ * att gissa, och gissade liftkort är gratis liftkort.
+ *
+ * Crockfords alfabet utan I, L, O och U: koden läses upp i telefon och
+ * skrivs av för hand, och ett O som blir en nolla är ett kort som inte finns.
+ */
+const ALFABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+export function nyKortkod() {
+  for (let forsok = 0; forsok < 20; forsok++) {
+    const byte = randomBytes(10);
+    const kod = `HAK${[...byte].map((b) => ALFABET[b % 32]).join('')}`;
+    if (!en('SELECT id FROM skipass WHERE kod=?', kod)) return kod;
+  }
+  throw fel(500, 'Kunde inte skapa en kortkod');
+}
+
+/**
+ * Gästens eget köp: nytt kort och liftkort i ett svep.
+ *
+ * Ordern läggs som en vanlig kioskorder med uppgiven Swish-betalning, precis
+ * som när någon beställer en korv från bordet. Skillnaden är att ingen står
+ * i luckan och ser pengarna – därför märks liftkortet `uppgiven`, och det
+ * syns i kontrollen.
+ */
+export function gastkop({ artikel_id, mobil }) {
+  const artikel = en('SELECT * FROM artikel WHERE id=? AND aktiv=1', heltal(artikel_id));
+  if (!artikel) throw fel(400, 'Artikeln finns inte');
+  if (artikel.kategori !== 'liftkort') throw fel(400, `${artikel.namn} är inte ett liftkort`);
+  if (artikel.slut) throw fel(409, `${artikel.namn} är slut i dag`);
+  // Gästen köper åt sig själv, i dag. Säsongs- och klippkort är åtaganden
+  // över tid och hör till kassan, där någon kan svara på frågor.
+  if ((artikel.giltighet_slag || 'dag') !== 'dag')
+    throw fel(400, `${artikel.namn} köps i kassan, inte här`);
+
+  return transaktion(() => {
+    const kod = nyKortkod();
+    const skipass_id = spara('skipass', { kod, innehavare: null });
+    const { liftkort, order } = saljLiftkort({
+      skipass_id,
+      artikel_id: artikel.id,
+      betalsatt: 'ej_betald',
+      mobil,
+      betalning: 'uppgiven',
+    });
+    return { kod, skipass_id, liftkort, order };
+  });
+}
+
+/** Gästens vy av sitt eget kort. Inga uppgifter om någon annan. */
+export function gastkort(kod) {
+  const pass = passMedKod(kod);
+  if (!pass) return null;
+  const kort = liftkortFor(pass.id).filter((k) => k.status === 'giltigt');
+  return {
+    kod: pass.kod,
+    status: pass.status,
+    // Utan Swish-nummer finns ingen betalning att visa. En uppmaning att
+    // swisha till ingen är värre än ingen uppmaning alls – gästen står och
+    // letar efter ett nummer som inte finns medan kontrollen närmar sig.
+    swish: swishPa() ? swishnummer() : null,
+    liftkort: kort.map((k) => ({
+      namn: k.namn, slag: k.slag, giltig_fran: k.giltig_fran, giltig_till: k.giltig_till,
+      klipp_kvar: k.klipp_kvar, betalning: k.betalning,
+    })),
+    order: kort[0]?.order_id
+      ? en('SELECT nummer, belopp_ore, status FROM kundorder WHERE id=?', kort[0].order_id)
+      : null,
+  };
+}
+
 const namnPa = (pass) =>
   pass.medlem_id ? en('SELECT namn FROM medlem WHERE id=?', pass.medlem_id)?.namn ?? null : pass.innehavare;
 
@@ -300,7 +377,7 @@ export function kortlage({ dagar = 7 } = {}) {
     till, fran
   );
   const giltiga = alla(
-    `SELECT k.id, k.skipass_id, k.namn, k.slag, k.giltig_fran, k.giltig_till, k.klipp_kvar, k.status
+    `SELECT k.id, k.skipass_id, k.namn, k.slag, k.giltig_fran, k.giltig_till, k.klipp_kvar, k.status, k.betalning
        FROM liftkort k
       WHERE k.status = 'giltigt' AND k.giltig_fran <= ? AND k.giltig_till >= ?`,
     till, fran
@@ -476,6 +553,9 @@ export const rutter = [
     if (!k) throw fel(404, 'Liftkortet finns inte');
     const data = {};
     if (kropp.status !== undefined) data.status = ettAv(kropp.status, ['giltigt', 'sparrat', 'aterkopt'], 'Status');
+    // Kassan kvitterar en gästs uppgivna betalning när pengarna syns.
+    if (kropp.betalning !== undefined)
+      data.betalning = ettAv(kropp.betalning, ['bekraftad', 'uppgiven'], 'Betalning');
     if (kropp.anteckning !== undefined) data.anteckning = txt(kropp.anteckning, 300);
     if (!Object.keys(data).length) throw fel(400, 'Inget att ändra');
     uppdatera('liftkort', id, data);
@@ -533,6 +613,48 @@ export const rutter = [
     if (!Object.keys(data).length) throw fel(400, 'Inget att ändra');
     uppdatera('svep', id, data);
     svar(res, 200, svepLage(id));
+  }),
+
+  // --- Gästen köper själv ---------------------------------------------------
+  // Öppna rutter: en gäst i liftkön har inget konto, och ska inte behöva ett
+  // för att köpa ett dagkort. Takfunktionen är detsamma som kioskens, för
+  // en öppen rutt som skapar rader behöver ett tak.
+  rutt('GET', '/api/liftkort/publik', 'oppen', ({ res }) =>
+    svar(res, 200, {
+      swish: swishPa() ? swishnummer() : null,
+      artiklar: alla(
+        `SELECT id, namn, beskrivning, pris_ore FROM artikel
+          WHERE kategori='liftkort' AND aktiv=1 AND slut=0
+            AND coalesce(giltighet_slag,'dag')='dag'
+          ORDER BY ordning, namn`
+      ),
+    })
+  ),
+
+  rutt('POST', '/api/liftkort/kop', 'oppen', ({ res, req, kropp }) => {
+    tak(`liftkop:${req.socket.remoteAddress}`, 10);
+    const { kod, order } = gastkop({ artikel_id: kropp.artikel_id, mobil: kropp.mobil });
+    svar(res, 201, { kod, order: { nummer: order.nummer, belopp_ore: order.belopp_ore, kod: order.kod } });
+  }),
+
+  // Kortet gästen håller i. Koden är biljetten, så den som har den får se
+  // den – men bara den, och ingenting om någon annan.
+  rutt('GET', '/api/liftkort/kort/:kod', 'oppen', ({ res, req, param }) => {
+    tak(`liftkort:${req.socket.remoteAddress}`, 120);
+    const k = gastkort(param.kod);
+    if (!k) throw fel(404, 'Kortet finns inte');
+    svar(res, 200, k);
+  }),
+
+  rutt('GET', '/api/liftkort/kort/:kod/qr', 'oppen', async ({ res, req, param }) => {
+    tak(`liftqr:${req.socket.remoteAddress}`, 60);
+    const k = gastkort(param.kod);
+    if (!k) throw fel(404, 'Kortet finns inte');
+    const belopp = k.order?.belopp_ore;
+    if (!belopp) throw fel(404, 'Ingen betalning att visa');
+    const svg = await qrkod({ belopp_ore: belopp, meddelande: `HAK ${k.order.nummer}` });
+    if (!svg) throw fel(503, 'QR-koden går inte att hämta just nu');
+    text(res, 200, svg, 'image/svg+xml', { 'cache-control': 'private, max-age=600' });
   }),
 
   // --- Offline --------------------------------------------------------------

@@ -125,3 +125,17 @@ button.lank { background: none; border: 0; color: var(--klubb); font: inherit; f
 .gastrad { margin: 12px 0; padding: 12px; border: 1px solid var(--ram); border-radius: var(--radie); }
 .gastrad .smalt { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
 .gastrad .kryss { display: flex; align-items: center; gap: 8px; align-self: end; padding-bottom: 8px; }
+
+/* Liftkortskoden. Den ÄR biljetten, och ska gå att visa upp i solljus,
+   läsa upp i telefon eller skriva av om batteriet tar slut. Därför stor,
+   i monospace, och bruten i grupper som går att hålla i huvudet. */
+.liftkod {
+  font-family: var(--mono);
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: .12em;
+  color: var(--klubb);
+  word-break: break-all;
+  line-height: 1.2;
+  margin: 10px 0;
+}
