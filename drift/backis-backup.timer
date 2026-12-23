@@ -1,0 +1,19 @@
+# Nattlig körning av Backis säkerhetskopiering.
+#
+# 02:30, en knapp timme före restic-backup 03:21, så att gdrive-kopian får
+# med nattens ögonblicksbild. Persistent=true gör att en körning som
+# missades för att maskinen var avstängd tas igen vid nästa start – annars
+# kan en helg utan ström bli tre dygn utan backup, tyst.
+
+[Unit]
+Description=Kör Backis säkerhetskopiering varje natt
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+# Sprider starten några minuter så att backupen inte konkurrerar med exakt
+# allt annat som också står på halvtimmen.
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

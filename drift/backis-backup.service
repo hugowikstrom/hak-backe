@@ -1,0 +1,76 @@
+# Backis — nattlig säkerhetskopia av databasen och filerna.
+#
+# Kompletterar restic-backup.service (--user, 03:21), som tar hela
+# /home/hugo krypterat till gdrive. Den är skyddet mot att maskinen dör.
+# Den här är skyddet mot två andra saker:
+#
+#   1. WAL-fällan. Backis kör SQLite i WAL-läge, så data/hak.db är ensam
+#      inaktuell – allt sedan förra checkpointen ligger i -wal. En filkopia
+#      av de tre filerna går att läsa tillbaka, men bara om de lästes i
+#      samma ögonblick; hinner servern checkpointa mitt i restics läsning
+#      blir paret inkonsekvent. VACUUM INTO ger i stället EN fil som är
+#      konsekvent vid en tidpunkt.
+#   2. Fel UPDATE. Kopian ligger på disk, tar sekunder att läsa tillbaka,
+#      och provläses vid varje körning.
+#
+# Körs 02:30, före restic 03:21, så att nattens ögonblicksbild följer med
+# ut till gdrive samma natt och inte dagen efter.
+#
+# Installera:
+#   sudo cp drift/backis-backup.service drift/backis-backup.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now backis-backup.timer
+
+[Unit]
+Description=Backis — säkerhetskopia av databas och filer
+Documentation=file:/home/hugo/hak/backe/scripts/backup.mjs
+Documentation=file:/home/hugo/hak/backe/docs/BACKUP.md
+# Larmvägen som resten av huset använder: mejl till hugo plus avisering på
+# skärmen. En backup som tystnar är värre än ingen backup.
+OnFailure=aiserver-backup-larm.service
+
+[Service]
+Type=oneshot
+User=hugo
+Group=hugo
+WorkingDirectory=/home/hugo/hak/backe
+Environment=HAK_DB=/home/hugo/hak/backe/data/hak.db
+Environment=HAK_BACKUP=/home/hugo/backup/backis
+# Fjorton dygn tillbaka, plus första kopian varje månad i ett år. Det senare
+# är det som räddar en skada som upptäcks först efter en säsong.
+Environment=HAK_BACKUP_BEHALL_DYGN=14
+Environment=HAK_BACKUP_BEHALL_MANADER=12
+# Sätt HAK_BACKUP_EXTRA till en monterad extern disk för att spegla nattens
+# kopia dit också. Saknas den hoppas speglingen över utan att körningen
+# faller – en omonterad disk ska inte larma varje natt.
+ExecStart=/usr/bin/node /home/hugo/hak/backe/scripts/backup.mjs
+
+# Backupen ska aldrig märkas av någon som arbetar i systemet.
+Nice=15
+IOSchedulingClass=idle
+CPUWeight=20
+IOWeight=20
+TimeoutStartSec=2h
+
+# --- Åtkomst -----------------------------------------------------------
+# ProtectHome=read-only är inte bara härdning här: den gör det omöjligt för
+# backupen att skriva i driftdatabasen. Skriptet öppnar hak.db skrivskyddat
+# och VACUUM INTO behöver inget mer. Kan filen undantagsvis inte öppnas
+# skrivskyddat – tjänsten stoppad med en WAL som behöver återställas –
+# faller körningen hellre högt än skriver i föreningens data på natten.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/hugo/backup
+UMask=0077
+ProtectClock=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

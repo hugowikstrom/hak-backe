@@ -60,7 +60,7 @@ npm run foreningar
 
 Caddy måste skicka med värdnamnet – `reverse_proxy` gör det, och appen läser
 `X-Forwarded-Host` före `Host`. Varje förening får sin egen databasfil under
-`data/foreningar/`, som ska med i säkerhetskopian.
+`data/foreningar/`. Säkerhetskopieringen hittar dem själv.
 
 ## Driftsätt en ändring
 
@@ -105,8 +105,11 @@ en telefon kan ligga kvar på en gammal version tills den laddas om. Höj
   `x-hak: 1`, vilket stoppar enkel CSRF.
 - Lösenord hashas med scrypt. Grunddatats konton har lösenordet `hak` och
   **bör bytas innan riktiga medlemmar läggs in**, eftersom sajten är publik.
-- Databasen innehåller namn, e-post och telefonnummer. Den backas upp med
-  resten av `/home/hugo` av `aiserver/bin/backup.sh`.
+- Databasen innehåller namn, e-post och telefonnummer. Den kopieras av
+  `backis-backup.service` 02:30 varje natt till `~/backup/backis`, och
+  därifrån ut till gdrive av `restic-backup.service` 03:21. Se
+  [../docs/BACKUP.md](../docs/BACKUP.md) — särskilt varför `cp data/hak.db`
+  ger en databas som ser hel ut och saknar veckor.
 - Bilder från mobilronderna ligger som filer i `data/bilder/` och kräver
   inloggning. De tas aldrig bort automatiskt.
 

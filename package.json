@@ -18,7 +18,10 @@
     "build:kiosk": "vite build --config web/kiosk/vite.config.js",
     "dev:kiosk": "vite --config web/kiosk/vite.config.js",
     "ny-forening": "node scripts/ny-forening.mjs",
-    "foreningar": "node scripts/foreningar.mjs"
+    "foreningar": "node scripts/foreningar.mjs",
+    "backup": "node scripts/backup.mjs",
+    "backup:lista": "node scripts/backup.mjs --lista",
+    "backup:prova": "node scripts/backup.mjs --prova"
   },
   "dependencies": {
     "nodemailer": "^7.0.7"
