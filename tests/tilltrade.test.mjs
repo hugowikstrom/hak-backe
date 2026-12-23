@@ -317,3 +317,36 @@ test('standardkoderna gäller inte i drift', async () => {
       if (fore[k] === undefined) delete process.env[k]; else process.env[k] = fore[k];
   }
 });
+
+test('avstängd provinloggning stänger av kontona som redan finns', async () => {
+  // Att sluta SKAPA dem räcker inte. Kontona ligger kvar i databasen med
+  // sina kända lösenord och loggar in precis som förut – exakt så
+  // överlevde hålet sin första lagning.
+  const { PROVKONTON, stangProvkonton } = await import('../server/provinlogg.mjs');
+  const { en, alla, spara, uppdatera } = db;
+  const namn = PROVKONTON[1].anvandarnamn;
+  const prov = en('SELECT * FROM medlem WHERE anvandarnamn=?', namn);
+  assert.ok(prov, 'serverstarten ska ha skapat provkontot');
+  assert.equal(prov.aktiv, 1);
+  spara('session', { id: 'prov-kaka-1', medlem_id: prov.id, giltig_t: '2099-01-01T00:00:00.000Z' });
+
+  const stangda = stangProvkonton();
+  assert.ok(stangda.includes(namn), `${namn} skulle stängas av`);
+  assert.equal(en('SELECT aktiv FROM medlem WHERE id=?', prov.id).aktiv, 0);
+  // Ett avstängt konto med en levande kaka är lika öppet som ett påslaget.
+  assert.equal(alla('SELECT 1 FROM session WHERE medlem_id=?', prov.id).length, 0);
+
+  uppdatera('medlem', prov.id, { aktiv: 1 });   // lämna tillbaka världen som den var
+});
+
+test('en riktig medlem stängs inte av för att hon delar namn med en demo', async () => {
+  const { PROVKONTON, stangProvkonton } = await import('../server/provinlogg.mjs');
+  const { en, uppdatera } = db;
+  const namn = PROVKONTON[2].anvandarnamn;
+  const m = en('SELECT * FROM medlem WHERE anvandarnamn=?', namn);
+  assert.ok(m);
+  // Hon är en riktig medlem: ingen anteckning från systemet.
+  uppdatera('medlem', m.id, { aktiv: 1, anteckning: 'Vår backansvariga sedan 2019' });
+  stangProvkonton();
+  assert.equal(en('SELECT aktiv FROM medlem WHERE id=?', m.id).aktiv, 1, 'hon ska vara kvar');
+});

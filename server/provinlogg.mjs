@@ -9,7 +9,7 @@
 // en rond eller öppna ett ärende visar ingenting – men den ser bara det
 // databasen innehåller, och i en skarp förening bör den stängas av när
 // säsongen börjar: sätt HAK_PROVINLOGG=0.
-import { alla, en, spara, uppdatera } from './db.mjs';
+import { alla, en, kor, spara, uppdatera } from './db.mjs';
 import { hasha } from './auth.mjs';
 
 /** Koden till rollinloggningarna. Går att byta utan att röra koden. */
@@ -130,8 +130,45 @@ export const PROVKONTON = [
  * annars ser den som provar bara halva checklistbiblioteket och tror att
  * resten saknas.
  */
+/** Märket som skiljer ett provkonto från en riktig medlem med samma namn. */
+const PROVMARKE = 'Provinloggning. Skapas av systemet';
+
+/**
+ * Stänger provkontona av.
+ *
+ * Att sluta SKAPA dem räcker inte – de som redan finns ligger kvar i
+ * databasen med sina kända lösenord, och loggar in precis som förut. Det
+ * var exakt så hålet överlevde sin första lagning.
+ *
+ * `aktiv = 0` och inte DELETE: kontona kan bära jourpass, bokningar och
+ * ärenden som inte ska försvinna med dem. loggaIn() vägrar ett konto som
+ * inte är aktivt, vilket är allt som behövs.
+ *
+ * Bara konton som bär systemets eget märke rörs. En verklig medlem som
+ * råkar heta likadant ska inte stängas av för att hon delar namn med en
+ * demo.
+ */
+export function stangProvkonton() {
+  const ut = [];
+  for (const k of PROVKONTON) {
+    const m = en('SELECT * FROM medlem WHERE anvandarnamn=?', k.anvandarnamn);
+    if (!m || !m.aktiv) continue;
+    if (!String(m.anteckning || '').startsWith(PROVMARKE)) continue;
+    uppdatera('medlem', m.id, { aktiv: 0 });
+    // Sessionerna också: ett avstängt konto med en levande kaka är lika
+    // öppet som ett påslaget.
+    kor('DELETE FROM session WHERE medlem_id=?', m.id);
+    ut.push(k.anvandarnamn);
+  }
+  return ut;
+}
+
 export function sakerstallProvkonton() {
-  if (!provinloggPa()) return [];
+  if (!provinloggPa()) {
+    const stangda = stangProvkonton();
+    if (stangda.length) console.warn(`[provinloggning] Stängde av provkonton: ${stangda.join(', ')}`);
+    return [];
+  }
   const ut = [];
   for (const k of PROVKONTON) {
     const fanns = en('SELECT * FROM medlem WHERE anvandarnamn=?', k.anvandarnamn);
