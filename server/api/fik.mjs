@@ -11,7 +11,9 @@ import { kronor, normaliseraMobil } from '../pengar.mjs';
 import { betalning, qrkod, swishPa, swishnummer } from '../swish.mjs';
 import { skickaSms, smsPa } from '../sms.mjs';
 import { bokforAffar, INTAKTSKONTON, revidera, verifikationFor } from '../bokforing.mjs';
-import { backaAffar, betalaMedPlanbok, medRabatt, rabattsats, saldo } from '../planbok.mjs';
+import {
+  backaAffar, betalaMedPlanbok, medRabatt, rabatteradeKategorier, rabattsats, saldo,
+} from '../planbok.mjs';
 import { csv, ettAv, fel, heltal, kravTxt, rutt, svar, text, txt } from '../http.mjs';
 import { idag, nu } from '../tid.mjs';
 
@@ -244,6 +246,10 @@ export const rutter = [
       swish: swishPa() ? { nummer: swishnummer() } : null,
       sms: smsPa(),
       rabatt_procent: Math.round(rabattsats() * 100),
+      // Kassan räknar rabatten på samma lista som servern. Hade den en
+      // egen, fast lista slutade siffrorna stämma så fort klubben ändrade
+      // sin - och då på hela varor, inte på ören.
+      rabatt_kategorier: rabatteradeKategorier(),
     });
   }),
 

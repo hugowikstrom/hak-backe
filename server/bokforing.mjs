@@ -299,14 +299,30 @@ export const kontosaldon = ({ fran, till }) =>
     till
   );
 
-/** Dagsrapport: vad som sålts och hur det betalats. */
+/**
+ * Dagsrapport: vad som sålts och hur det betalats.
+ *
+ * Betalmedlen grupperas per KONTO och inte per namn. Swish och kort går
+ * båda in på 1930, så en rad per namn läste samma kontosaldo två gånger:
+ * en dag med 1 000 kr i Swish visade "swish 1 000" och "kort 1 000", och
+ * den som stämde av kassan mot banken letade efter tusen kronor som
+ * aldrig funnits. Kan kontot inte skilja dem åt ska rapporten inte låtsas
+ * att det kan det.
+ */
 export function dagsrapport(datum = idag()) {
   const saldon = kontosaldon({ fran: datum, till: datum });
   const intakter = saldon.filter((s) => s.slag === 'intakt');
-  const betalmedel = Object.entries(BETALKONTON).map(([medel, konto]) => {
-    const rad = saldon.find((s) => s.konto === konto);
-    return { medel, konto, belopp_ore: rad?.debet_ore ?? 0 };
-  });
+  const perKonto = new Map();
+  for (const [medel, konto] of Object.entries(BETALKONTON)) {
+    if (!perKonto.has(konto))
+      perKonto.set(konto, { konto, namn: [], belopp_ore: saldon.find((s) => s.konto === konto)?.debet_ore ?? 0 });
+    perKonto.get(konto).namn.push(medel);
+  }
+  const betalmedel = [...perKonto.values()].map((b) => ({
+    medel: b.namn.join(' och '),
+    konto: b.konto,
+    belopp_ore: b.belopp_ore,
+  }));
   return {
     datum,
     verifikationer: verifikationer({ fran: datum, till: datum, antal: 1000 }).length,

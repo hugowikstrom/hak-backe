@@ -1,6 +1,25 @@
 [
   {
-    "id": "b85abaf",
+    "id": "4255ea2",
+    "datum": "2026-12-23",
+    "typ": "rattning",
+    "omrade": "Ekonomi",
+    "rubrik": "Rabatten, klippet och dagsrapporten: de tre sista ur granskningen",
+    "stycken": [
+      "MEDLEMSRABATTEN (fynd 14). Kassan avrundade rabatten på hela den rabatterbara summan, servern rad för rad. Två artiklar à 10,05 kr med tio procent: 2,01 kr i kassans besked, 2,02 kr ur plånboken. Ett öre, men åt kundens nackdel och växande med antalet rader.",
+      "Värre var att kassan hade en EGEN, fast lista över vilka kategorier som rabatteras medan servern läser föreningens inställning. Ändrade klubben sin lista slutade siffrorna stämma på hela varor, inte på ören.",
+      "Räkningen bor nu i web/delad/rabatt.js, importerad från båda hållen - samma skäl som liftreglerna ligger där. Avrundas en gång, på summan, vilket också är så en människa räknar. Ören som inte går jämnt ut fördelas över raderna med största rest, för servern behöver rabatten per rad: raderna bokförs på olika intäktskonton. Summan av raddelarna är alltid exakt den rabatt kunden fick se. Kategorilistan lämnas ut av API:t i stället för att gissas.",
+      "KLIPPKORTETS SISTA KLIPP (fynd 15). Ett klipp köper en ÅKDAG, inte en kontroll. Men giltighetskontrollen krävde klipp_kvar > 0, så dagens första blipp drog det sista klippet och nästa kontroll samma dag sa \"utan liftkort\". Kunden hade betalat 220 kr för dagen och blev vänd i kön på sin egen sista betalda dag - med ett giltigt kort i handen och ingen bra förklaring att få.",
+      "OCH EN REGRESSION AV MITT EGET. Klippen räknades per skipass. Mitt eget kortflyttsarbete gjorde det möjligt att flytta ett klippkort till ett nytt kort mitt på dagen, och då hittade räkningen inga blippar på det nya kortet: samma åkdag kostade ett klipp till. Den som tappade kortet i backen fick betala för det.",
+      "Båda faller på samma ställe. Räkningen går nu per LIFTKORT och per dag, och följs med in i giltighetskontrollen. Mobilens offlinedom räknar likadant ur sin egen kö, annars hade telefonen sagt rött där servern säger grönt. Nytt index på blipp(liftkort_id, tid).",
+      "DAGSRAPPORTEN (eget fynd). Swish och kort går båda in på konto 1930. Rapporten gjorde en rad per betalsättsnamn, och båda raderna läste samma kontosaldo: en dag med 1 000 kr i Swish visade \"swish 1 000\" och \"kort 1 000\". Den som stämde av kassan mot banken letade efter tusen kronor som aldrig funnits. Raderna grupperas nu per konto. Kan kontot inte skilja betalsätten åt ska rapporten inte låtsas att det kan det.",
+      "Därmed är hela Codex ekonomigranskning genomgången: femton fynd, femton åtgärdade.",
+      "509 prov, 0 fel. 31/31 invarianter. Tre klientbyggen. De nya proven faller mot den gamla koden."
+    ],
+    "filer": 13
+  },
+  {
+    "id": "7614c0c",
     "datum": "2026-12-23",
     "typ": "rattning",
     "omrade": "Ekonomi",
@@ -20,7 +39,7 @@
       "503 prov, 0 fel. Tre klientbyggen. Kontrollerat mot en kopia av driftdatabasen: inga ordrar, avtal eller utlägg har hunnit drabbas av något av det här - fixarna är förebyggande, inte rättande.",
       "Kvar ur granskningen: avrundningen av medlemsrabatten, klippkortets sista klipp, och dagsrapportens hopslagning av kort och Swish."
     ],
-    "filer": 12
+    "filer": 13
   },
   {
     "id": "4172619",

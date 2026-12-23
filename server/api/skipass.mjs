@@ -180,18 +180,23 @@ export function blippa({
     ? alla('SELECT * FROM blipp WHERE svep_id=? AND skipass_id=?', svep_id, pass.id)
     : [];
 
-  const dom = provaBlipp({ skipass: pass, liftkort: kort, tid, tidigare });
+  // Hur många gånger varje liftkort redan släppt personen förbi i dag.
+  // Räknas per LIFTKORT och inte per skipass: räknades det per skipass
+  // kostade en flytt av klippkortet till ett nytt kort ett extra klipp
+  // samma dag, för blipparna på det gamla kortet hittades inte.
+  const idag_ = tid.slice(0, 10);
+  const blippIdag = {};
+  for (const k of kort)
+    blippIdag[k.id] = en(
+      "SELECT count(*) AS n FROM blipp WHERE liftkort_id=? AND resultat='giltigt' AND substr(tid,1,10)=?",
+      k.id, idag_
+    ).n;
+
+  const dom = provaBlipp({ skipass: pass, liftkort: kort, tid, tidigare, blippIdag });
 
   const id = transaktion(() => {
     if (dom.liftkort) {
-      const idag_ = tid.slice(0, 10);
-      const iDag = pass
-        ? en(
-            "SELECT count(*) AS n FROM blipp WHERE skipass_id=? AND resultat='giltigt' AND substr(tid,1,10)=?",
-            pass.id, idag_
-          ).n
-        : 0;
-      if (skaKlippa(dom.liftkort, tid, iDag))
+      if (skaKlippa(dom.liftkort, tid, blippIdag[dom.liftkort.id] || 0))
         uppdatera('liftkort', dom.liftkort.id, { klipp_kvar: Math.max(0, (dom.liftkort.klipp_kvar ?? 0) - 1) });
     }
     return spara('blipp', {

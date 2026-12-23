@@ -82,7 +82,16 @@ export function domLokalt(kod, { svep_id } = {}) {
   const tidigare = svep_id
     ? koen().filter((b) => b.svep_id === svep_id && pass && b.skipass_id === pass.id)
     : [];
-  const dom = provaBlipp({ skipass: pass, liftkort: pass?.liftkort || [], tid, tidigare });
+  // Hur många gånger varje liftkort redan släppt personen förbi i dag,
+  // räknat ur den egna kön. Ett klipp köper en dag: utan det här sa
+  // telefonen "utan liftkort" på kundens sista betalda åkdag, så fort
+  // dagens första kontroll dragit det sista klippet.
+  const dag = tid.slice(0, 10);
+  const blippIdag = {};
+  for (const b of koen())
+    if (b.liftkort_id && b.resultat === 'giltigt' && String(b.tid).slice(0, 10) === dag)
+      blippIdag[b.liftkort_id] = (blippIdag[b.liftkort_id] || 0) + 1;
+  const dom = provaBlipp({ skipass: pass, liftkort: pass?.liftkort || [], tid, tidigare, blippIdag });
   return { ...dom, kod: k, skipass: pass, tid };
 }
 
@@ -94,6 +103,7 @@ export function koaBlipp({ kod, svep_id, metod, plats }) {
     kod: dom.kod,
     svep_id: svep_id ?? null,
     skipass_id: dom.skipass?.id ?? null,
+    liftkort_id: dom.liftkort?.id ?? null,
     metod: metod || 'kod',
     plats: plats || null,
     tid: dom.tid,

@@ -52,12 +52,20 @@ export const normaliseraNfc = (v) => {
   return (k.match(/../g) || []).reverse().join('');
 };
 
-/** Gäller liftkortet vid den här tidpunkten? */
-export const garAtt = (k, tid) =>
+/**
+ * Gäller liftkortet vid den här tidpunkten?
+ *
+ * `klippIdag` är hur många gånger just det här liftkortet redan släppt
+ * personen förbi i dag. Ett klipp köper en DAG, inte en kontroll. Utan
+ * det blev dagens första kontroll grön, drog kortets sista klipp, och
+ * nästa kontroll samma dag sa "utan liftkort" - kunden hade betalat för
+ * åkdagen och blev vänd i kön på sin egen sista betalda dag.
+ */
+export const garAtt = (k, tid, klippIdag = 0) =>
   k.status === 'giltigt' &&
   k.giltig_fran <= tid &&
   tid <= k.giltig_till &&
-  (k.slag !== 'klipp' || (k.klipp_kvar ?? 0) > 0);
+  (k.slag !== 'klipp' || (k.klipp_kvar ?? 0) > 0 || klippIdag > 0);
 
 /**
  * Vad ett blipp ger.
@@ -69,8 +77,12 @@ export const garAtt = (k, tid) =>
  *
  * `tidigare` är kortets blippar i samma svep. Den som blippar två gånger
  * ska få veta det i stället för att räknas två gånger i kontrollen.
+ *
+ * `blippIdag` är `{ liftkort_id: antal godkända blippar i dag }`. Den
+ * räknas per LIFTKORT och inte per skipass, för ett klippkort kan flyttas
+ * till ett nytt kort mitt på dagen - och då får dagen inte kosta två klipp.
  */
-export function provaBlipp({ skipass, liftkort = [], tid, tidigare = [] }) {
+export function provaBlipp({ skipass, liftkort = [], tid, tidigare = [], blippIdag = {} }) {
   if (!skipass)
     return { resultat: 'okant', ok: false, text: 'Okänt kort. Finns inte i systemet – skicka till kassan.' };
   if (skipass.status !== 'aktivt')
@@ -80,7 +92,7 @@ export function provaBlipp({ skipass, liftkort = [], tid, tidigare = [] }) {
       text: skipass.status === 'forlorat' ? 'Kortet är anmält förlorat.' : 'Kortet är spärrat.',
     };
 
-  const giltiga = liftkort.filter((k) => garAtt(k, tid));
+  const giltiga = liftkort.filter((k) => garAtt(k, tid, blippIdag[k.id] || 0));
   if (!giltiga.length) {
     // Skillnaden mellan "har aldrig haft" och "hade i går" är värd att säga.
     const utgangna = liftkort.filter((k) => k.status === 'giltigt' && k.giltig_till < tid);

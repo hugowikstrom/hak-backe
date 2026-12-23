@@ -387,6 +387,46 @@ test('ett klippkort klipps en gång per dag, hur många gånger det än blippas'
   assert.equal(k.klipp_kvar, 9, 'tre blippar samma dag är en åkdag');
 });
 
+test('sista klippet räcker dagen ut', async () => {
+  // Ett klipp köper en ÅKDAG, inte en kontroll. Förr underkändes kortet
+  // redan i giltighetskontrollen så fort dagens första blipp dragit det
+  // sista klippet – kunden hade betalat 220 kr för dagen och blev vänd i
+  // kön vid nästa lift, på sin egen sista betalda dag.
+  const p = await ok('POST', '/api/skipass', { kod: 'WTP-6101' });
+  await ok('POST', `/api/skipass/${p.id}/liftkort`, { artikel_id: KLIPP, betalsatt: 'kontant' });
+  const kortet = db.en('SELECT * FROM liftkort WHERE skipass_id=?', p.id);
+  db.kor('UPDATE liftkort SET klipp_kvar=1 WHERE id=?', kortet.id);
+
+  const forst = await ok('POST', '/api/blipp', { kod: 'WTP-6101' });
+  assert.equal(forst.resultat, 'giltigt');
+  assert.equal(db.en('SELECT * FROM liftkort WHERE id=?', kortet.id).klipp_kvar, 0, 'sista klippet dras');
+
+  const sedan = await ok('POST', '/api/blipp', { kod: 'WTP-6101' });
+  assert.equal(sedan.resultat, 'giltigt', 'dagen är betald, kortet gäller dagen ut');
+  assert.equal(db.en('SELECT * FROM liftkort WHERE id=?', kortet.id).klipp_kvar, 0, 'men inget mer dras');
+});
+
+test('ett flyttat klippkort kostar inte två klipp samma dag', async () => {
+  // Klippen räknades per skipass. Flyttades kortet till ett nytt skipass
+  // mitt på dagen hittade räkningen inga blippar på det nya kortet, och
+  // dagen kostade ett klipp till.
+  const gammalt = await ok('POST', '/api/skipass', { kod: 'WTP-6201' });
+  await ok('POST', `/api/skipass/${gammalt.id}/liftkort`, { artikel_id: KLIPP, betalsatt: 'kontant' });
+  const kortet = db.en('SELECT * FROM liftkort WHERE skipass_id=?', gammalt.id);
+
+  await ok('POST', '/api/blipp', { kod: 'WTP-6201' });
+  assert.equal(db.en('SELECT * FROM liftkort WHERE id=?', kortet.id).klipp_kvar, 9);
+
+  // Kortet tappas i backen och ersätts i kassan.
+  await ok('POST', `/api/skipass/${gammalt.id}/flytta`, { till_kod: 'WTP-6202' });
+  const blipp = await ok('POST', '/api/blipp', { kod: 'WTP-6202' });
+  assert.equal(blipp.resultat, 'giltigt');
+  assert.equal(
+    db.en('SELECT * FROM liftkort WHERE id=?', kortet.id).klipp_kvar, 9,
+    'samma åkdag kostar ett klipp, hur många kort den än blippas på'
+  );
+});
+
 test('ett säsongskort gäller i morgon också', async () => {
   const p = await ok('POST', '/api/skipass', { kod: 'WTP-7001' });
   await ok('POST', `/api/skipass/${p.id}/liftkort`, { artikel_id: SASONG, betalsatt: 'swish' });

@@ -3,7 +3,8 @@ import { en } from '../db.mjs';
 import { far } from '../behorighet.mjs';
 import { revidera } from '../bokforing.mjs';
 import {
-  alla_saldon, aterbetala, fyllPa, historik, installningar, rabattsats, saldo,
+  alla_saldon, aterbetala, fyllPa, historik, installningar, rabatteradeKategorier,
+  rabattsats, saldo,
   sattInstallning, totaltSaldo,
 } from '../planbok.mjs';
 import { kronor } from '../pengar.mjs';
@@ -16,6 +17,8 @@ const lage = (medlem_id) => ({
   saldo_ore: saldo(medlem_id),
   saldo: kronor(saldo(medlem_id)),
   rabatt_procent: Math.round(rabattsats() * 100),
+  // Kassan räknar rabatten på samma lista som servern, se web/delad/rabatt.js.
+  rabatt_kategorier: rabatteradeKategorier(),
   historik: historik(medlem_id, 50),
 });
 

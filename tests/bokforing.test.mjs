@@ -116,7 +116,18 @@ test('dagsrapporten summerar intäkter och betalmedel', () => {
   const r = b.dagsrapport('2026-12-01');
   assert.ok(r.verifikationer >= 4);
   assert.ok(r.summa_ore > 0);
-  assert.ok(r.betalmedel.some((m) => m.medel === 'swish'));
+  // Swish och kort går båda in på 1930. En rad per namn läste samma
+  // kontosaldo två gånger, och avstämningen mot banken letade efter
+  // pengar som aldrig funnits.
+  assert.ok(r.betalmedel.some((m) => m.konto === '1930' && /swish/.test(m.medel)));
+  assert.equal(
+    r.betalmedel.filter((m) => m.konto === '1930').length, 1,
+    'ett konto ger en rad, hur många betalsätt som än delar det'
+  );
+  assert.equal(
+    new Set(r.betalmedel.map((m) => m.konto)).size, r.betalmedel.length,
+    'inget konto räknas två gånger'
+  );
   assert.ok(r.intakter.some((i) => i.konto === '3010'));
 });
 

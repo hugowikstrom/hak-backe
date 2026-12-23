@@ -5,6 +5,7 @@ import { useJag } from '../app.jsx';
 import { Bricka, Flikar, Kort, Lada, Nyckeltal, Text, Tomt, useHamta, useNotis, Val, Vanta } from '../delar/bitar.jsx';
 import { Tabell } from '../delar/tabell.jsx';
 import { klockslag, minstRoll, sedan, tidpunkt } from '../nytta.js';
+import { rabattbelopp } from '../../delad/rabatt.js';
 
 const STATUS = {
   ny: { namn: 'Ny', farg: 'varning' },
@@ -262,11 +263,14 @@ function SaljLada({ meny, stang, klar }) {
     .map(([id, antal]) => ({ artikel: meny.find((m) => m.id === Number(id)), antal }))
     .filter((r) => r.artikel);
   const summa = rader.reduce((a, r) => a + r.artikel.pris_ore * r.antal, 0);
-  // Medlemsrabatten gäller fika och mat, inte liftkort.
-  const rabatterbart = rader
-    .filter((r) => ['mat', 'dryck', 'fika', 'godis'].includes(r.artikel.kategori))
-    .reduce((a, r) => a + r.artikel.pris_ore * r.antal, 0);
-  const rabatt = betalsatt === 'planbok' && planbok ? Math.round((rabatterbart * (planbok.rabatt_procent || 0)) / 100) : 0;
+  // Medlemsrabatten räknas med samma formel och samma kategorilista som
+  // servern, annars skiljer sig kassans besked från det plånboken dras på.
+  const rabatt = betalsatt === 'planbok' && planbok
+    ? rabattbelopp(
+        rader.map((r) => ({ belopp_ore: r.artikel.pris_ore * r.antal, kategori: r.artikel.kategori })),
+        { sats: (planbok.rabatt_procent || 0) / 100, kategorier: planbok.rabatt_kategorier || [] }
+      )
+    : 0;
   const attBetala = summa - rabatt;
   const lista = sok ? meny.filter((m) => m.namn.toLowerCase().includes(sok.toLowerCase())) : meny;
 

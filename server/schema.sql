@@ -1506,3 +1506,5 @@ CREATE TABLE IF NOT EXISTS blipp (
 );
 CREATE INDEX IF NOT EXISTS idx_blipp_svep ON blipp(svep_id, tid);
 CREATE INDEX IF NOT EXISTS idx_blipp_pass ON blipp(skipass_id, tid);
+-- Klippet räknas per liftkort och dag, en gång per blipp.
+CREATE INDEX IF NOT EXISTS idx_blipp_kort ON blipp(liftkort_id, tid);

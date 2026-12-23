@@ -10,6 +10,7 @@ import {
 import { kronor } from './pengar.mjs';
 import { fel } from './http.mjs';
 import { idag } from './tid.mjs';
+import { medRabatt as delatMedRabatt } from '../web/delad/rabatt.js';
 
 export const PLANBOKSKONTO = '2420';
 export const SLAG = ['insattning', 'kop', 'aterbetalning', 'justering'];
@@ -135,16 +136,12 @@ export function fyllPa({ medlem, belopp_ore, betalmedel = 'swish', av, antecknin
 /**
  * Rabatten gäller bara det som klubben bestämt – liftkort säljs till samma
  * pris för alla. Returnerar rader med rabatterat pris och summan som dras.
+ *
+ * Själva räkningen bor i web/delad/rabatt.js, för kassan visar beloppet
+ * innan köpet och servern drar det. Räknade de var för sig stämde de inte.
  */
 export function medRabatt(rader) {
-  const sats = rabattsats();
-  const kategorier = rabatteradeKategorier();
-  const ut = rader.map((r) => {
-    const rabatteras = sats > 0 && kategorier.includes(r.kategori || 'ovrigt');
-    const rabatt_ore = rabatteras ? Math.round(r.belopp_ore * sats) : 0;
-    return { ...r, rabatt_ore, belopp_ore: r.belopp_ore - rabatt_ore };
-  });
-  return { rader: ut, rabatt_ore: ut.reduce((a, r) => a + r.rabatt_ore, 0), sats };
+  return delatMedRabatt(rader, { sats: rabattsats(), kategorier: rabatteradeKategorier() });
 }
 
 /** Köp ur plånboken: skulden ned, intäkten upp. */
