@@ -193,6 +193,11 @@ export function krediteraPlanbok({ medlem, belopp_ore, beskrivning, referens_sla
 }
 
 export function aterbetala({ medlem, belopp_ore, betalmedel = 'swish', av, anteckning }) {
+  // Kontrollen prövade bara taket. Ett negativt belopp passerade, och
+  // raden skrivs som -belopp_ore - alltså blev en återbetalning på
+  // -500 kr en insättning på 500 kr som ingen betalat in.
+  if (!Number.isInteger(belopp_ore) || belopp_ore <= 0)
+    throw fel(400, 'Återbetalningen måste vara ett positivt belopp');
   const nu = saldo(medlem.id);
   if (belopp_ore > nu) throw fel(409, `Plånboken innehåller bara ${kronor(nu)}`);
   const verifikation = bokfor({

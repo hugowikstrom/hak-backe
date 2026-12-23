@@ -11,7 +11,7 @@
 // inte utbetalda). När utbetalningen görs löses skulden. Däremellan kan
 // månadsskiftet ligga, och då är det just den uppdelningen som gör att
 // kostnaden hamnar i rätt period.
-import { alla, en, spara, uppdatera } from '../db.mjs';
+import { alla, en, spara, transaktion, uppdatera } from '../db.mjs';
 import { far } from '../behorighet.mjs';
 import { bokfor, INGAENDE_MOMS, revidera, UTLAGGSKONTON, verifikationFor } from '../bokforing.mjs';
 import { krediteraPlanbok, PLANBOKSKONTO } from '../planbok.mjs';
@@ -226,30 +226,44 @@ export const rutter = [
     const till = satt === 'planbok'
       ? { konto: PLANBOKSKONTO, text: 'Förts till medlemmens plånbok' }
       : { konto: BANKKONTO, text: 'Utbetalt från bankkontot' };
-    const verifikation = bokfor({
-      serie: 'D',
-      datum: idag(),
-      beskrivning: `Utbetalning av utlägg till ${u.medlem}`,
-      motpart: u.medlem,
-      rader: [
-        { konto: SKULDKONTO, debet_ore: u.belopp_ore, beskrivning: 'Skulden till medlem löses' },
-        { konto: till.konto, kredit_ore: u.belopp_ore, beskrivning: till.text },
-      ],
-      referens_slag: 'utlaggsbetalning',
-      referens_id: u.id,
-      av: medlem,
-    });
-    if (satt === 'planbok')
-      krediteraPlanbok({
-        medlem: en('SELECT * FROM medlem WHERE id=?', u.medlem_id),
-        belopp_ore: u.belopp_ore,
-        beskrivning: `Utlägg: ${u.syfte}`,
-        referens_slag: 'utlagg',
+    // En utbetalning som redan bokförts betalas inte igen. Spärren sitter
+    // på verifikationens referens och inte bara på statusen, för statusen
+    // sätts SIST av tre steg - och det var precis däremellan det kunde gå
+    // fel. Avbröts servern efter krediteringen men före statusändringen
+    // låg utlägget kvar som godkänt, och nästa försök betalade en gång
+    // till. Tvåtusen kronor blev fyra.
+    if (verifikationFor('utlaggsbetalning', u.id))
+      throw fel(409, 'Utlägget är redan utbetalt');
+
+    // Alla tre stegen i samma transaktion, så att de lyckas ihop eller
+    // inte alls. Nästlade transaktioner går med i den yttre.
+    const verifikation = transaktion(() => {
+      const v = bokfor({
+        serie: 'D',
+        datum: idag(),
+        beskrivning: `Utbetalning av utlägg till ${u.medlem}`,
+        motpart: u.medlem,
+        rader: [
+          { konto: SKULDKONTO, debet_ore: u.belopp_ore, beskrivning: 'Skulden till medlem löses' },
+          { konto: till.konto, kredit_ore: u.belopp_ore, beskrivning: till.text },
+        ],
+        referens_slag: 'utlaggsbetalning',
         referens_id: u.id,
-        verifikation_id: verifikation.id,
         av: medlem,
       });
-    uppdatera('utlagg', u.id, { status: 'utbetald', utbetalning: satt, betald_tid: nu() });
+      if (satt === 'planbok')
+        krediteraPlanbok({
+          medlem: en('SELECT * FROM medlem WHERE id=?', u.medlem_id),
+          belopp_ore: u.belopp_ore,
+          beskrivning: `Utlägg: ${u.syfte}`,
+          referens_slag: 'utlagg',
+          referens_id: u.id,
+          verifikation_id: v.id,
+          av: medlem,
+        });
+      uppdatera('utlagg', u.id, { status: 'utbetald', utbetalning: satt, betald_tid: nu() });
+      return v;
+    });
     revidera({ medlem, handelse: 'betalade utlägg', objekt: `#${u.id}`, detalj: { satt, belopp_ore: u.belopp_ore } });
     svar(res, 200, { ...berika(hamta(u.id)), verifikation });
   }),

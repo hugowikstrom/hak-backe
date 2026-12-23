@@ -178,3 +178,59 @@ test('samma affär kan inte bokföras två gånger', () => {
   );
   assert.ok(b.verifikationFor('order', 9));
 });
+
+// --- Riktning uttrycks av fältet, aldrig av ett minustecken -------------
+//
+// Balanskontrollen går att lura: två negativa rader balanserar lika fint
+// som två positiva. Resultatet blir en affär som går baklänges. En
+// granskning av ekonomin fann att en återbetalning på -500 kr ur
+// plånboken blev en insättning på 500 kr som ingen betalat in.
+
+test('en verifikationsrad kan inte ha ett negativt belopp', () => {
+  assert.throws(() => b.bokfor({
+    serie: 'M',
+    beskrivning: 'Baklängesaffär',
+    rader: [
+      { konto: '1930', debet_ore: -50000 },
+      { konto: '2890', kredit_ore: -50000 },
+    ],
+    av,
+  }), /negativt belopp/);
+});
+
+test('en rad är antingen debet eller kredit, inte båda', () => {
+  assert.throws(() => b.bokfor({
+    serie: 'M',
+    beskrivning: 'Två riktningar på en rad',
+    rader: [
+      { konto: '1930', debet_ore: 10000, kredit_ore: 10000 },
+      { konto: '2890', kredit_ore: 10000, debet_ore: 10000 },
+    ],
+    av,
+  }), /antingen debet eller kredit/);
+});
+
+test('belopp bokförs i hela ören', () => {
+  assert.throws(() => b.bokfor({
+    serie: 'M',
+    beskrivning: 'Halvt öre',
+    rader: [
+      { konto: '1930', debet_ore: 100.5 },
+      { konto: '2890', kredit_ore: 100.5 },
+    ],
+    av,
+  }), /hela ören/);
+});
+
+test('en vanlig verifikation går igenom som förut', () => {
+  const v = b.bokfor({
+    serie: 'M',
+    beskrivning: 'Helt vanlig affär',
+    rader: [
+      { konto: '1930', debet_ore: 50000 },
+      { konto: '2890', kredit_ore: 50000 },
+    ],
+    av,
+  });
+  assert.equal(v.belopp_ore, 50000);
+});

@@ -97,6 +97,24 @@ export function bokfor({ serie, datum = idag(), beskrivning, motpart = null, rad
   if (!beskrivning) throw fel(400, 'Verifikationen måste ha en beskrivning');
   if (!Array.isArray(rader) || rader.length < 2) throw fel(400, 'En verifikation behöver minst två rader');
 
+  // Beloppen prövas rad för rad INNAN summorna, för balanskontrollen
+  // nedan går att lura. Två negativa rader balanserar lika fint som två
+  // positiva, och resultatet blir en affär som går baklänges: en
+  // återbetalning på -500 kr blev en insättning på 500 kr i plånboken,
+  // utan att någon betalat in något. Debet och kredit är riktningar, och
+  // riktningen uttrycks av vilket fält beloppet står i - aldrig av ett
+  // minustecken.
+  for (const r of rader) {
+    const d = r.debet_ore || 0;
+    const k = r.kredit_ore || 0;
+    if (!Number.isInteger(d) || !Number.isInteger(k))
+      throw fel(400, 'Belopp bokförs i hela ören');
+    if (d < 0 || k < 0)
+      throw fel(400, 'En verifikationsrad kan inte ha ett negativt belopp. Backa affären med en motverifikation i stället.');
+    if (d && k)
+      throw fel(400, 'En verifikationsrad är antingen debet eller kredit, inte båda');
+  }
+
   const debet = rader.reduce((a, r) => a + (r.debet_ore || 0), 0);
   const kredit = rader.reduce((a, r) => a + (r.kredit_ore || 0), 0);
   if (debet !== kredit) throw fel(400, `Verifikationen balanserar inte: debet ${kronor(debet)} mot kredit ${kronor(kredit)}`);

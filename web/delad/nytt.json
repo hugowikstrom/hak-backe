@@ -1,5 +1,40 @@
 [
   {
+    "id": "d1987d1",
+    "datum": "2026-12-23",
+    "typ": "sakerhet",
+    "omrade": "Ekonomi",
+    "rubrik": "Minustecknet som gjorde en utbetalning till en insättning",
+    "stycken": [
+      "Tre fel till ur ekonomigranskningen, och det första är det som lärde mig mest om var spärren hör hemma.",
+      "RIKTNINGEN UTTRYCKS AV FÄLTET, ALDRIG AV ETT MINUSTECKEN",
+      "aterbetala() prövade bara taket: beloppet fick inte överstiga saldot. Ett negativt belopp passerade. Raden skrivs som -belopp_ore, så en återbetalning på -500 kr blev en insättning på 500 kr i plånboken som ingen betalat in. Bankens bokförda saldo steg lika mycket.",
+      "Det går att laga i aterbetala(), och det är gjort. Men felet satt egentligen djupare: bokfor() accepterade negativa belopp så länge summorna var lika. Två negativa rader balanserar precis lika fint som två positiva, så balanskontrollen - den som ska vara bokföringens grundläggande spärr - gick att lura med ett minustecken.",
+      "Därför prövas nu varje rad INNAN summorna: inga negativa belopp, inte både debet och kredit på samma rad, hela ören. Debet och kredit ÄR riktningarna; uttrycks de i stället av tecknet finns det två sätt att säga samma sak, och ett av dem går åt fel håll. En affär som ska backas backas med en motverifikation, som bokforRattelse() redan gör.",
+      "Det skyddar varje anropare, inte bara den som hittades.",
+      "ETT UTLÄGG KUNDE BETALAS UT TVÅ GÅNGER",
+      "Utbetalningen är tre steg: verifikationen skrivs, plånboken krediteras, utlägget markeras utbetalt. Utan gemensam transaktion.",
+      "Avbröts servern mellan steg två och tre låg utlägget kvar som godkänt med pengarna redan i plånboken, och nästa försök betalade igen. Tvåtusen kronor blev fyra, och föreningen fick tvåtusen i extra disponibel skuld.",
+      "Alla tre stegen ligger nu i samma transaktion. Dessutom en spärr på verifikationens referens och inte bara på statusen - statusen sätts sist, och det var mellan stegen det gick fel.",
+      "VERIFIERAT",
+      "Fyra nya prov i tests/bokforing.test.mjs, körda mot den gamla koden först: tre fall faller. Hela sviten 496, tre klientbyggen, simuleringen 4 dagar med 26/26 invarianter.",
+      "Kvar av granskningens femton: nio. Bland annat att fikets Swish-ordrar inte bokförs, att dagsrapporten dubbelräknar kort och Swish, och att ett flyttat klippkort kan förbruka två klipp samma dag."
+    ],
+    "filer": 4
+  },
+  {
+    "id": "76b2efb",
+    "datum": "2026-12-23",
+    "typ": "rattning",
+    "omrade": "Backis",
+    "rubrik": "Trailern lästes efter att den strukits bort",
+    "stycken": [
+      "scripts/nytt.mjs lät en commit säga sitt eget slag med raden \"Nytt: sakerhet\". Den raden hör till verktyget och inte till läsaren, så stada() strök den - innan slag() hann läsa den. Trailern var alltså borta när den skulle användas, och första committen som satte den klassades som nyhet.",
+      "Trailern prövas nu mot den råa kroppen, heuristiken mot den städade."
+    ],
+    "filer": 2
+  },
+  {
     "id": "f27d3c9",
     "datum": "2026-12-23",
     "typ": "sakerhet",
