@@ -181,8 +181,23 @@ async function hanteraApi({ req, res, url, stig, forening }) {
     return svar(res, 200, notiser(medlem, forening));
   }
 
-  const traff = matcha(RUTTER, req.method, stig);
-  if (!traff) throw fel(404, `Okänd slutpunkt: ${req.method} ${stig}`);
+  // PATCH och DELETE genom POST, när klienten inte kan skicka dem.
+  //
+  // Androids HttpURLConnection vägrar PATCH: setRequestMethod() prövar mot
+  // en fast lista och kastar ProtocolException. Liftkontrollappen avslutar
+  // ett svep med PATCH, och alternativen var en reflektionshack mot
+  // telefonens egen HTTP-stack eller en extra rutt som bara appen använder.
+  //
+  // Det här öppnar ingenting: huvudet läses bara på en POST, och en POST
+  // kräver redan `x-hak: 1`. Den som kan sätta det huvudet kunde lika
+  // gärna ha anropat PATCH direkt.
+  const override = String(req.headers['x-http-method-override'] || '').toUpperCase();
+  const metod = req.method === 'POST' && ['PATCH', 'PUT', 'DELETE'].includes(override)
+    ? override
+    : req.method;
+
+  const traff = matcha(RUTTER, metod, stig);
+  if (!traff) throw fel(404, `Okänd slutpunkt: ${metod} ${stig}`);
   const { rutt: r, param } = traff;
   // En avstängd modul finns inte för den här föreningen.
   if (!modulPa(forening, r.modul))

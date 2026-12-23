@@ -13,6 +13,11 @@
 //              NFC Forum-taggar: ett vanligt Skidata- eller Axess-kort är
 //              MIFARE Classic eller UHF och syns inte alls. Därför är NFC
 //              en bonus och aldrig den enda vägen.
+//   Fotot    – ett kort utan streckkod har ändå numret tryckt. Bilden
+//              skickas till servern, som läser den och lämnar FÖRSLAG.
+//              Förslaget blippar aldrig av sig själv: en avläsning som
+//              gissar fel och släpper förbi är värre än ett textfält.
+//              Kräver täckning, till skillnad från de andra.
 //   Handen   – alltid. Står koden tryckt på kortet går den att skriva av,
 //              och det är den väg som aldrig slutar fungera.
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -22,6 +27,7 @@ import {
   hamtaKortlage, koaBlipp, kortlage, kvarIKon, prenumerera, startaLiftsynk, synka,
 } from '../liftko.js';
 import { RESULTATNAMN as RUBRIK } from '../../../delad/liftregler.js';
+import { lasKortfoto, SAKERHET } from '../../../delad/kortfoto.js';
 
 const KAN_KAMERA = typeof window !== 'undefined' && 'BarcodeDetector' in window;
 const KAN_NFC = typeof window !== 'undefined' && 'NDEFReader' in window;
@@ -63,10 +69,12 @@ export function Svep() {
   const [nfc, sattNfc] = useState(false);
   const [okoppladNfc, sattOkoppladNfc] = useState(null);
   const [kopplaTill, sattKopplaTill] = useState('');
+  const [foto, sattFoto] = useState(null);      // { laser } | { kandidater, rader }
   const [lage, sattLage] = useState(kortlage);
   const [kvar, sattKvar] = useState(kvarIKon);
   const online = useNat();
   const video = useRef(null);
+  const filvaljare = useRef(null);
   const strom = useRef(null);
   const sistaKod = useRef({ kod: '', tid: 0 });
 
@@ -219,6 +227,25 @@ export function Svep() {
     }
   };
 
+  // --- Fotot ---------------------------------------------------------------
+  // Servern läser bilden och svarar med förslag. Inget blippas automatiskt,
+  // inte ens när bara ett förslag kommer tillbaka: den som håller kortet
+  // ska se numret innan det går i loggen.
+  const fotat = async (e) => {
+    const fil = e.target.files?.[0];
+    e.target.value = '';
+    if (!fil) return;
+    sattFoto({ laser: true });
+    try {
+      const svar = await lasKortfoto(fil, (stig, kropp) => anrop('POST', stig, kropp));
+      sattFoto(svar);
+      if (!svar.kandidater.length) notis('Inget kortnummer gick att läsa ur bilden', 'varning');
+    } catch (err) {
+      sattFoto(null);
+      notis(`Bilden gick inte att läsa: ${err.message}`, 'fel');
+    }
+  };
+
   const startaSvep = async () => {
     try {
       await anrop('POST', '/api/svep', { plats: 'Liftkön' });
@@ -353,6 +380,14 @@ export function Svep() {
           </button>
         )}
         {KAN_NFC && !nfc && <button onClick={startaNfc}>Läs med NFC</button>}
+        {/* Fotot kräver servern. Utan täckning är knappen ett löfte som
+            inte hålls, och den som står i kön har inte tid att få veta
+            det efter att ha riktat kameran. */}
+        {online && (
+          <button onClick={() => filvaljare.current?.click()} disabled={foto?.laser}>
+            {foto?.laser ? 'Läser bilden …' : 'Fota numret'}
+          </button>
+        )}
         {nfc && <Bricka farg="ok">NFC lyssnar</Bricka>}
       </div>
 
@@ -364,10 +399,58 @@ export function Svep() {
         </div>
       )}
 
+      <input
+        ref={filvaljare}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        onChange={fotat}
+        style={{ display: 'none' }}
+      />
+
+      {foto && !foto.laser && (
+        <div className="kort">
+          <div className="rad">
+            <strong>Vad bilden sa</strong>
+            <button className="tom" onClick={() => sattFoto(null)}>Stäng</button>
+          </div>
+          {foto.kandidater.length ? (
+            <>
+              <p className="liten svag">
+                Tryck på rätt nummer. Blippet sker först då – en avläsning får inte
+                släppa någon förbi på egen hand.
+              </p>
+              {foto.kandidater.map((k) => (
+                <button
+                  key={k.kod}
+                  className="passrad fotoforslag"
+                  onClick={() => { sattFoto(null); blippa(k.kod, 'kamera'); }}
+                >
+                  <span className="liftkod liten">{k.kod}</span>
+                  <Bricka farg={k.sakerhet === 'gissad' ? 'varning' : 'ok'}>
+                    {k.kant ? 'känt kort' : SAKERHET[k.sakerhet]}
+                  </Bricka>
+                </button>
+              ))}
+            </>
+          ) : (
+            <Tomt>
+              Inget som ser ut som ett kortnummer. Läs av kortet själv och skriv numret –
+              det går alltid.
+            </Tomt>
+          )}
+          {/* Gick avläsningen fel är raderna ändå det telefonen såg. Att visa
+              dem är billigare än att be någon fota en gång till. */}
+          {!!foto.rader?.length && (
+            <p className="liten svag">Texten i bilden: {foto.rader.join(' · ')}</p>
+          )}
+        </div>
+      )}
+
       {!KAN_KAMERA && !KAN_NFC && (
         <p className="svag liten">
-          Den här telefonen kan varken skanna eller läsa NFC i webbläsaren. Skriv kortnumret för hand –
-          det fungerar alltid.
+          Den här telefonen kan varken skanna eller läsa NFC i webbläsaren. Fota numret, eller skriv
+          det för hand – det fungerar alltid.
         </p>
       )}
 

@@ -13,6 +13,17 @@
        en telefon utan läsare, och en kontrollant ska inte stå i backen och
        upptäcka att appen vägrade installeras. -->
   <uses-feature android:name="android.hardware.nfc" android:required="false" />
+  <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+  <!-- Android 11 och senare döljer vilka appar som finns. Utan den här
+       raden svarar paketlistan tomt på kamerafrågan, och knappen "Fota
+       numret" hade sagt att telefonen saknar kamera på en telefon som har
+       två. -->
+  <queries>
+    <intent>
+      <action android:name="android.media.action.IMAGE_CAPTURE" />
+    </intent>
+  </queries>
 
   <application android:label="@string/app_name" android:icon="@android:drawable/ic_menu_compass"
       android:theme="@android:style/Theme.Material.Light" android:allowBackup="false"
@@ -25,5 +36,13 @@
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
+
+    <!-- Luckan kameran skriver fotot genom. Inte exporterad: bara den app
+         som får en engångsrättighet i taget kommer åt den, och bara till
+         den fil rättigheten pekar på. -->
+    <provider android:name=".Bildlada"
+        android:authorities="se.hak.liftkontroll.bilder"
+        android:exported="false"
+        android:grantUriPermissions="true" />
   </application>
 </manifest>

@@ -9,6 +9,7 @@
 // måste ställas innan pengarna byter ägare.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import { lasKortfoto } from '../../../delad/kortfoto.js';
 
 const kronor = (ore) => `${(ore / 100).toLocaleString('sv-SE')} kr`;
 
@@ -19,13 +20,31 @@ export function Liftkort({ ruta, ga }) {
 /**
  * Steg ett: vilket kort ska laddas?
  *
- * Numret går att skriva av eller skanna. Skanningen är en bekvämlighet och
- * aldrig ett krav – ett Skidata-kort har inte alltid en streckkod, och
- * kameran vägrar i halvdager med vantar på.
+ * Numret går att skriva av, skanna eller fota. Ingen av vägarna är ett
+ * krav – ett Skidata-kort har inte alltid en streckkod, och kameran vägrar
+ * i halvdager med vantar på.
+ *
+ * Fotot fyller BARA i fältet. Det köper ingenting och går inte vidare av
+ * sig själv: nästa steg tar betalt, och en avläsning som missade en siffra
+ * laddar då någon annans kort med gästens pengar.
  */
 function Kortsteg({ kod, sattKod, lage, provar, prova, utanKort }) {
   const [skannar, sattSkannar] = useState(false);
+  const [foto, sattFoto] = useState(null);     // { laser } | { kandidater, rader }
   const video = useRef(null);
+  const filvaljare = useRef(null);
+
+  const fotat = async (e) => {
+    const fil = e.target.files?.[0];
+    e.target.value = '';
+    if (!fil) return;
+    sattFoto({ laser: true });
+    try {
+      sattFoto(await lasKortfoto(fil, (stig, kropp) => api.skapa(stig, kropp)));
+    } catch (err) {
+      sattFoto({ fel: err.message });
+    }
+  };
 
   useEffect(() => {
     if (!skannar || !('BarcodeDetector' in window)) return;
@@ -88,8 +107,47 @@ function Kortsteg({ kod, sattKod, lage, provar, prova, utanKort }) {
             {skannar ? 'Stäng kameran' : 'Skanna'}
           </button>
         )}
+        <button className="tom" disabled={foto?.laser} onClick={() => filvaljare.current?.click()}>
+          {foto?.laser ? 'Läser …' : 'Fota numret'}
+        </button>
       </div>
       {skannar && <video ref={video} className="skannare" muted playsInline />}
+
+      <input
+        ref={filvaljare}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        onChange={fotat}
+        style={{ display: 'none' }}
+      />
+
+      {foto?.fel && <div className="meddelande fel">Bilden gick inte att läsa: {foto.fel}</div>}
+      {foto && !foto.laser && !foto.fel && (
+        <div className="meddelande">
+          {foto.kandidater.length ? (
+            <>
+              <p className="liten">Tryck på numret som står på ditt kort:</p>
+              <div className="knappar">
+                {foto.kandidater.map((k) => (
+                  <button
+                    key={k.kod}
+                    className="tom"
+                    onClick={() => { sattKod(k.kod); sattFoto(null); }}
+                  >
+                    {k.kod}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="liten">
+              Inget nummer gick att läsa ur bilden. Prova igen närmare, eller skriv numret.
+              {foto.rader?.length ? ` Bilden sa: ${foto.rader.join(' · ')}` : ''}
+            </p>
+          )}
+        </div>
+      )}
 
       {lage?.fel && <div className="meddelande fel">{lage.fel}</div>}
       {lage?.kant === false && (

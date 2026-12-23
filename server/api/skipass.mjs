@@ -28,6 +28,7 @@ import {
 } from '../liftkort.mjs';
 import { bokforOrder, hamtaOrder, skapaOrder, tak } from './fik.mjs';
 import { bokforRattelse, verifikationFor } from '../bokforing.mjs';
+import { tolkaKortfoto } from '../kortfoto.mjs';
 import { qrkod, swishPa, swishnummer } from '../swish.mjs';
 
 const STATUSAR = ['aktivt', 'sparrat', 'forlorat'];
@@ -975,6 +976,21 @@ export const rutter = [
       ),
     })
   ),
+
+  // --- Kortnumret ur en bild ------------------------------------------------
+  // Öppen av samma skäl som köpet: gästen i liftkön har inget konto, och
+  // det är hen som har mest nytta av att slippa skriva av sexton tecken
+  // med vantar på.
+  //
+  // Svaret är FÖRSLAG och aldrig en handling. Ingen blipp, ingen laddning,
+  // ingen registrering sker här – en OCR-gissning som laddar ett kort av
+  // sig själv laddar förr eller senare någon annans.
+  rutt('POST', '/api/kortfoto', 'oppen', async ({ res, req, kropp }) => {
+    // Snävare tak än de andra öppna rutterna: varje bild startar processer
+    // på servern, och det är en helt annan kostnad än en uppslagning.
+    tak(`kortfoto:${req.socket.remoteAddress}`, 20);
+    svar(res, 200, await tolkaKortfoto(kropp.data));
+  }),
 
   rutt('POST', '/api/liftkort/kop', 'oppen', ({ res, req, kropp }) => {
     // Taket per IP är med flit grovt. I en liftkö sitter alla bakom samma

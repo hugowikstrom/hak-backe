@@ -35,6 +35,20 @@
       android:layout_height="wrap_content" android:gravity="center"
       android:textSize="14sp" android:typeface="monospace" android:textColor="#666666" />
 
+  <!-- Två vägar till samma nummer, och en väg till pengarna. Stora knappar
+       med flit: en vante träffar inte en menypost. -->
+  <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
+      android:layout_height="wrap_content" android:paddingTop="4dp">
+    <Button android:id="@+id/fota" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="wrap_content" android:text="Fota numret" />
+    <!-- Syns bara när beskedet var "utan liftkort" och inloggningen har
+         kassa. En säljknapp bredvid ett grönt besked är ett feltryck som
+         kostar kunden ett dagkort. -->
+    <Button android:id="@+id/salj" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="wrap_content" android:text="Sälj liftkort"
+        android:visibility="gone" />
+  </LinearLayout>
+
   <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
       android:layout_height="wrap_content" android:paddingTop="8dp">
     <EditText android:id="@+id/handkod" android:layout_width="0dp" android:layout_weight="1"
