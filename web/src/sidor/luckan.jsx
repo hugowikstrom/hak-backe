@@ -194,7 +194,11 @@ function Orderkort({ order, arbetar, sms, andra }) {
 
       {obetald ? (
         <div className="betalrad">
-          <span className="liten">Ta betalt</span>
+          <span className="liten">
+            {order.uppgiven_tid
+              ? `Kunden säger swishat ${order.uppgiven_tid.slice(11, 16)} – kvittera`
+              : 'Ta betalt'}
+          </span>
           {BETALSATT.map((b) => (
             <button
               key={b.varde}

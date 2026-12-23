@@ -3,8 +3,10 @@
 // Poängen är att slippa en swishavgift per korv: medlemmen fyller på en gång
 // och handlar många gånger. Pengarna är klubbens skuld till medlemmen tills
 // de handlas upp, och bokförs därefter – därför konto 2420.
-import { alla, en, spara } from './db.mjs';
-import { bokfor, bokforAffar, BETALKONTON, INTAKTSKONTON, verifikationFor } from './bokforing.mjs';
+import { alla, en, spara, transaktion } from './db.mjs';
+import {
+  bokfor, bokforAffar, bokforRattelse, BETALKONTON, INTAKTSKONTON, verifikationFor,
+} from './bokforing.mjs';
 import { kronor } from './pengar.mjs';
 import { fel } from './http.mjs';
 import { idag } from './tid.mjs';
@@ -99,28 +101,34 @@ export function fyllPa({ medlem, belopp_ore, betalmedel = 'swish', av, antecknin
     throw fel(400, `Minsta påfyllning är ${kronor(minsta)}`);
   if (!BETALKONTON[betalmedel]) throw fel(400, `Okänt betalmedel: ${betalmedel}`);
 
-  const verifikation = bokfor({
-    serie: 'M',
-    datum: idag(),
-    beskrivning: `Påfyllning av plånbok, ${medlem.namn}`,
-    motpart: medlem.namn,
-    rader: [
-      { konto: BETALKONTON[betalmedel], debet_ore: belopp_ore, beskrivning: `Påfyllning med ${betalmedel}` },
-      { konto: PLANBOKSKONTO, kredit_ore: belopp_ore, beskrivning: 'Skuld till medlem' },
-    ],
-    referens_slag: 'planbok',
-    referens_id: medlem.id,
-    av,
-  });
+  // Bokföringen och plånboksraden är EN affär. Delas de kan verifikationen
+  // bli skriven utan att saldot följer med: böckerna säger att medlemmen
+  // har pengar hos klubben, plånboken säger noll, och ingen av dem har fel
+  // på egen hand.
+  return transaktion(() => {
+    const verifikation = bokfor({
+      serie: 'M',
+      datum: idag(),
+      beskrivning: `Påfyllning av plånbok, ${medlem.namn}`,
+      motpart: medlem.namn,
+      rader: [
+        { konto: BETALKONTON[betalmedel], debet_ore: belopp_ore, beskrivning: `Påfyllning med ${betalmedel}` },
+        { konto: PLANBOKSKONTO, kredit_ore: belopp_ore, beskrivning: 'Skuld till medlem' },
+      ],
+      referens_slag: 'planbok',
+      referens_id: medlem.id,
+      av,
+    });
 
-  return skriv({
-    medlem_id: medlem.id,
-    slag: 'insattning',
-    belopp_ore,
-    beskrivning: anteckning || `Påfyllt med ${betalmedel}`,
-    referens_slag: 'planbok',
-    verifikation_id: verifikation.id,
-    av,
+    return skriv({
+      medlem_id: medlem.id,
+      slag: 'insattning',
+      belopp_ore,
+      beskrivning: anteckning || `Påfyllt med ${betalmedel}`,
+      referens_slag: 'planbok',
+      verifikation_id: verifikation.id,
+      av,
+    });
   });
 }
 
@@ -146,29 +154,34 @@ export function betalaMedPlanbok({ medlem, rader, beskrivning, serie = 'K', refe
   if (brutto > nu)
     throw fel(409, `Plånboken räcker inte: ${kronor(nu)} kvar, ${kronor(brutto)} att betala`);
 
-  const verifikation = bokforAffar({
-    serie,
-    datum: idag(),
-    beskrivning,
-    motpart: medlem.namn,
-    rader,
-    betalmedel: 'planbok',
-    referens_slag,
-    referens_id,
-    av,
-  });
+  // Verifikationen och uttaget hör ihop. Skrivs bara den ena har klubben
+  // bokfört en intäkt som ingen betalat, eller dragit pengar som inte
+  // syns i böckerna.
+  return transaktion(() => {
+    const verifikation = bokforAffar({
+      serie,
+      datum: idag(),
+      beskrivning,
+      motpart: medlem.namn,
+      rader,
+      betalmedel: 'planbok',
+      referens_slag,
+      referens_id,
+      av,
+    });
 
-  const transaktion = skriv({
-    medlem_id: medlem.id,
-    slag: 'kop',
-    belopp_ore: -brutto,
-    beskrivning,
-    referens_slag,
-    referens_id,
-    verifikation_id: verifikation.id,
-    av,
+    const rad = skriv({
+      medlem_id: medlem.id,
+      slag: 'kop',
+      belopp_ore: -brutto,
+      beskrivning,
+      referens_slag,
+      referens_id,
+      verifikation_id: verifikation.id,
+      av,
+    });
+    return { transaktion: rad, verifikation };
   });
-  return { transaktion, verifikation };
 }
 
 /** Återbetalning till medlem, t.ex. när någon slutar. */
@@ -200,26 +213,76 @@ export function aterbetala({ medlem, belopp_ore, betalmedel = 'swish', av, antec
     throw fel(400, 'Återbetalningen måste vara ett positivt belopp');
   const nu = saldo(medlem.id);
   if (belopp_ore > nu) throw fel(409, `Plånboken innehåller bara ${kronor(nu)}`);
-  const verifikation = bokfor({
-    serie: 'M',
-    datum: idag(),
-    beskrivning: `Återbetalning ur plånbok, ${medlem.namn}`,
-    motpart: medlem.namn,
-    rader: [
-      { konto: PLANBOKSKONTO, debet_ore: belopp_ore, beskrivning: 'Skulden till medlem minskar' },
-      { konto: BETALKONTON[betalmedel], kredit_ore: belopp_ore, beskrivning: `Utbetalt med ${betalmedel}` },
-    ],
-    referens_slag: 'planbok',
-    referens_id: medlem.id,
-    av,
+  // Samma skäl som vid påfyllning: skrivs verifikationen men inte raden
+  // har böckerna betalat ut pengar som medlemmen fortfarande kan handla
+  // för.
+  return transaktion(() => {
+    const verifikation = bokfor({
+      serie: 'M',
+      datum: idag(),
+      beskrivning: `Återbetalning ur plånbok, ${medlem.namn}`,
+      motpart: medlem.namn,
+      rader: [
+        { konto: PLANBOKSKONTO, debet_ore: belopp_ore, beskrivning: 'Skulden till medlem minskar' },
+        { konto: BETALKONTON[betalmedel], kredit_ore: belopp_ore, beskrivning: `Utbetalt med ${betalmedel}` },
+      ],
+      referens_slag: 'planbok',
+      referens_id: medlem.id,
+      av,
+    });
+    return skriv({
+      medlem_id: medlem.id,
+      slag: 'aterbetalning',
+      belopp_ore: -belopp_ore,
+      beskrivning: anteckning || `Återbetalt med ${betalmedel}`,
+      referens_slag: 'planbok',
+      verifikation_id: verifikation.id,
+      av,
+    });
   });
-  return skriv({
-    medlem_id: medlem.id,
-    slag: 'aterbetalning',
-    belopp_ore: -belopp_ore,
-    beskrivning: anteckning || `Återbetalt med ${betalmedel}`,
-    referens_slag: 'planbok',
-    verifikation_id: verifikation.id,
-    av,
+}
+
+/**
+ * Backa en affär som avbrutits efter att den bokförts.
+ *
+ * En order eller ett hyresavtal kunde sättas till `avbruten` sedan
+ * betalningen bokförts. Affären försvann då ur kassans summering medan
+ * verifikationen låg kvar: kassarapporten visade 0 kr, bokföringen
+ * 250 kr. Betalades den ur plånboken fick kunden dessutom aldrig
+ * tillbaka pengarna.
+ *
+ * Bokföring backas aldrig genom att en rad stryks - en bokförd post ska
+ * gå att följa i efterhand. Därför en motverifikation, och en insättning
+ * tillbaka i plånboken när det var därifrån pengarna togs.
+ *
+ * Är affären obokförd, eller redan backad, händer ingenting. Att avbryta
+ * en order två gånger ska inte vara ett fel.
+ */
+export function backaAffar({ referens_slag, referens_id, anledning, av }) {
+  const v = verifikationFor(referens_slag, referens_id);
+  if (!v) return null;
+  if (en('SELECT id FROM verifikation WHERE rattar_id=?', v.id)) return null;
+
+  return transaktion(() => {
+    const rattelse = bokforRattelse({ verifikation_id: v.id, anledning, av });
+    const uttag = en(
+      `SELECT * FROM planbokstransaktion
+        WHERE referens_slag=? AND referens_id=? AND slag='kop' ORDER BY id LIMIT 1`,
+      referens_slag, referens_id
+    );
+    if (uttag) {
+      const kund = en('SELECT * FROM medlem WHERE id=?', uttag.medlem_id);
+      if (kund)
+        krediteraPlanbok({
+          medlem: kund,
+          belopp_ore: -uttag.belopp_ore,
+          beskrivning: anledning,
+          referens_slag,
+          referens_id,
+          verifikation_id: rattelse.id,
+          av,
+        });
+    }
+    return rattelse;
   });
 }

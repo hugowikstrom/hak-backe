@@ -130,12 +130,18 @@ function Fiket() {
                     ))}
                   </ul>
                   {o.anteckning && <div className="meddelande varning">{o.anteckning}</div>}
+                  {!o.betald_tid && o.uppgiven_tid && (
+                    <div className="meddelande info">
+                      Kunden uppger att hen swishat {o.uppgiven_tid.slice(11, 16)}.
+                      Stäm av mot Swish och kvittera – först då hamnar pengarna i böckerna.
+                    </div>
+                  )}
                   <div className="knapprad">
                     {!o.betald_tid && (
                       <Val
                         etikett=""
                         varde=""
-                        tomtext="Kvittera betalning …"
+                        tomtext={o.uppgiven_tid ? 'Kvittera swishen …' : 'Kvittera betalning …'}
                         satt={(v) => v && andra(o, { betalsatt: v, status: 'betald' })}
                         poster={BETALSATT.filter((b) => b.varde !== 'ej_betald')}
                       />

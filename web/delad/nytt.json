@@ -1,6 +1,29 @@
 [
   {
-    "id": "361e2c5",
+    "id": "b85abaf",
+    "datum": "2026-12-23",
+    "typ": "rattning",
+    "omrade": "Ekonomi",
+    "rubrik": "Sex vägar där pengar kunde byta ägare utan att böckerna märkte det",
+    "stycken": [
+      "Fortsättning på Codex ekonomigranskning. Sex fynd till, alla med prov som faller mot den gamla koden.",
+      "FIKETS SWISH (fynd 2). Kunden trycker \"jag har swishat\". Det skrevs in som betald_tid - och då försvann kassans kvitteringsknapp, för den visas bara för obetalda ordrar. Personalen lagade och lämnade ut maten, ingen kvitterade, ingen verifikation skapades. Varje QR-swish blev en beställning som syntes i kassan men aldrig i böckerna.",
+      "Kundens ord är en UPPGIFT, inte en betalning: servern kan inte se Swish utan handelsavtal. Uppgiften bor nu i uppgiven_tid. Kassan och luckan visar \"kunden uppger swishat 13:42\" och kvitterar fortfarande själva. Kiosken slutar tjata om betalning och svarar \"tack, kassan stämmer av\".",
+      "MISSLYCKAD PLÅNBOKSBETALNING (fynd 7). Ordern skrevs om till betald före saldokontrollen. Räckte pengarna inte kastades felet, men ordern låg kvar som betald. Personalen såg \"betald\", lämnade ut maten, och noll kronor hade dragits. Statusändring och bokföring är nu en transaktion.",
+      "PLÅNBOKEN OCH BÖCKERNA (fynd 9). Påfyllning, köp och återbetalning bokförde först och skrev plånboksraden sedan, utan gemensam transaktion. Ett avbrott däremellan: böckerna säger att skulden minskat med 1 000 kr, medlemmen har 1 000 kr kvar att handla för, och ingen av dem har fel på egen hand. Alla tre är nu atomära.",
+      "UTHYRNINGEN (fynd 10). Samma sak: avtalet skrevs klart med betald_tid i en egen transaktion och bokfördes efteråt. Ett hyresavtal på 800 kr kunde stå som betalt medan hyran saknades på både 3020 och betalkontot.",
+      "DUBBELT GODKÄNT UTLÄGG (fynd 8). Kostnaden bokfördes först, statusen sattes sist. Avbröts servern däremellan låg utlägget kvar som nytt och kunde godkännas igen: 1 500 kr blev 3 000 kr i både kostnad och skuld. Spärren sitter på verifikationens referens, som överlever ett avbrott - det gör inte statusen. Samma mönster som utbetalningsspärren.",
+      "DUBBEL MEDLEMSBETALNING (fynd 11). Kassören registrerar avgiften, svaret försvinner på vägen, samma anrop skickas igen. 500 kr blev 1 000 kr i både intäkt och bank. Referensen ensam duger inte som spärr - en medlem betalar varje år - så spärren är medlem + belopp + dag, vilket är precis formen på ett omsänt anrop. Behövs två likadana inbetalningar samma dag finns den manuella verifikationen.",
+      "AVBRUTEN AFFÄR (fynd 12). En betald order eller ett betalt hyresavtal kunde sättas till avbruten. Affären försvann ur kassans summering medan verifikationen låg kvar: rapporten 0 kr, bokföringen 250 kr. Betalades den ur plånboken fick kunden aldrig tillbaka pengarna.",
+      "Bokföring backas aldrig genom att en rad stryks - en bokförd post ska gå att följa i efterhand. Därför en motverifikation, och en insättning tillbaka i plånboken när det var därifrån pengarna togs. Att avbryta två gånger backar bara en gång.",
+      "Fem nya invarianter i simuleringen, bland dem att plånbokens saldo stämmer med den bokförda skulden på konto 2420. 31/31 håller.",
+      "503 prov, 0 fel. Tre klientbyggen. Kontrollerat mot en kopia av driftdatabasen: inga ordrar, avtal eller utlägg har hunnit drabbas av något av det här - fixarna är förebyggande, inte rättande.",
+      "Kvar ur granskningen: avrundningen av medlemsrabatten, klippkortets sista klipp, och dagsrapportens hopslagning av kort och Swish."
+    ],
+    "filer": 12
+  },
+  {
+    "id": "4172619",
     "datum": "2026-12-23",
     "typ": "rattning",
     "omrade": "Liftkort",
@@ -15,7 +38,7 @@
       "Verifierat på OnePlus Nord 2 mot en kopia av driftdatabasen: okänt chip -> KOPPLA CHIP med kortnummer TEL9001 -> GILTIGT, Dagkort vuxen, och blippet loggat på rätt skipass. 498 prov, 0 fel. De två nya proven faller mot gamla koden.",
       "Inga skipass har kopplat NFC i drift ännu, så ingenting behöver migreras."
     ],
-    "filer": 5
+    "filer": 6
   },
   {
     "id": "9ef4867",

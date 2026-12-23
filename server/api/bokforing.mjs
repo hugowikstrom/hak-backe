@@ -1,7 +1,8 @@
 // Ekonomin: verifikationer, dagsrapport, rättelser och SIE-export.
 import {
   bokfor, bokforForsaljning, bokforRattelse, dagsrapport, hamta, INTAKTSKONTON,
-  kontoplan, kontosaldon, revidera, revisionslogg, sakerstallKontoplan, sie4, sieKodning,
+  kontoplan, kontosaldon, likadanBokford, revidera, revisionslogg, sakerstallKontoplan,
+  sie4, sieKodning,
   verifikationer, SERIER,
 } from '../bokforing.mjs';
 import { kronor } from '../pengar.mjs';
@@ -141,9 +142,17 @@ export const rutter = [
     const m = en('SELECT * FROM medlem WHERE id=?', heltal(kropp.medlem_id));
     if (!m) throw fel(404, 'Medlemmen finns inte');
     const belopp = Math.max(1, heltal(kropp.belopp_ore, 0));
+    const dag = datum(kropp.datum, 'Datum') || idag();
+    const redan = likadanBokford('medlemsavgift', m.id, dag, belopp);
+    if (redan)
+      throw fel(
+        409,
+        `${m.namn} har redan en bokförd inbetalning på ${kronor(belopp)} den ${dag} (${redan.serie}${redan.nummer}). `
+        + 'Är det en andra inbetalning samma dag, bokför den manuellt.'
+      );
     const v = bokforForsaljning({
       serie: 'M',
-      datum: datum(kropp.datum, 'Datum') || idag(),
+      datum: dag,
       beskrivning: txt(kropp.beskrivning, 200) || `Medlemsavgift ${m.namn}`,
       motpart: m.namn,
       belopp_ore: belopp,

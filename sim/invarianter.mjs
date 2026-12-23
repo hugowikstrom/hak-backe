@@ -245,6 +245,62 @@ export function kontrollera(db) {
     ));
   }
 
+  if (finns('kundorder') && finns('verifikation')) {
+    ut.push(kontroll(
+      'ingen avbruten affär ligger kvar som bokförd intäkt',
+      'Kassarapporten räknar bort den avbrutna affären. Ligger verifikationen '
+      + 'kvar obackad visar rapporten noll och bokföringen hela beloppet.',
+      q(`SELECT o.id, o.nummer, o.belopp_ore FROM kundorder o
+           JOIN verifikation v ON v.referens_slag='order' AND v.referens_id=o.id
+          WHERE o.status='avbruten'
+            AND NOT EXISTS (SELECT 1 FROM verifikation r WHERE r.rattar_id=v.id)`)
+    ));
+
+    ut.push(kontroll(
+      'ingen order är betald ur plånboken utan att saldot minskat',
+      'Böckerna skulle visa en intäkt som ingen betalat.',
+      q(`SELECT o.id, o.nummer, o.belopp_ore FROM kundorder o
+          WHERE o.betalsatt='planbok' AND o.betald_tid IS NOT NULL AND o.belopp_ore > 0
+            AND NOT EXISTS (
+              SELECT 1 FROM planbokstransaktion t
+               WHERE t.referens_slag='order' AND t.referens_id=o.id AND t.slag='kop')`)
+    ));
+  }
+
+  if (finns('hyresavtal') && finns('verifikation')) {
+    ut.push(kontroll(
+      'inget avbrutet hyresavtal ligger kvar som bokförd intäkt',
+      'Samma skäl som för en avbruten kioskorder.',
+      q(`SELECT a.id, a.nummer, a.belopp_ore FROM hyresavtal a
+           JOIN verifikation v ON v.referens_slag='hyresavtal' AND v.referens_id=a.id
+          WHERE a.status='avbruten'
+            AND NOT EXISTS (SELECT 1 FROM verifikation r WHERE r.rattar_id=v.id)`)
+    ));
+
+    ut.push(kontroll(
+      'inget betalt hyresavtal saknar verifikation',
+      'Hyran skulle saknas på både intäktskonto och betalkonto.',
+      q(`SELECT a.id, a.nummer, a.belopp_ore FROM hyresavtal a
+          LEFT JOIN verifikation v ON v.referens_slag='hyresavtal' AND v.referens_id=a.id
+          WHERE a.betald_tid IS NOT NULL AND a.belopp_ore > 0 AND v.id IS NULL`)
+    ));
+  }
+
+  if (finns('planbokstransaktion') && finns('verifikation')) {
+    ut.push(kontroll(
+      'plånbokens saldo stämmer med den bokförda skulden',
+      'Glider de isär vet ingen längre vad föreningen är skyldig sina medlemmar.',
+      (() => {
+        const saldo = q('SELECT coalesce(sum(belopp_ore),0) AS s FROM planbokstransaktion')[0]?.s ?? 0;
+        const bokfort = q(
+          `SELECT coalesce(sum(r.kredit_ore) - sum(r.debet_ore), 0) AS s
+             FROM verifikationsrad r WHERE r.konto='2420'`
+        )[0]?.s ?? 0;
+        return saldo === bokfort ? [] : [{ planbok_ore: saldo, bokfort_ore: bokfort, skillnad_ore: saldo - bokfort }];
+      })()
+    ));
+  }
+
   return ut;
 }
 

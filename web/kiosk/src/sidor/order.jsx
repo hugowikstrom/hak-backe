@@ -24,12 +24,12 @@ export function Order({ ruta, ga }) {
   }, [stig]);
 
   useEffect(() => {
-    if (!order || order.betald || !order.swish) return;
+    if (!order || order.betald || order.uppgiven || !order.swish) return;
     fetch(`/api/fik/order/${ruta.nummer}/qr${ruta.kod ? `?kod=${ruta.kod}` : ''}`)
       .then((r) => (r.ok ? r.text() : null))
       .then(sattQr)
       .catch(() => sattQr(null));
-  }, [order?.nummer, order?.betald, ruta.kod, ruta.nummer]);
+  }, [order?.nummer, order?.betald, order?.uppgiven, ruta.kod, ruta.nummer]);
 
   const jagHarSwishat = async () => {
     sattSager(true);
@@ -55,7 +55,7 @@ export function Order({ ruta, ga }) {
         </div>
         <div className="steg">
           <div className={order.status !== 'avbruten' ? 'klar' : ''} />
-          <div className={['betald', 'tillagas', 'klar', 'hamtad'].includes(order.status) ? 'klar' : ''} />
+          <div className={order.betald || order.uppgiven || ['betald', 'tillagas', 'klar', 'hamtad'].includes(order.status) ? 'klar' : ''} />
           <div className={['klar', 'hamtad'].includes(order.status) ? 'klar' : ''} />
         </div>
         <p className="liten svag" style={{ margin: 0 }}>
@@ -63,7 +63,17 @@ export function Order({ ruta, ga }) {
         </p>
       </div>
 
-      {!order.betald &&
+      {!order.betald && order.uppgiven && (
+        <div className="kort mitten">
+          <h2>Tack!</h2>
+          <p className="liten svag" style={{ marginBottom: 0 }}>
+            Vi har noterat att du swishat {kronor(order.belopp_ore)}. Kassan
+            stämmer av betalningen innan maten lämnas ut – visa numret i luckan.
+          </p>
+        </div>
+      )}
+
+      {!order.betald && !order.uppgiven &&
         (order.swish ? (
           <div className="kort mitten">
             <h2>Betala med Swish</h2>

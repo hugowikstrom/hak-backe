@@ -177,6 +177,27 @@ export function bokforForsaljning({ serie, datum, beskrivning, motpart, belopp_o
 export const verifikationFor = (referens_slag, referens_id) =>
   en('SELECT * FROM verifikation WHERE referens_slag=? AND referens_id=? ORDER BY id LIMIT 1', referens_slag, referens_id);
 
+/**
+ * Samma inbetalning en gång till?
+ *
+ * För en order räcker referensen: en order betalas en gång. En medlem
+ * betalar däremot varje år, så referensen `medlemsavgift` + medlemsnummer
+ * återkommer och kan inte ensam vara spärren. Det som däremot aldrig är
+ * avsiktligt är SAMMA medlem, SAMMA belopp, SAMMA dag - det är ett
+ * omsänt anrop sedan svaret tappats på vägen, och då blir 500 kr till
+ * 1 000 kr i både intäkt och bank.
+ *
+ * Behöver någon verkligen bokföra två likadana inbetalningar samma dag
+ * finns den manuella verifikationen, och då är det ett medvetet val.
+ */
+export const likadanBokford = (referens_slag, referens_id, datum, belopp_ore) =>
+  en(
+    `SELECT * FROM verifikation
+      WHERE referens_slag=? AND referens_id=? AND datum=? AND belopp_ore=?
+      ORDER BY id LIMIT 1`,
+    referens_slag, referens_id, datum, belopp_ore
+  );
+
 /** Vilket intäktskonto en vara hör till. */
 export const INTAKTSKONTON = {
   liftkort: '3030',

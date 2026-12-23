@@ -164,6 +164,34 @@ test('kassan slår in, bokför och ser dagens försäljning', async () => {
   assert.ok(kassa.oppna.length >= 1, 'gästernas obetalda order ligger kvar som öppen');
 });
 
+test('kundens egen swishuppgift döljer inte kassans kvittering', async () => {
+  // Förr skrevs kundens "jag har swishat" in som betald_tid. Då försvann
+  // kvitteringsknappen ur båda kassagränssnitten, personalen lagade och
+  // lämnade ut maten, och ingen verifikation skapades. Varje QR-swish blev
+  // en beställning som syntes i kassan men aldrig i böckerna.
+  utloggad();
+  const order = await ok('POST', '/api/fik/order', {
+    rader: [{ artikel_id: 1, antal: 1 }],
+  });
+  const sagt = await ok('POST', `/api/fik/order/${order.nummer}/betald?kod=${order.kod}`, { kod: order.kod });
+  assert.equal(sagt.uppgiven, true, 'kunden ska se att uppgiften tagits emot');
+  assert.equal(sagt.betald, false, 'men den är inte en kvitterad betalning');
+
+  await loggaIn('kiosk');
+  const kassa = await ok('GET', '/api/fik/kassa');
+  const i_kassan = kassa.oppna.find((o) => o.nummer === order.nummer);
+  assert.ok(i_kassan, 'ordern ska ligga kvar som öppen');
+  assert.equal(i_kassan.betald_tid, null, 'utan kvitterad betalning syns kvitteringen');
+  assert.ok(i_kassan.uppgiven_tid, 'men kassan ska se att kunden säger sig ha swishat');
+
+  // Och kvitteringen bokför, precis som för vilken annan order som helst.
+  const kvitterad = await ok('PUT', `/api/fik/kassa/order/${i_kassan.id}`, {
+    betalsatt: 'swish', status: 'betald',
+  });
+  assert.ok(kvitterad.verifikation, 'kvitteringen ska bokföra');
+  assert.equal(kvitterad.verifikation.belopp_ore, order.belopp_ore);
+});
+
 test('en order bokförs bara en gång', async () => {
   await loggaIn('kiosk');
   const kassa = await ok('GET', '/api/fik/kassa');
@@ -393,6 +421,103 @@ test('plånboken kan inte övertrasseras och ingen spökorder blir kvar', async 
     rader: [{ artikel_id: 1, antal: 1 }], betalsatt: 'planbok',
   });
   assert.equal(utanMedlem.status, 400);
+});
+
+test('en betalning som inte går igenom lämnar ingen betald order', async () => {
+  // Ordern skrevs förr om till betald FÖRE plånbokens saldokontroll. Räckte
+  // inte pengarna kastades felet, men ordern låg kvar som betald med
+  // betald_tid satt. Personalen såg "betald", lämnade ut maten, och noll
+  // kronor hade dragits.
+  await loggaIn('kiosk');
+  const kund = (await ok('GET', '/api/medlemmar')).find((m) => m.anvandarnamn === 'medlem');
+  const order = await ok('POST', '/api/fik/kassa/order', {
+    rader: [{ artikel_id: 3, antal: 8 }], betalsatt: 'ej_betald',
+  });
+  assert.equal(order.betald_tid, null);
+
+  const nekad = await anrop('PUT', `/api/fik/kassa/order/${order.id}`, {
+    betalsatt: 'planbok', status: 'betald', medlem_id: kund.id,
+  });
+  assert.equal(nekad.status, 409, 'plånboken räcker inte');
+
+  const efter = db.en('SELECT * FROM kundorder WHERE id=?', order.id);
+  assert.equal(efter.betald_tid, null, 'ingen betalningstid på en obetald order');
+  assert.notEqual(efter.status, 'betald', 'och ingen betald status');
+});
+
+test('en avbruten order backas ur böckerna och pengarna tillbaka i plånboken', async () => {
+  // Affären försvinner ur kassans summering när den avbryts. Låg
+  // verifikationen kvar visade rapporten 0 kr och bokföringen hela
+  // beloppet – och kunden hade inte fått tillbaka sina pengar.
+  await loggaIn('kassor');
+  const kund = (await ok('GET', '/api/medlemmar')).find((m) => m.anvandarnamn === 'medlem');
+  await ok('POST', '/api/planbok/insattning', { medlem_id: kund.id, belopp_ore: 10000, betalmedel: 'swish' });
+  const fore = (await ok('GET', `/api/planbok/medlem/${kund.id}`)).saldo_ore;
+
+  await loggaIn('kiosk');
+  const order = await ok('POST', '/api/fik/kassa/order', {
+    rader: [{ artikel_id: 1, antal: 1 }], betalsatt: 'planbok', medlem_id: kund.id,
+  });
+  const draget = fore - order.planbokssaldo;
+  assert.ok(draget > 0, 'något ska ha dragits');
+
+  await ok('PUT', `/api/fik/kassa/order/${order.id}`, { status: 'avbruten' });
+
+  const rattelse = db.en('SELECT * FROM verifikation WHERE rattar_id=?', order.verifikation.id);
+  assert.ok(rattelse, 'den bokförda affären ska backas med en motverifikation');
+  assert.equal(rattelse.belopp_ore, order.verifikation.belopp_ore);
+
+  await loggaIn('kassor');
+  const efter = (await ok('GET', `/api/planbok/medlem/${kund.id}`)).saldo_ore;
+  assert.equal(efter, fore, 'pengarna ska tillbaka i plånboken');
+
+  // Att avbryta två gånger ska inte backa två gånger.
+  await loggaIn('kiosk');
+  await ok('PUT', `/api/fik/kassa/order/${order.id}`, { status: 'avbruten' });
+  await loggaIn('kassor');
+  assert.equal((await ok('GET', `/api/planbok/medlem/${kund.id}`)).saldo_ore, fore);
+});
+
+test('samma medlemsbetalning bokförs inte två gånger', async () => {
+  // Kassören registrerar avgiften, svaret försvinner på vägen, och samma
+  // anrop skickas igen. 500 kr blev 1 000 kr i både intäkt och bank.
+  await loggaIn('kassor');
+  const kund = (await ok('GET', '/api/medlemmar')).find((m) => m.anvandarnamn === 'medlem');
+  const forst = await ok('POST', '/api/bokforing/medlemsbetalning', {
+    medlem_id: kund.id, belopp_ore: 50000, betalmedel: 'swish',
+  });
+  assert.equal(forst.belopp_ore, 50000);
+
+  const igen = await anrop('POST', '/api/bokforing/medlemsbetalning', {
+    medlem_id: kund.id, belopp_ore: 50000, betalmedel: 'swish',
+  });
+  assert.equal(igen.status, 409);
+  assert.match(igen.kropp.fel, /redan en bokförd inbetalning/);
+
+  // Men ett annat belopp samma dag är en annan betalning.
+  const annat = await ok('POST', '/api/bokforing/medlemsbetalning', {
+    medlem_id: kund.id, belopp_ore: 12500, betalmedel: 'swish',
+  });
+  assert.equal(annat.belopp_ore, 12500);
+});
+
+test('ett godkänt utlägg bokförs bara en gång', async () => {
+  await loggaIn('medlem');
+  const u = await ok('POST', '/api/utlagg', {
+    syfte: 'Skruv till liftstolen', belopp_ore: 150000, datum: '2026-12-01', kategori: 'backen',
+  });
+  await loggaIn('kassor');
+  const godkant = await ok('POST', `/api/utlagg/${u.id}/godkann`, {});
+  assert.ok(godkant.verifikation, 'kostnaden och skulden ska bokföras');
+
+  // Statusen sätts sist av tre steg. Avbröts servern däremellan låg
+  // utlägget kvar som nytt och kunde godkännas igen – 1 500 kr blev
+  // 3 000 kr i både kostnad och skuld. Spärren sitter därför på
+  // verifikationens referens, som överlever ett avbrott.
+  db.kor("UPDATE utlagg SET status='ny' WHERE id=?", u.id);
+  const igen = await anrop('POST', `/api/utlagg/${u.id}/godkann`, {});
+  assert.equal(igen.status, 409);
+  assert.match(igen.kropp.fel, /redan bokfört/);
 });
 
 test('plånbokstransaktioner går inte att ändra eller ta bort', async () => {

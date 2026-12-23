@@ -11,7 +11,7 @@ import { kronor, normaliseraMobil } from '../pengar.mjs';
 import { betalning, qrkod, swishPa, swishnummer } from '../swish.mjs';
 import { skickaSms, smsPa } from '../sms.mjs';
 import { bokforAffar, INTAKTSKONTON, revidera, verifikationFor } from '../bokforing.mjs';
-import { betalaMedPlanbok, medRabatt, rabattsats, saldo } from '../planbok.mjs';
+import { backaAffar, betalaMedPlanbok, medRabatt, rabattsats, saldo } from '../planbok.mjs';
 import { csv, ettAv, fel, heltal, kravTxt, rutt, svar, text, txt } from '../http.mjs';
 import { idag, nu } from '../tid.mjs';
 
@@ -138,7 +138,8 @@ export function bokforOrder(order, { betalmedel, av, medlem_id }) {
 const publikOrder = (o) => ({
   nummer: o.nummer, status: o.status, belopp_ore: o.belopp_ore, belopp: kronor(o.belopp_ore),
   swish: betalning({ belopp_ore: o.belopp_ore, meddelande: `HAK ${o.nummer}` }),
-  betalsatt: o.betalsatt, betald: !!o.betald_tid, skapad: o.skapad, plats: o.plats,
+  betalsatt: o.betalsatt, betald: !!o.betald_tid, uppgiven: !!o.uppgiven_tid,
+  skapad: o.skapad, plats: o.plats,
   anteckning: o.anteckning,
   rader: o.rader.map((r) => ({ namn: r.namn, antal: r.antal, styckpris_ore: r.styckpris_ore, anteckning: r.anteckning })),
 });
@@ -191,13 +192,22 @@ export const rutter = [
   }),
 
   rutt('POST', '/api/fik/order/:nummer/betald', 'oppen', ({ res, req, param, fraga, kropp }) => {
-    // Kunden säger att hen swishat. Kassan ser det som "uppger betald" och
-    // kvitterar själv – servern kan inte veta något annat utan handelsavtal.
+    // Kunden säger att hen swishat. Servern kan inte se det utan
+    // handelsavtal, så det här är en UPPGIFT och inte en betalning.
+    //
+    // Förr skrevs den in som betald_tid, och då försvann kassans
+    // kvitteringsknapp – den visas bara för obetalda ordrar. Personalen
+    // lagade och lämnade ut maten, ingen kvitterade, och ingen
+    // verifikation skapades. Varje QR-swish blev alltså en beställning
+    // som syntes i kassan men aldrig i böckerna.
+    //
+    // Uppgiften bor därför i ett eget fält. Kassan ser att kunden säger
+    // sig ha betalat, och kvitterar fortfarande själv.
     tak(`betald:${req.socket.remoteAddress}`, 40);
     const o = en('SELECT * FROM kundorder WHERE nummer=?', param.nummer);
     if (!o || (o.kod && o.kod !== (fraga.get('kod') || kropp.kod))) throw fel(404, 'Ordern finns inte');
-    if (o.status === 'ny')
-      uppdatera('kundorder', o.id, { betalsatt: 'swish', status: 'betald', betald_tid: nu(), uppdaterad: nu() });
+    if (o.status === 'ny' && !o.betald_tid && !o.uppgiven_tid)
+      uppdatera('kundorder', o.id, { uppgiven_tid: nu(), uppdaterad: nu() });
     svar(res, 200, publikOrder({ ...en('SELECT * FROM kundorder WHERE id=?', o.id), rader: orderrader(o.id) }));
   }),
 
@@ -275,26 +285,47 @@ export const rutter = [
     if (!o) throw fel(404, 'Ordern finns inte');
     const status = ettAv(kropp.status, STATUSAR, 'Status');
     const betalsatt = ettAv(kropp.betalsatt, BETALSATT, 'Betalsätt');
-    uppdatera('kundorder', o.id, {
-      status,
-      betalsatt,
-      betald_tid: betalsatt && betalsatt !== 'ej_betald' ? o.betald_tid || nu() : undefined,
-      hamtad_tid: status === 'hamtad' ? nu() : undefined,
-      anteckning: kropp.anteckning === undefined ? undefined : txt(kropp.anteckning, 300),
-      uppdaterad: nu(),
-    });
-    // Betalningen bokförs när kassan kvitterat den – inte när kunden säger
-    // att hen swishat, för servern kan inte se det utan handelsavtal.
+    // Statusändringen och bokföringen är en affär. Förr skrevs ordern om
+    // först och bokfördes sedan: räckte inte plånboken kastade
+    // bokföringen ett fel, men ordern låg kvar som betald. Personalen såg
+    // "betald", lämnade ut varorna, och noll kronor hade dragits.
     let verifikation = null;
+    let backad = null;
     const nuBetald = betalsatt && betalsatt !== 'ej_betald';
-    if (nuBetald && !verifikationFor('order', o.id)) {
-      verifikation = bokforOrder(hamtaOrder(o.id), {
-        betalmedel: betalsatt,
-        av: medlem,
-        medlem_id: heltal(kropp.medlem_id),
+    transaktion(() => {
+      uppdatera('kundorder', o.id, {
+        status,
+        betalsatt,
+        betald_tid: nuBetald ? o.betald_tid || nu() : undefined,
+        hamtad_tid: status === 'hamtad' ? nu() : undefined,
+        anteckning: kropp.anteckning === undefined ? undefined : txt(kropp.anteckning, 300),
+        uppdaterad: nu(),
       });
+      // Betalningen bokförs när kassan kvitterat den – inte när kunden säger
+      // att hen swishat, för servern kan inte se det utan handelsavtal.
+      if (nuBetald && !verifikationFor('order', o.id)) {
+        verifikation = bokforOrder(hamtaOrder(o.id), {
+          betalmedel: betalsatt,
+          av: medlem,
+          medlem_id: heltal(kropp.medlem_id),
+        });
+      }
+      // En avbruten order försvinner ur kassans summering. Ligger
+      // verifikationen kvar visar rapporten 0 kr och bokföringen hela
+      // beloppet, och betalades ordern ur plånboken har kunden dessutom
+      // inte fått tillbaka sina pengar.
+      if (status === 'avbruten' && o.status !== 'avbruten')
+        backad = backaAffar({
+          referens_slag: 'order',
+          referens_id: o.id,
+          anledning: `Avbruten order ${o.nummer}`,
+          av: medlem,
+        });
+    });
+    if (backad)
+      revidera({ medlem, handelse: 'backade avbruten order', objekt: o.nummer, detalj: { belopp_ore: o.belopp_ore } });
+    if (verifikation)
       revidera({ medlem, handelse: 'kvitterade betalning', objekt: o.nummer, detalj: { belopp_ore: o.belopp_ore, betalsatt } });
-    }
     if (status && status !== o.status)
       revidera({ medlem, handelse: `satte order till ${status}`, objekt: o.nummer });
 

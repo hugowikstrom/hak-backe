@@ -6,6 +6,7 @@ import { kronor, normaliseraMobil } from '../pengar.mjs';
 import { betalning, qrkod, swishPa, swishnummer } from '../swish.mjs';
 import { skickaSms } from '../sms.mjs';
 import { bokforAffar, INTAKTSKONTON, revidera, verifikationFor } from '../bokforing.mjs';
+import { backaAffar } from '../planbok.mjs';
 import { datum, ettAv, fel, heltal, rutt, svar, text, txt } from '../http.mjs';
 import { idag, nu } from '../tid.mjs';
 import { tak } from './fik.mjs';
@@ -263,15 +264,24 @@ export const rutter = [
 
   rutt('POST', '/api/uthyrning/avtal', '@uthyrning', ({ res, kropp, medlem }) => {
     const betalsatt = ettAv(kropp.betalsatt, BETALSATT, 'Betalsätt') || 'kontant';
-    const avtal = skapaAvtal({
-      rader: kropp.rader, mobil: kropp.mobil, namn: kropp.namn,
-      anteckning: kropp.anteckning, av: medlem, betalsatt,
+    // Avtalet skrevs förr klart med betald_tid i en egen transaktion och
+    // bokfördes efteråt. Dog något däremellan stod avtalet som betalt
+    // medan hyran saknades på både intäktskonto och betalkonto. Nu är
+    // avtalet och verifikationen samma affär.
+    const { avtal, verifikation } = transaktion(() => {
+      const nytt = skapaAvtal({
+        rader: kropp.rader, mobil: kropp.mobil, namn: kropp.namn,
+        anteckning: kropp.anteckning, av: medlem, betalsatt,
+      });
+      return {
+        avtal: nytt,
+        verifikation: betalsatt === 'ej_betald'
+          ? null
+          : bokforAvtal(nytt, { betalmedel: betalsatt, av: medlem }),
+      };
     });
-    let verifikation = null;
-    if (betalsatt !== 'ej_betald') {
-      verifikation = bokforAvtal(avtal, { betalmedel: betalsatt, av: medlem });
+    if (verifikation)
       revidera({ medlem, handelse: 'hyrde ut', objekt: avtal.nummer, detalj: { belopp_ore: avtal.belopp_ore, betalsatt } });
-    }
     svar(res, 201, { ...avtal, verifikation });
   }),
 
@@ -280,21 +290,35 @@ export const rutter = [
     if (!a) throw fel(404, 'Avtalet finns inte');
     const status = ettAv(kropp.status, STATUSAR, 'Status');
     const betalsatt = ettAv(kropp.betalsatt, BETALSATT, 'Betalsätt');
-    uppdatera('hyresavtal', a.id, {
-      status,
-      betalsatt,
-      betald_tid: betalsatt && betalsatt !== 'ej_betald' ? a.betald_tid || nu() : undefined,
-      retur_senast: kropp.retur_senast === undefined ? undefined : txt(kropp.retur_senast, 20),
-      retur_tid: status === 'aterlamnad' ? nu() : undefined,
-      namn: kropp.namn === undefined ? undefined : txt(kropp.namn, 80),
-      mobil: kropp.mobil === undefined ? undefined : normaliseraMobil(kropp.mobil),
-      anteckning: kropp.anteckning === undefined ? undefined : txt(kropp.anteckning, 300),
-    });
+    // Betalningsregistreringen och bokföringen hör ihop, se POST ovan.
     let verifikation = null;
-    if (betalsatt && betalsatt !== 'ej_betald' && !verifikationFor('hyresavtal', a.id)) {
-      verifikation = bokforAvtal(hamtaAvtal(a.id), { betalmedel: betalsatt, av: medlem });
+    let backad = null;
+    transaktion(() => {
+      uppdatera('hyresavtal', a.id, {
+        status,
+        betalsatt,
+        betald_tid: betalsatt && betalsatt !== 'ej_betald' ? a.betald_tid || nu() : undefined,
+        retur_senast: kropp.retur_senast === undefined ? undefined : txt(kropp.retur_senast, 20),
+        retur_tid: status === 'aterlamnad' ? nu() : undefined,
+        namn: kropp.namn === undefined ? undefined : txt(kropp.namn, 80),
+        mobil: kropp.mobil === undefined ? undefined : normaliseraMobil(kropp.mobil),
+        anteckning: kropp.anteckning === undefined ? undefined : txt(kropp.anteckning, 300),
+      });
+      if (betalsatt && betalsatt !== 'ej_betald' && !verifikationFor('hyresavtal', a.id))
+        verifikation = bokforAvtal(hamtaAvtal(a.id), { betalmedel: betalsatt, av: medlem });
+      // Samma skäl som för en avbruten kioskorder, se server/api/fik.mjs.
+      if (status === 'avbruten' && a.status !== 'avbruten')
+        backad = backaAffar({
+          referens_slag: 'hyresavtal',
+          referens_id: a.id,
+          anledning: `Avbrutet hyresavtal ${a.nummer}`,
+          av: medlem,
+        });
+    });
+    if (backad)
+      revidera({ medlem, handelse: 'backade avbrutet hyresavtal', objekt: a.nummer, detalj: { belopp_ore: a.belopp_ore } });
+    if (verifikation)
       revidera({ medlem, handelse: 'kvitterade hyresbetalning', objekt: a.nummer, detalj: { belopp_ore: a.belopp_ore, betalsatt } });
-    }
     if (status) revidera({ medlem, handelse: `satte hyresavtal till ${status}`, objekt: a.nummer });
     svar(res, 200, { ...hamtaAvtal(a.id), verifikation });
   }),

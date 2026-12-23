@@ -201,12 +201,23 @@ export const rutter = [
     if (kropp.kategori !== undefined)
       uppdatera('utlagg', u.id, { kategori: ettAv(kropp.kategori, KATEGORIER, 'Kategori') });
     const fardigt = hamta(u.id);
-    const verifikation = bokforGodkannande({ u: fardigt, medlem });
-    uppdatera('utlagg', u.id, {
-      status: 'godkand',
-      granskad_av_id: medlem.id,
-      granskad_tid: nu(),
-      anteckning: txt(kropp.anteckning, 1000) ?? fardigt.anteckning,
+    // Samma sak som vid utbetalningen nedan: kostnaden bokfördes först
+    // och statusen sattes sist, utan gemensam transaktion. Avbröts
+    // servern däremellan låg utlägget kvar som nytt, kassören godkände
+    // igen, och ett utlägg på 1 500 kr blev 1 500 kr för hög kostnad och
+    // 1 500 kr för hög skuld. Spärren sitter på verifikationens referens,
+    // för den överlever ett avbrott – det gör inte statusen.
+    if (verifikationFor('utlagg', u.id))
+      throw fel(409, 'Utlägget är redan bokfört');
+    const verifikation = transaktion(() => {
+      const v = bokforGodkannande({ u: fardigt, medlem });
+      uppdatera('utlagg', u.id, {
+        status: 'godkand',
+        granskad_av_id: medlem.id,
+        granskad_tid: nu(),
+        anteckning: txt(kropp.anteckning, 1000) ?? fardigt.anteckning,
+      });
+      return v;
     });
     revidera({ medlem, handelse: 'godkände utlägg', objekt: `#${u.id}`, detalj: { belopp_ore: fardigt.belopp_ore } });
     svar(res, 200, { ...berika(hamta(u.id)), verifikation });
