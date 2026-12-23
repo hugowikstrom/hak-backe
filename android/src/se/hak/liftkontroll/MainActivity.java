@@ -29,6 +29,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.util.Log;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -243,16 +244,45 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
 
     // Telefonen i fickan, vanten på handen: utfallet ska kännas utan att
     // skärmen läses.
-    Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-    if (v != null && v.hasVibrator()) {
-      v.vibrate("giltigt".equals(resultat)
-          ? VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE)
-          : VibrationEffect.createWaveform(new long[]{0, 80, 60, 80}, -1));
+    // Vibrationen är en bekvämlighet; beskedet är poängen. hasVibrator()
+    // räcker inte som vakt - telefonen HAR en vibrator, det är
+    // behörigheten som kan saknas, och då kastas SecurityException.
+    // Ett uteblivet knyck får aldrig ta beskedet med sig: kontrollanten
+    // står i kön med en kund framför sig.
+    try {
+      Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+      if (v != null && v.hasVibrator()) {
+        v.vibrate("giltigt".equals(resultat)
+            ? VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE)
+            : VibrationEffect.createWaveform(new long[]{0, 80, 60, 80}, -1));
+      }
+    } catch (Exception e) {
+      Log.w("liftkontroll", "Kunde inte vibrera: " + e.getMessage());
     }
   }
 
+  /**
+   * En blek men OGENOMSKINLIG ton av utfallsfärgen.
+   *
+   * Förut: Color.argb(28, ...). Färgen sätts på dekorvyn, och bakom
+   * dekorvyn finns ingenting utom svart - en genomskinlig färg över
+   * svart blir mörk, inte blek. Skärmen blev nästan helt svart och
+   * raderna under utfallet (kortets namn och nummer) försvann i
+   * mörkret.
+   *
+   * Det syntes aldrig i en emulator eller på en skrivbordsskärm. Det
+   * syns när appen körs på en telefon, och det hade synts värst där den
+   * ska användas: ute i solsken med snö runt sig, där mörkt mot mörkt är
+   * oläsligt oavsett hur man vrider luren.
+   *
+   * Nu blandas färgen med vitt i stället för att lita på alfa.
+   */
   private static int ljus(int farg) {
-    return Color.argb(28, Color.red(farg), Color.green(farg), Color.blue(farg));
+    final float del = 28f / 255f;
+    return Color.rgb(
+        Math.round(255 * (1 - del) + Color.red(farg) * del),
+        Math.round(255 * (1 - del) + Color.green(farg) * del),
+        Math.round(255 * (1 - del) + Color.blue(farg) * del));
   }
 
   private void visaInlogg() { inlogg.setVisibility(View.VISIBLE); kaka = null; prefs.edit().remove("kaka").apply(); }

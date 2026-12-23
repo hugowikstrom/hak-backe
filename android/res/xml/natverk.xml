@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Klartext tillåts bara mot den egna telefonen.
+
+  Appen talar med en server över nätet, och det ska vara HTTPS överallt -
+  ett liftkorts-UID och en sessionskaka får inte gå i klartext över ett
+  wifi i en liftkö.
+
+  Undantaget är 127.0.0.1, som når datorn via "adb reverse" när appen
+  provas mot en utvecklingsserver. Den trafiken lämnar aldrig USB-kabeln.
+  Utan undantaget gick appen bara att prova mot driften, och då skrivs
+  provblippar i den riktiga databasen.
+-->
+<network-security-config>
+  <domain-config cleartextTrafficPermitted="true">
+    <domain includeSubdomains="false">127.0.0.1</domain>
+    <domain includeSubdomains="false">localhost</domain>
+  </domain-config>
+  <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

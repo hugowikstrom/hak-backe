@@ -5,13 +5,18 @@
 
   <uses-permission android:name="android.permission.NFC" />
   <uses-permission android:name="android.permission.INTERNET" />
+  <!-- Vanten på handen, telefonen i liftkön: utfallet ska kännas utan att
+       skärmen läses. Utan den här raden kastar vibrate() SecurityException
+       och appen dör vid VARJE blipp - alltså vid det enda den gör. -->
+  <uses-permission android:name="android.permission.VIBRATE" />
   <!-- NFC krävs inte för att installera: appen duger som kodinmatning på
        en telefon utan läsare, och en kontrollant ska inte stå i backen och
        upptäcka att appen vägrade installeras. -->
   <uses-feature android:name="android.hardware.nfc" android:required="false" />
 
   <application android:label="@string/app_name" android:icon="@android:drawable/ic_menu_compass"
-      android:theme="@android:style/Theme.Material.Light" android:allowBackup="false">
+      android:theme="@android:style/Theme.Material.Light" android:allowBackup="false"
+    android:networkSecurityConfig="@xml/natverk">
     <activity android:name=".MainActivity" android:exported="true"
         android:launchMode="singleTop"
         android:screenOrientation="portrait">

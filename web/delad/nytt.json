@@ -1,6 +1,32 @@
 [
   {
-    "id": "d1987d1",
+    "id": "ce52230",
+    "datum": "2026-12-23",
+    "typ": "rattning",
+    "omrade": "Android-appen",
+    "rubrik": "Appen kraschade vid varje blipp, och skärmen blev svart",
+    "stycken": [
+      "En telefon anslöts, och två fel föll ut på tio minuter som ingen kodläsning hade hittat. Båda i appens enda uppgift.",
+      "VIBRATE SAKNADES I MANIFESTET",
+      "SecurityException: vibrate: Neither user 10123 nor current process has android.permission.VIBRATE at MainActivity.visaDom(MainActivity.java:248)",
+      "Appen vibrerar för att ge besked utan att skärmen behöver läsas - vanten på handen, kön bakom. Behörigheten var aldrig deklarerad, så anropet kastade och appen dog. Vid VARJE blipp, alltså vid det enda den gör.",
+      "Vakten såg rätt ut och hjälpte inte: hasVibrator() frågar om telefonen HAR en vibrator, och det har den. Det var behörigheten som saknades.",
+      "Två ändringar. Behörigheten deklareras, för vibrationen är önskad. Och anropet ligger i try/catch: ett uteblivet knyck får aldrig ta beskedet med sig, för kontrollanten står i kön med en kund framför sig. En policy, en OEM-egenhet eller en framtida Android kan neka ändå.",
+      "SKÄRMEN BLEV NÄSTAN SVART",
+      "Utfallsfärgen sattes som Color.argb(28, ...) på dekorvyn. Bakom dekorvyn finns ingenting utom svart - en genomskinlig färg över svart blir mörk, inte blek. Resultatet var en nästan helt svart skärm där raderna under utfallet, kortets namn och nummer, försvann i mörkret.",
+      "Färgen blandas nu med vitt i stället för att lita på alfa.",
+      "Det syntes aldrig i en kodläsning. Det hade synts värst där appen ska användas: ute i solsken med snö runt sig, där mörkt mot mörkt är oläsligt oavsett hur man vrider luren.",
+      "KLARTEXT BARA MOT DEN EGNA TELEFONEN",
+      "res/xml/natverk.xml tillåter http mot 127.0.0.1 och localhost, inget annat. Utan det gick appen bara att prova mot driften, och då skrivs provblippar i den riktiga databasen. Trafiken når datorn genom \"adb reverse\" och lämnar aldrig USB-kabeln. HTTPS gäller överallt annars - ett UID och en sessionskaka får inte gå i klartext över ett wifi i en liftkö.",
+      "VERIFIERAT PÅ HÅRDVARA",
+      "OnePlus Nord 2 5G (DN2103), Android 13, NFC med HCE. Installerad, inloggad mot en lokal server med en kopia av driftdatabasen.",
+      "giltigt kort  -> grönt GILTIGT, \"Dagkort vuxen\", TEL-9001, blek grön bakgrund, fältet rensat för nästa kort okänt kort    -> gult OKÄNT, \"Finns inte i systemet - skicka till kassan\" blipploggen   -> båda skrivna med rätt resultat kraschloggen  -> tom",
+      "Kvar oprövat: själva NFC-läsningen. Den kräver ett fysiskt kort mot telefonens baksida och går inte att driva över adb."
+    ],
+    "filer": 3
+  },
+  {
+    "id": "2fbf5cb",
     "datum": "2026-12-23",
     "typ": "sakerhet",
     "omrade": "Ekonomi",
@@ -20,7 +46,7 @@
       "Fyra nya prov i tests/bokforing.test.mjs, körda mot den gamla koden först: tre fall faller. Hela sviten 496, tre klientbyggen, simuleringen 4 dagar med 26/26 invarianter.",
       "Kvar av granskningens femton: nio. Bland annat att fikets Swish-ordrar inte bokförs, att dagsrapporten dubbelräknar kort och Swish, och att ett flyttat klippkort kan förbruka två klipp samma dag."
     ],
-    "filer": 4
+    "filer": 5
   },
   {
     "id": "76b2efb",
