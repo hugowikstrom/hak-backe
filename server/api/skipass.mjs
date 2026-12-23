@@ -23,7 +23,8 @@ import { alla, en, spara, transaktion, uppdatera } from '../db.mjs';
 import { ettAv, fel, heltal, rutt, svar, text, txt } from '../http.mjs';
 import { idag, nu, plusDagar } from '../tid.mjs';
 import {
-  garAtt, giltighetFor, normaliseraKod, provaBlipp, RESULTATNAMN, skaKlippa,
+  garAtt, giltighetFor, normaliseraKod, normaliseraNfc, provaBlipp, RESULTATNAMN,
+  skaKlippa,
 } from '../liftkort.mjs';
 import { bokforOrder, hamtaOrder, skapaOrder, tak } from './fik.mjs';
 import { bokforRattelse, verifikationFor } from '../bokforing.mjs';
@@ -83,7 +84,7 @@ export function sakerstallKort({ kod, nfc_id, innehavare, medlem_id, anteckning,
     // Ett kort som redan finns ska inte få sina uppgifter överskrivna av
     // ett slarvigt andra försök. Bara det som faktiskt saknas fylls i.
     const fyll = {};
-    if (nfc_id && !fanns.nfc_id) fyll.nfc_id = normaliseraKod(nfc_id);
+    if (nfc_id && !fanns.nfc_id) fyll.nfc_id = normaliseraNfc(nfc_id);
     if (innehavare && !fanns.innehavare && !fanns.medlem_id) fyll.innehavare = txt(innehavare, 120);
     if (medlem_id && !fanns.medlem_id) fyll.medlem_id = heltal(medlem_id);
     if (Object.keys(fyll).length) uppdatera('skipass', fanns.id, fyll);
@@ -92,7 +93,7 @@ export function sakerstallKort({ kod, nfc_id, innehavare, medlem_id, anteckning,
   return {
     id: spara('skipass', {
       kod: k,
-      nfc_id: nfc_id ? normaliseraKod(nfc_id) : null,
+      nfc_id: nfc_id ? normaliseraNfc(nfc_id) : null,
       innehavare: txt(innehavare, 120),
       medlem_id: medlem_id ? heltal(medlem_id) : null,
       anteckning: txt(anteckning, 300),
@@ -167,7 +168,7 @@ export function blippa({
   kod, svep_id, metod = 'kod', plats, av,
   tid: angivenTid, kalla = 'direkt', lokalt_resultat, lokal_id,
 }) {
-  const k = normaliseraKod(kod);
+  const k = metod === 'nfc' ? normaliseraNfc(kod) : normaliseraKod(kod);
   if (!k) throw fel(400, 'Ingen kod att blippa');
   const tid = kalla === 'offline' ? rimligTid(angivenTid) : nu().slice(0, 16);
   const pass = slaUppKort(k);
@@ -294,7 +295,7 @@ export function nyKortkod() {
  */
 export function kopplaNfc({ kod, nfc_id, av }) {
   const k = normaliseraKod(kod);
-  const uid = normaliseraKod(nfc_id);
+  const uid = normaliseraNfc(nfc_id);
   if (!k) throw fel(400, 'Inget kortnummer');
   if (!uid) throw fel(400, 'Inget NFC-nummer');
   if (uid.length < 6) throw fel(400, 'NFC-numret ser för kort ut');
@@ -805,7 +806,7 @@ export const rutter = [
     if (kropp.status !== undefined) data.status = ettAv(kropp.status, STATUSAR, 'Status');
     if (kropp.innehavare !== undefined) data.innehavare = txt(kropp.innehavare, 120);
     if (kropp.anteckning !== undefined) data.anteckning = txt(kropp.anteckning, 300);
-    if (kropp.nfc_id !== undefined) data.nfc_id = kropp.nfc_id ? normaliseraKod(kropp.nfc_id) : null;
+    if (kropp.nfc_id !== undefined) data.nfc_id = kropp.nfc_id ? normaliseraNfc(kropp.nfc_id) : null;
     if (kropp.medlem_id !== undefined) {
       const m = kropp.medlem_id ? heltal(kropp.medlem_id) : null;
       if (m && !en('SELECT id FROM medlem WHERE id=?', m)) throw fel(400, 'Medlemmen finns inte');

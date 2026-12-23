@@ -1,6 +1,24 @@
 [
   {
-    "id": "ce52230",
+    "id": "361e2c5",
+    "datum": "2026-12-23",
+    "typ": "rattning",
+    "omrade": "Liftkort",
+    "rubrik": "Kortet som backen kallade E004 kom in i Backis som 0DD1",
+    "stycken": [
+      "Två riktiga kort mot telefonen, och båda UID:n slutade på E0. Det är ingen slump: ISO 15693-kort — Skidatas, Axess och de flesta hotell- och passerkort — har alltid ett åtta byte långt UID som BÖRJAR på E0. Android lämnar det bakvänt, lägsta byten först. Bekräftat på hårdvara: tekniker=[android.nfc.tech.NfcV].",
+      "Kortet som liftluckan och en Skidata-export kallar E004010821CDD10D kom alltså in i Backis som 0DD1CD21080104E0.",
+      "Så länge telefonen är enda läsaren märks ingenting. Den dagen kassan får en USB-läsare, eller någon söker på numret ur en export, hittas kortet inte — och kopplas en gång till. Då bär ett fysiskt kort två skipass, med var sitt liftkort och var sin historik. Det är precis den dubbelregistrering hela Backis finns för att slippa, och den hade suttit i databasen innan någon förstått varför.",
+      "Vänds nu på två ställen. Servern är chokepointen: normaliseraNfc() i de delade liftreglerna, inkopplad på varje väg där ett UID skrivs eller slås upp, så att vilken läsare som helst landar i samma form. Appen vänder också, för numret kontrollanten läser högt i luren måste vara numret som står i Backis.",
+      "Vänder bara det som säkert är bakvänt: rätt längd, E0 sist och inte först. Ett kort som börjar och slutar på E0 lämnas som det står.",
+      "Samma mätning visade en andra sak. Ett kort som ligger kvar mot telefonen gav sjutton blippar i minuten, och spärren mot det gällde LÄSAREN i 2,5 sekunder — inte kortet. Nästa person i kön blev alltså tyst ignorerad om kontrollanten nyss läst någon annans kort: ingen vibration, ingen färg, inget svar alls. Då tror kontrollanten att telefonen inte läste, och det är värre än ett rött besked. Spärren gäller nu kortet i tio sekunder, och vilket annat kort som helst går fram på en gång. Uppmätt efteråt: 33 avläsningar gav 4 blippar.",
+      "Verifierat på OnePlus Nord 2 mot en kopia av driftdatabasen: okänt chip -> KOPPLA CHIP med kortnummer TEL9001 -> GILTIGT, Dagkort vuxen, och blippet loggat på rätt skipass. 498 prov, 0 fel. De två nya proven faller mot gamla koden.",
+      "Inga skipass har kopplat NFC i drift ännu, så ingenting behöver migreras."
+    ],
+    "filer": 5
+  },
+  {
+    "id": "9ef4867",
     "datum": "2026-12-23",
     "typ": "rattning",
     "omrade": "Android-appen",
@@ -23,7 +41,7 @@
       "giltigt kort  -> grönt GILTIGT, \"Dagkort vuxen\", TEL-9001, blek grön bakgrund, fältet rensat för nästa kort okänt kort    -> gult OKÄNT, \"Finns inte i systemet - skicka till kassan\" blipploggen   -> båda skrivna med rätt resultat kraschloggen  -> tom",
       "Kvar oprövat: själva NFC-läsningen. Den kräver ett fysiskt kort mot telefonens baksida och går inte att driva över adb."
     ],
-    "filer": 3
+    "filer": 4
   },
   {
     "id": "2fbf5cb",

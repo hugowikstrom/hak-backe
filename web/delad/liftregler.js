@@ -28,6 +28,30 @@ export const normaliseraKod = (v) =>
     .replace(/[^A-Z0-9]/g, '')
     .slice(0, 40);
 
+/**
+ * Chippets UID, normaliserat åt det håll resten av världen skriver det.
+ *
+ * ISO 15693-kort – Skidatas, Axess och de flesta hotell- och passerkort –
+ * har alltid ett åtta byte långt UID som börjar på E0. Android lämnar det
+ * bakvänt, lägsta byten först, så samma kort som en liftlucka kallar
+ * E004010821CDD10D blir 0DD1CD21080104E0 i telefonen.
+ *
+ * Lagras telefonens ordning fungerar allt så länge telefonen är enda
+ * läsaren. Den dagen kassan får en USB-läsare, eller någon söker på numret
+ * ur en Skidata-export, hittas kortet inte – och kopplas en gång till. Då
+ * har ett fysiskt kort två skipass, och det är exakt den sortens
+ * dubbelregistrering hela Backis finns för att slippa.
+ *
+ * Vänds bara det som säkert är bakvänt: rätt längd, E0 sist och inte
+ * först. Ett kort som börjar OCH slutar på E0 lämnas som det står, för då
+ * går hållet inte att avgöra.
+ */
+export const normaliseraNfc = (v) => {
+  const k = normaliseraKod(v);
+  if (!/^[0-9A-F]{16}$/.test(k) || !k.endsWith('E0') || k.startsWith('E0')) return k;
+  return (k.match(/../g) || []).reverse().join('');
+};
+
 /** Gäller liftkortet vid den här tidpunkten? */
 export const garAtt = (k, tid) =>
   k.status === 'giltigt' &&

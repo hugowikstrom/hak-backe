@@ -59,7 +59,8 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
   private String bas;           // serverns adress
   private Integer svepId;       // det pågående svepet, om något
   private String sisteUid;      // senaste okopplade chippet
-  private long sistBlipp;       // mot att samma kort läses om och om
+  private String sistKod;      // kortet som senast gick fram
+  private long sistBlipp;       // och när
 
   private TextView rubrik, text, kodvy, lagevy;
   private LinearLayout inlogg, kopplarad;
@@ -129,14 +130,53 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
 
   /** Taggen mot telefonen. Vi tar UID och rör ingenting annat. */
   @Override public void onTagDiscovered(Tag tag) {
-    String uid = hex(tag.getId());
+    String uid = uidFor(tag);
     if (uid.isEmpty()) return;
     long nu = System.currentTimeMillis();
-    // Samma kort läses flera gånger medan det ligger mot telefonen. Utan
-    // spärren blir en person flera blippar och servern får en storm.
-    if (nu - sistBlipp < 2500) return;
+    // Ett kort som ligger kvar mot telefonen läses om och om: sjutton
+    // blippar i minuten, uppmätt med ett kort liggande på luren. Men
+    // spärren gäller KORTET och inte läsaren. Gällde den läsaren skulle
+    // nästa person i kön tyst ignoreras för att telefonen nyss läst någon
+    // annans kort – ingen vibration, ingen färg, inget svar alls. Då tror
+    // kontrollanten att telefonen inte läste, och det är värre än ett rött
+    // besked.
+    if (uid.equals(sistKod) && nu - sistBlipp < SAMMA_KORT_PAUS) return;
+    sistKod = uid;
     sistBlipp = nu;
     ui.post(() -> blippa(uid, "nfc"));
+  }
+
+  /**
+   * UID:t åt det håll resten av världen skriver det.
+   *
+   * ISO 15693-kort (NfcV) — Skidatas, Axess och de flesta hotell- och
+   * passerkort — har ett åtta byte långt UID som alltid börjar på E0.
+   * Android lämnar det bakvänt, lägsta byten först. Samma kort som en
+   * liftlucka kallar E004010821CDD10D blir alltså 0DD1CD21080104E0 här.
+   *
+   * Lagras telefonens ordning fungerar allt så länge telefonen är enda
+   * läsaren. Den dagen kassan får en USB-läsare, eller någon söker på
+   * numret ur en Skidata-export, hittas kortet inte — och kopplas en gång
+   * till. Då bär ett fysiskt kort två skipass. Servern vänder likadant,
+   * men appen gör det också, för numret kontrollanten läser högt i luren
+   * måste vara numret som står i Backis.
+   */
+  /** Hur länge samma kort är tyst efter ett besked. */
+  private static final long SAMMA_KORT_PAUS = 10_000;
+
+  private static String uidFor(Tag tag) {
+    byte[] id = tag.getId();
+    if (id == null || id.length == 0) return "";
+    boolean iso15693 = false;
+    String[] tekniker = tag.getTechList();
+    if (tekniker != null)
+      for (String t : tekniker) if ("android.nfc.tech.NfcV".equals(t)) iso15693 = true;
+    // Till supportsamtalen: vilket sorts kort klubben faktiskt har.
+    Log.i("liftkontroll", "Tagg " + hex(id) + " tekniker=" + java.util.Arrays.toString(tekniker));
+    if (!iso15693) return hex(id);
+    byte[] vand = new byte[id.length];
+    for (int i = 0; i < id.length; i++) vand[i] = id[id.length - 1 - i];
+    return hex(vand);
   }
 
   private static String hex(byte[] b) {

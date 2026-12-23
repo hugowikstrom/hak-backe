@@ -28,12 +28,32 @@ process.env.HAK_VARD = '127.0.0.1';
 process.env.HAK_EPOST_AV = '0';
 
 const {
-  giltighetFor, normaliseraKod, provaBlipp, sasongsslut, skaKlippa, garAtt,
+  giltighetFor, normaliseraKod, normaliseraNfc, provaBlipp, sasongsslut, skaKlippa,
+  garAtt,
 } = await import('../server/liftkort.mjs');
 
 // ---------------------------------------------------------------------------
 // Koden
 // ---------------------------------------------------------------------------
+
+test('Androids bakvända ISO 15693-UID vänds rätt', () => {
+  // Hittat med ett riktigt kort mot en riktig telefon. Android ger ISO
+  // 15693-kortens UID lägsta byten först, så kortet som liftluckan och
+  // Skidatas export kallar E004010821CDD10D kom in som 0DD1CD21080104E0.
+  // Lagras telefonens ordning hittas kortet inte av någon annan läsare och
+  // kopplas en gång till – ett fysiskt kort, två skipass.
+  assert.equal(normaliseraNfc('0DD1CD21080104E0'), 'E004010821CDD10D');
+  assert.equal(normaliseraNfc('B5DD101E663C16E0'), 'E0163C661E10DDB5');
+  // Redan rättvänt rörs inte.
+  assert.equal(normaliseraNfc('E004010821CDD10D'), 'E004010821CDD10D');
+  // Och ingenting annat rörs heller: fel längd, eller inget E0 på slutet.
+  assert.equal(normaliseraNfc('04:A2:3B:19:77:C0'), '04A23B1977C0');
+  assert.equal(normaliseraNfc('0123456789ABCDEF'), '0123456789ABCDEF');
+  // Börjar OCH slutar på E0: hållet går inte att avgöra, så låt stå.
+  assert.equal(normaliseraNfc('E0123456789ABCE0'), 'E0123456789ABCE0');
+  assert.equal(normaliseraNfc(''), '');
+  assert.equal(normaliseraNfc(null), '');
+});
 
 test('tre stavningar av ett kortnummer blir ett kort', () => {
   // Kameran tar med bindestrecken, NFC ger gement hex, handen sätter
@@ -863,6 +883,30 @@ test('kontrollanten kopplar ett chip till ett kort och kan sedan blippa med NFC'
   const d = await ok('POST', '/api/blipp', { kod: '04 a2 3b 19 77 c0', metod: 'nfc' });
   assert.equal(d.resultat, 'giltigt');
   await loggaIn('kim');
+});
+
+test('samma kort hittas vilket håll läsaren än ger UID:t', async () => {
+  // Kontrollantens telefon kopplar kortet med Androids bakvända ordning.
+  // Senare söker kassan på numret så som det står i Skidatas export, eller
+  // blippar det med en USB-läsare. Det måste vara samma kort, annars blir
+  // ett fysiskt kort två skipass och mikroadministrationen är tillbaka.
+  const p = await ok('POST', '/api/skipass', { kod: 'ISOKORT-01' });
+  await ok('POST', `/api/skipass/${p.id}/liftkort`, { artikel_id: DAGKORT, betalsatt: 'swish' });
+
+  const kopplat = await ok('POST', '/api/skipass/nfc', {
+    kod: 'ISOKORT-01', nfc_id: '0DD1CD21080104E0',
+  });
+  assert.equal(kopplat.nfc_id, 'E004010821CDD10D');
+
+  // Blippat med telefonens ordning.
+  assert.equal((await ok('POST', '/api/blipp', {
+    kod: '0DD1CD21080104E0', metod: 'nfc',
+  })).resultat, 'giltigt');
+
+  // Och med den ordning alla andra läsare ger.
+  assert.equal((await ok('POST', '/api/blipp', {
+    kod: 'E0 04 01 08 21 CD D1 0D', metod: 'nfc',
+  })).resultat, 'giltigt');
 });
 
 test('ett chip hör till ett kort och inget annat', async () => {

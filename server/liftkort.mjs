@@ -19,7 +19,7 @@
 import { idag, plusDagar } from './tid.mjs';
 
 export {
-  garAtt, normaliseraKod, provaBlipp, RESULTATNAMN, skaKlippa,
+  garAtt, normaliseraKod, normaliseraNfc, provaBlipp, RESULTATNAMN, skaKlippa,
 } from '../web/delad/liftregler.js';
 
 /** Backens dag slutar inte vid midnatt. Ett dagkort gäller till stängning. */
