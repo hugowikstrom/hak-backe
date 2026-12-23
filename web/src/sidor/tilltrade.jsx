@@ -23,14 +23,20 @@ export function Tilltraden({ jag }) {
   if (laddar && !data) return <Vanta />;
   if (!data) return <Tomt>Tillträdena gick inte att hämta.</Tomt>;
 
-  const { grupper, behorighetsnamn, rollnamn, ytor, far_ge } = data;
+  const { grupper, behorighetsnamn, rollnamn, ytor, far_ge, far_andra } = data;
 
   return (
     <>
       <Kort
         titel="Behörighetsgrupper"
-        undertext="En medlem kan vara med i flera grupper. Grupperna lägger ihop sig – ingen av dem tar bort något medlemmen redan har."
-        verktyg={<button className="liten primar" onClick={() => sattNy(true)}>Ny grupp</button>}
+        undertext={
+          far_andra
+            ? 'En medlem kan vara med i flera grupper. Grupperna lägger ihop sig – ingen av dem tar bort något medlemmen redan har.'
+            : 'Du sköter vilka som är med i grupperna nedan. Vad en grupp innehåller sätts av ordföranden.'
+        }
+        verktyg={far_andra
+          ? <button className="liten primar" onClick={() => sattNy(true)}>Ny grupp</button>
+          : null}
         tat
       >
         {grupper.length ? (
@@ -73,14 +79,24 @@ export function Tilltraden({ jag }) {
             ]}
           />
         ) : (
-          <Tomt>Inga grupper ännu. Lägg upp den första.</Tomt>
+          <Tomt>
+            {far_andra
+              ? 'Inga grupper ännu. Lägg upp den första.'
+              : 'Det finns ingen grupp du kan sköta medlemskapen i.'}
+          </Tomt>
         )}
       </Kort>
 
-      {!far_ge.allt && (
+      {far_andra && !far_ge.allt && (
         <div className="meddelande info">
           Du kan dela ut det du själv har tillträde till. Behörigheter över din egen nivå står kvar
           som låsta i rutan – en administratör får sätta upp dem.
+        </div>
+      )}
+      {!far_andra && (
+        <div className="meddelande info">
+          Du ser de grupper vars hela innehåll du själv har. Du lägger till och tar ut medlemmar;
+          vad gruppen <em>ger</em> ändras av ordföranden eller en administratör.
         </div>
       )}
 
@@ -156,7 +172,7 @@ function GruppLada({ id, data, medlemmar, stang, uppdaterat }) {
   if (laddar && !g) return <Lada titel="Grupp" stang={stang}><Vanta /></Lada>;
   if (!g) return null;
 
-  const { behorighetsnamn, rollnamn, ytor, far_ge } = data;
+  const { behorighetsnamn, rollnamn, ytor, far_ge, far_andra } = data;
 
   const andra = async (falt) => {
     sattSparar(true);
@@ -199,6 +215,28 @@ function GruppLada({ id, data, medlemmar, stang, uppdaterat }) {
   return (
     <Lada titel={g.namn} stang={stang} bred>
       <div className="kolumn gap-16">
+        {/* Utan far_andra är gruppens innehåll något man läser, inte rör.
+            Ett fält man kan skriva i och som sedan svarar 403 är värre än
+            inget fält: man tror att det gick igenom. */}
+        {!far_andra ? (
+          <section>
+            <h4>Vad gruppen ger</h4>
+            <div className="brickrad">
+              {g.roll_golv && <Bricka farg="lila">{rollnamn[g.roll_golv]}</Bricka>}
+              {g.behorigheter.map((b) => (
+                <Bricka key={b} farg="info">{behorighetsnamn[b] || b}</Bricka>
+              ))}
+              {!g.behorigheter.length && !g.roll_golv && <span className="svagare">inget</span>}
+            </div>
+            {!!g.ytor.length && (
+              <p className="liten svag">
+                Öppnar arbetsytan {g.ytor.map((y) => ytor.find((o) => o.nyckel === y)?.namn || y).join(', ')}.
+              </p>
+            )}
+            {g.beskrivning && <p className="liten svag">{g.beskrivning}</p>}
+          </section>
+        ) : (
+        <>
         <section>
           <h4>Vad gruppen är</h4>
           <div className="rad hopp" style={{ alignItems: 'flex-end' }}>
@@ -245,6 +283,8 @@ function GruppLada({ id, data, medlemmar, stang, uppdaterat }) {
           </p>
           <Ytval valda={g.ytor} satt={(y) => andra({ ytor: y })} ytor={ytor} />
         </section>
+        </>
+        )}
 
         <section>
           <h4>Medlemmar i gruppen ({inne.length})</h4>
@@ -312,7 +352,7 @@ function GruppLada({ id, data, medlemmar, stang, uppdaterat }) {
           )}
         </section>
 
-        {!g.inbyggd && (
+        {far_andra && !g.inbyggd && (
           <section>
             <button
               className="fara liten"

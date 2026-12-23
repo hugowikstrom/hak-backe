@@ -5,7 +5,7 @@ import { useJag } from '../app.jsx';
 import { Bricka, Flikar, Kort, Lada, Nyckeltal, Ruta, Text, Tomt, useHamta, useNotis, Val, Vanta } from '../delar/bitar.jsx';
 import { Tabell } from '../delar/tabell.jsx';
 import { Tilltraden } from './tilltrade.jsx';
-import { idag, ROLLNAMN } from '../nytta.js';
+import { idag, minstRoll, ROLLNAMN } from '../nytta.js';
 
 const far = (jag, b) => (jag.behorigheter || []).includes(b);
 
@@ -30,9 +30,13 @@ export function Forening() {
           { nyckel: 'matrikel', text: 'Matrikel' },
           { nyckel: 'grupper', text: 'Sektioner och grupper' },
           { nyckel: 'styrelse', text: 'Styrelse och uppdrag' },
-          // Tillträdena visas bara för den som får styra dem. Annars står
-          // det en flik där som svarar 403 när man trycker på den.
-          ...(far(jag, 'behorighetsstyrning') ? [{ nyckel: 'tilltrade', text: 'Tillträden' }] : []),
+          // Tillträdena visas för den som får göra något med dem. Det är
+          // två olika saker: ordföranden bestämmer vad en grupp innehåller,
+          // backansvarig lägger in och tar ut folk ur de grupper hen själv
+          // hade kunnat sätta ihop. Samma villkor som serverns.
+          ...(far(jag, 'behorighetsstyrning') || minstRoll(jag, 'backansvarig')
+            ? [{ nyckel: 'tilltrade', text: 'Tillträden' }]
+            : []),
         ]}
         aktiv={flik}
         satt={sattFlik}

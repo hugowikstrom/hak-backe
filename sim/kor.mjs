@@ -159,6 +159,7 @@ async function enDag(v, d) {
   await gasterKoper(v, d, p);
   await svepIBacken(v, d, p);
   await bemanningen(v, d, idag, p);
+  await schemaadministration(v, d, idag, p);
   await utlaggen(v, idag, p);
   await arendena(v, p);
   await pengarna(v, d);
@@ -328,11 +329,23 @@ async function bemanningen(v, d, idag, p) {
     const dagar = [];
     for (let i = 14; i < 21; i++) if (helg(d + i)) dagar.push(dag(d + i));
     if (dagar.length && positioner.length) {
+      // Fiket och stora backen behöver två personer på en helg. Behovet
+      // har alltid varit ett i simuleringen, och då prövades varken
+      // halvbemannade pass, utskickets "saknas 1" eller invarianten om
+      // överbokning på något som faktiskt kunde bli överbokat.
+      const tunga = positioner.filter((q) => ['fik', 'stora-backen'].includes(q.nyckel));
+      const lata = positioner.filter((q) => !tunga.includes(q));
       const lagt = await v.gor('POST', '/api/bemanning/pass', {
         dagar,
-        positioner: positioner.map((q) => q.id),
+        positioner: lata.map((q) => q.id),
         start: '09:00', slut: '16:00', behov: 1, publicerad: true,
       });
+      if (tunga.length)
+        await v.gor('POST', '/api/bemanning/pass', {
+          dagar,
+          positioner: tunga.map((q) => q.id),
+          start: '09:00', slut: '16:00', behov: 2, publicerad: true,
+        });
       if (lagt.ok && !lagt.data?.antal)
         v.notera('inga pass lades', 'POST /api/bemanning/pass svarade utan att lägga något', { dagar });
     }
@@ -359,7 +372,7 @@ async function bemanningen(v, d, idag, p) {
     const who = valj(['sara', 'ingrid', 'tobias']);
     v.somm(who);
     await v.gor('POST', '/api/bemanning/otillganglighet',
-      { fran: dag(d + 7), till: dag(d + 9), anledning: 'Bortrest' }, { fårMisslyckas: true });
+      { fran: dag(d + 7), till: dag(d + 9), orsak: 'Bortrest' }, { fårMisslyckas: true });
   }
 
   // --- Någon avbokar, och någon försöker avboka åt en annan ---------------
@@ -398,6 +411,227 @@ async function bemanningen(v, d, idag, p) {
       await v.gor('PUT', `/api/bemanning/bokningar/${b.id}`, { status });
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// Schemats administration
+// ---------------------------------------------------------------------------
+
+/**
+ * Det backansvarig faktiskt gör med schemat, utöver att lägga ut rader.
+ *
+ * Att lägga pass och låta folk boka sig är den lätta halvan. Den andra
+ * halvan är den som tar kvällar: fördela det ingen tog, ringa in en
+ * ersättare när någon blir sjuk, flytta ett klockslag, ta bort ett pass
+ * som inte behövs, och skicka ut påminnelsen. Ingen av de sakerna rördes
+ * av simuleringen förut, och det är där schemat går sönder.
+ *
+ * Här provas också att en medlem som fått sin nivå genom en
+ * TILLTRÄDESGRUPP kan göra allt detta. Det är hela poängen med rollgolvet
+ * – klubben vill säga "liftansvariga" och mena tre personer, utan att
+ * göra dem backansvariga för allting annat – och det fungerade inte:
+ * arbetsytan öppnades, rutnätet visades, och varje knapp i det svarade
+ * 403.
+ */
+async function schemaadministration(v, d, idag, p) {
+  await rollgolvetAdministrerar(v, d);
+
+  // --- Autoplaneringen fördelar det ingen tog ------------------------------
+  // Varannan vecka, för de två veckor som kommer. Först torrkörning: den
+  // ska aldrig skriva något, och ett förslag som skriver är ett allvarligt
+  // fynd.
+  if (d % 14 === 4) {
+    v.somm('annika');
+    const fran = dag(d + 1);
+    const till = dag(d + 14);
+    const fore = v.db.prepare(
+      `SELECT count(*) n FROM bokning WHERE status IN ('bokad','tilldelad','narvarande')`).get().n;
+    const torr = await v.gor('POST', '/api/bemanning/autoplan', { fran, till, torrkor: true });
+    const efter = v.db.prepare(
+      `SELECT count(*) n FROM bokning WHERE status IN ('bokad','tilldelad','narvarande')`).get().n;
+    if (torr.ok && efter !== fore)
+      v.notera('torrkörning skrev', `Autoplanens torrkörning skapade ${efter - fore} bokningar`, { fran, till });
+
+    const skarpt = await v.gor('POST', '/api/bemanning/autoplan', { fran, till, torrkor: false });
+    if (skarpt.ok && skarpt.data?.skrivna > (skarpt.data?.tilldelningar?.length ?? 0))
+      v.notera('autoplan skrev för mycket',
+        `${skarpt.data.skrivna} bokningar av ${skarpt.data.tilldelningar?.length} förslag`, { fran, till });
+  }
+
+  // --- Någon blir sjuk, och backansvarig ringer in en ersättare -----------
+  // Det här är det vanligaste administrativa greppet av alla, och det
+  // rördes inte alls förut: avboka åt någon annan, och tilldela passet
+  // till en som kan.
+  if (ibland(0.25)) {
+    v.somm('annika');
+    const sjuk = v.db.prepare(
+      `SELECT b.id, b.medlem_id, b.pass_id, p.datum FROM bokning b
+         JOIN pass p ON p.id=b.pass_id
+        WHERE b.status IN ('bokad','tilldelad') AND p.datum > ?
+        ORDER BY p.datum LIMIT 5`).all(idag);
+    if (sjuk.length) {
+      const b = valj(sjuk);
+      const bort = await v.gor('DELETE', `/api/bemanning/bokningar/${b.id}`, undefined, { fårMisslyckas: true });
+      if (!bort.ok)
+        v.notera('ersättare omöjlig', `Backansvarig fick inte avboka åt någon: ${bort.status} ${bort.data?.fel ?? ''}`,
+          { bokning: b.id });
+      else {
+        // Och någon annan tar passet. Vem som helst duger inte: positionen
+        // kan kräva en roll, och dagen kan krocka.
+        const kandidat = v.db.prepare(
+          `SELECT m.id FROM medlem m
+            WHERE m.aktiv=1 AND m.id <> ?
+              AND NOT EXISTS (SELECT 1 FROM bokning b2 JOIN pass p2 ON p2.id=b2.pass_id
+                               WHERE b2.medlem_id=m.id AND p2.datum=?
+                                 AND b2.status IN ('bokad','tilldelad','narvarande'))
+            ORDER BY random() LIMIT 1`).all(b.medlem_id, b.datum)[0];
+        if (kandidat) {
+          const in_ = await v.gor('POST', `/api/bemanning/pass/${b.pass_id}/boka`,
+            { medlem_id: kandidat.id, kommentar: 'Ersätter sjukanmäld' }, { fårMisslyckas: true });
+          // Ett nej är i sin ordning när positionen kräver en roll kandidaten
+          // saknar. Ett nej av något annat skäl är ett fynd.
+          if (!in_.ok && !/roll|kräver|krock|redan/i.test(in_.data?.fel ?? ''))
+            v.notera('tilldelning vägrad',
+              `Backansvarig fick inte tilldela ett pass: ${in_.status} ${in_.data?.fel ?? ''}`,
+              { pass: b.pass_id, medlem: kandidat.id });
+        }
+      }
+    }
+  }
+
+  // --- Ett pass ändras, och ett tas bort ----------------------------------
+  if (d % 7 === 1) {
+    v.somm('annika');
+    // Ett tomt pass långt fram går att ta bort.
+    const tomt = v.db.prepare(
+      `SELECT p.id FROM pass p
+        WHERE p.datum > ?
+          AND NOT EXISTS (SELECT 1 FROM bokning b WHERE b.pass_id=p.id
+                           AND b.status IN ('bokad','tilldelad','narvarande'))
+        ORDER BY p.datum DESC LIMIT 1`).all(dag(d + 10))[0];
+    if (tomt) {
+      const bort = await v.gor('DELETE', `/api/bemanning/pass/${tomt.id}`, undefined, { fårMisslyckas: true });
+      if (!bort.ok)
+        v.notera('tomt pass gick inte att ta bort', `${bort.status} ${bort.data?.fel ?? ''}`, { pass: tomt.id });
+    }
+
+    // Ett BOKAT pass ska däremot inte gå att ta bort. Gör det det försvinner
+    // någons pass ur hennes kalender utan att någon sagt till henne.
+    const bokat = v.db.prepare(
+      `SELECT p.id FROM pass p JOIN bokning b ON b.pass_id=p.id
+        WHERE b.status IN ('bokad','tilldelad') AND p.datum > ? LIMIT 1`).all(idag)[0];
+    if (bokat) {
+      const smyg = await v.gor('DELETE', `/api/bemanning/pass/${bokat.id}`, undefined, { fårMisslyckas: true });
+      if (smyg.ok)
+        v.notera('bokat pass togs bort',
+          'Ett pass med bokningar gick att ta bort utan att någon avbokades', { pass: bokat.id });
+      else if (smyg.status !== 409)
+        v.notera('fel avslag', `Borttagning av bokat pass gav ${smyg.status}, väntade 409`, { pass: bokat.id });
+    }
+
+    // Och ett klockslag flyttas: helgen börjar en timme senare i januari.
+    const flytta = v.db.prepare(
+      `SELECT id FROM pass WHERE datum > ? ORDER BY datum LIMIT 1`).all(dag(d + 7))[0];
+    if (flytta)
+      await v.gor('PUT', `/api/bemanning/pass/${flytta.id}`, { start: '10:00', slut: '16:00' },
+        { fårMisslyckas: true });
+  }
+
+  // --- Påminnelsen går ut --------------------------------------------------
+  // En gång i veckan. Brevet ska aldrig be någon ta ett pass hon inte får
+  // ta – det provas i api-proven, men här provas att utskicket alls går
+  // igenom med riktiga medlemmar och ett riktigt schema.
+  if (d % 7 === 6) {
+    v.somm('annika');
+    const ut = await v.gor('POST', '/api/bemanning/utskick',
+      { fran: dag(d + 1), till: dag(d + 21) }, { fårMisslyckas: true });
+    // Noll mottagare är inte i sig fel: barnen och funktionskontona har
+    // kvoten 0 och är undantagna med flit. Fyndet är när någon med en
+    // riktig kvot står under den och ändå inte får brevet.
+    if (ut.ok && ut.data?.antal === 0) {
+      const lage = await v.gor('GET', '/api/bemanning/lage?alla=1');
+      const under = (lage.data || []).filter((l) => !l.undantagen && l.kvar > 0);
+      if (under.length)
+        v.notera('utskick utan mottagare',
+          `${under.length} medlemmar står under sin kvot men fick inget brev`,
+          { exempel: under.slice(0, 3).map((l) => ({ namn: l.namn, kvar: l.kvar })) });
+    }
+  }
+
+  // --- Kvoten följs upp ----------------------------------------------------
+  // Listan är underlaget hela planeringen vilar på. En tom lista betyder
+  // att ingen kvot räknas, och då är rättvisan en känsla.
+  if (d % 7 === 6) {
+    v.somm('annika');
+    const lage = await v.gor('GET', '/api/bemanning/lage?alla=1');
+    if (lage.ok && !(lage.data || []).length)
+      v.notera('inget kvotläge', '/api/bemanning/lage?alla=1 gav en tom lista', {});
+  }
+}
+
+/**
+ * En medlem vars nivå kommer ur en tillträdesgrupp sköter schemat.
+ *
+ * Gruppen "Liftansvariga" i fröet har rollgolvet backansvarig. Fröets två
+ * medlemmar i den är redan backansvariga, så gruppen bevisar ingenting
+ * där – därför läggs en vanlig medlem in här, och sedan ska hon kunna
+ * göra allt det som rollgolvet lovar.
+ */
+async function rollgolvetAdministrerar(v, d) {
+  if (d !== 2) return;
+  const grupp = v.db.prepare("SELECT id FROM behorighetsgrupp WHERE roll_golv='backansvarig' LIMIT 1").all()[0];
+  if (!grupp) return;
+  const hon = v.db.prepare("SELECT id FROM medlem WHERE anvandarnamn='sara'").all()[0];
+  if (!hon) return;
+
+  v.somm('jonas');   // anläggningsansvarig delar ut tillhörigheten
+  const med = await v.gor('POST', `/api/tilltrade/grupper/${grupp.id}/medlemmar`,
+    { medlem_id: hon.id }, { fårMisslyckas: true });
+  if (!med.ok) {
+    v.notera('rollgolv gick inte att dela ut',
+      `${med.status} ${med.data?.fel ?? ''}`, { grupp: grupp.id, medlem: hon.id });
+    return;
+  }
+
+  // Sara har rollen medlem och nivån backansvarig. Nu ska schemat lyda.
+  v.somm('sara');
+  // En position UTAN rollkrav. Med rollkrav blir avslaget rätt – det är
+  // den inbokade som saknar rollen, inte Sara som saknar rätten att boka –
+  // och fyndet hade pekat på fel sak.
+  const pos = v.db.prepare(
+    "SELECT id FROM position WHERE nyckel <> 'jour' AND kravs_roll IS NULL ORDER BY id LIMIT 1").all()[0];
+  if (!pos) return;
+  const lagt = await v.gor('POST', '/api/bemanning/pass', {
+    dagar: [dag(d + 25)], positioner: [pos.id], start: '09:00', slut: '14:00', behov: 1, publicerad: true,
+  }, { fårMisslyckas: true });
+  if (!lagt.ok) {
+    v.notera('rollgolvet räckte inte',
+      `En medlem med rollgolvet backansvarig fick inte lägga ett pass: ${lagt.status} ${lagt.data?.fel ?? ''}`,
+      { medlem: hon.id });
+    return;
+  }
+
+  const nagon = v.db.prepare(
+    "SELECT id FROM medlem WHERE aktiv=1 AND anvandarnamn='ingrid'").all()[0];
+  if (nagon) {
+    const bok = await v.gor('POST', `/api/bemanning/pass/${lagt.data.ids[0]}/boka`,
+      { medlem_id: nagon.id }, { fårMisslyckas: true });
+    if (!bok.ok)
+      v.notera('rollgolvet räckte inte',
+        `Tilldelning nekades trots rollgolv: ${bok.status} ${bok.data?.fel ?? ''}`, { medlem: hon.id });
+    else {
+      const narvaro = await v.gor('PUT', `/api/bemanning/bokningar/${bok.data.id}`,
+        { status: 'narvarande' }, { fårMisslyckas: true });
+      if (!narvaro.ok)
+        v.notera('rollgolvet räckte inte',
+          `Närvaro nekades trots rollgolv: ${narvaro.status} ${narvaro.data?.fel ?? ''}`, { medlem: hon.id });
+    }
+  }
+
+  const alla = await v.gor('GET', '/api/bemanning/lage?alla=1', undefined, { fårMisslyckas: true });
+  if (alla.ok && (alla.data || []).length <= 1)
+    v.notera('rollgolvet räckte inte',
+      'Hela kvotlistan var stängd för en medlem med rollgolvet backansvarig', { medlem: hon.id });
 }
 
 // ---------------------------------------------------------------------------

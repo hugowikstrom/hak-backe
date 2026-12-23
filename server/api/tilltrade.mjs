@@ -7,16 +7,31 @@
 // Den som delar ut tillträden kan dela ut allt annat också. Därför två
 // regler som koden håller, inte bara dokumentationen:
 //
-//   1. Rutterna kräver behörigheten `behorighetsstyrning` – ordförande
-//      eller administratör, ingen annan.
+//   1. Att SKAPA och ÄNDRA en grupp kräver `behorighetsstyrning` –
+//      ordförande eller administratör, ingen annan. Det är där man
+//      bestämmer vad ett tillträde innehåller.
 //   2. Ingen kan ge bort mer än hen själv har. En ordförande som saknar
 //      `incident_person` kan inte lägga den i en grupp, och inte heller
 //      sätta ett rollgolv över sin egen nivå. Administratören står över
 //      spärren, för någon måste kunna sätta upp det första.
+//
+// Att lägga en MEDLEM i en färdig grupp är en tredje sak, och den var
+// först spärrad lika hårt. Följden syntes i simuleringen: klubbens
+// anläggningsansvarige rekryterade en ny i liftlaget och fick 403. Varje
+// ny volontär i november krävde alltså ett telefonsamtal till
+// ordföranden – precis den mikroadministration systemet finns för att få
+// bort.
+//
+// Nu räcker det att vara backansvarig eller högre OCH att själv ha allt
+// gruppen ger. Backansvarig kan lägga någon i Snögänget, för hen har
+// `anlaggning` själv; hen kan inte lägga någon i en grupp som ger
+// `ekonomi`, för den har hen inte. Spärren är densamma som för att skapa
+// gruppen, bara tillämpad på innehållet i stället för på rutten.
 import { alla, en, kor, nyttId, uppdatera } from '../db.mjs';
 import {
   BEHORIGHETER, BEHORIGHETSNAMN, far, grupperFor, RANG, rollNiva, ROLLNAMN, ARBETSYTOR,
 } from '../behorighet.mjs';
+import { minstRoll } from '../auth.mjs';
 import { datum, ettAv, fel, heltal, kravTxt, rutt, svar, txt } from '../http.mjs';
 import { idag, nu } from '../tid.mjs';
 
@@ -109,6 +124,39 @@ function provaDelning(medlem, { behorigheter, roll_golv }) {
     throw fel(403, `Du kan inte sätta rollgolvet ${ROLLNAMN[roll_golv] || roll_golv} – det ligger över din egen nivå`);
 }
 
+/**
+ * Får den här medlemmen lägga någon i – eller ta någon ur – den här gruppen?
+ *
+ * Två vägar in. Den som styr behörigheter får allt, som förut. Den som är
+ * backansvarig eller högre får sköta medlemskapen i de grupper hen själv
+ * hade kunnat sätta ihop: samma prov som när gruppen skapades, nu kört
+ * mot gruppens faktiska innehåll.
+ *
+ * Rollgolvet backansvarig är inget hinder i sig – det är nivån som räknas,
+ * och en medlem som fått den genom en annan grupp har den på riktigt.
+ */
+function provaMedlemsstyrning(medlem, grupp) {
+  if (far(medlem, 'behorighetsstyrning')) return;
+  if (!minstRoll(medlem, 'backansvarig'))
+    throw fel(403, 'Kräver behörigheten behorighetsstyrning');
+  provaDelning(medlem, {
+    behorigheter: behorigheterFor(grupp.id),
+    roll_golv: grupp.roll_golv,
+  });
+}
+
+/** Grupperna medlemmen alls ska se, med en flagga för vad hen får göra. */
+const synligaGrupper = (medlem) =>
+  grupperna()
+    .map((g) => {
+      let far_styra = true;
+      try { provaMedlemsstyrning(medlem, g); } catch { far_styra = false; }
+      return { ...g, far_styra };
+    })
+    // Den som inte styr behörigheter ser bara de grupper hen kan göra något
+    // åt. En lista med grupper man ändå inte får röra är bara brus.
+    .filter((g) => far(medlem, 'behorighetsstyrning') || g.far_styra);
+
 /** Skriver om gruppens behörigheter och ytor till exakt de listor som skickats. */
 function sattInnehall(grupp_id, behorigheter, ytor) {
   if (behorigheter) {
@@ -124,15 +172,20 @@ function sattInnehall(grupp_id, behorigheter, ytor) {
 }
 
 export const rutter = [
-  rutt('GET', '/api/tilltrade', '@behorighetsstyrning', ({ res, medlem }) =>
+  rutt('GET', '/api/tilltrade', 'medlem', ({ res, medlem }) => {
+    const styr = far(medlem, 'behorighetsstyrning');
+    if (!styr && !minstRoll(medlem, 'backansvarig'))
+      throw fel(403, 'Kräver behörigheten behorighetsstyrning');
     svar(res, 200, {
-      grupper: grupperna(),
+      grupper: synligaGrupper(medlem),
       behorighetsnamn: BEHORIGHETSNAMN,
       rollnamn: ROLLNAMN,
       ytor: Object.entries(ARBETSYTOR).map(([nyckel, y]) => ({ nyckel, namn: y.namn, beskrivning: y.beskrivning })),
       far_ge: fardelbart(medlem),
-    })
-  ),
+      // Får jag skapa och ändra grupper, eller bara sköta vilka som är med?
+      far_andra: styr,
+    });
+  }),
 
   rutt('GET', '/api/tilltrade/grupper/:id', '@behorighetsstyrning', ({ res, param }) => {
     const g = gruppen(param.id);
@@ -195,9 +248,10 @@ export const rutter = [
     return svar(res, 200, { borttagen: true });
   }),
 
-  rutt('POST', '/api/tilltrade/grupper/:id/medlemmar', '@behorighetsstyrning', ({ res, param, kropp, medlem }) => {
+  rutt('POST', '/api/tilltrade/grupper/:id/medlemmar', 'medlem', ({ res, param, kropp, medlem }) => {
     const g = en('SELECT * FROM behorighetsgrupp WHERE id=?', param.id);
     if (!g) throw fel(404, 'Gruppen finns inte');
+    provaMedlemsstyrning(medlem, g);
     const medlem_id = heltal(kropp.medlem_id);
     if (!medlem_id) throw fel(400, 'Välj en medlem');
     if (!en('SELECT id FROM medlem WHERE id=?', medlem_id)) throw fel(404, 'Medlemmen finns inte');
@@ -231,7 +285,10 @@ export const rutter = [
    * Tillträdet upphör i samma stund och inte vid midnatt: `aterkallad` är
    * det som räknas, `till` står kvar och berättar vilken dag det hände.
    */
-  rutt('DELETE', '/api/tilltrade/grupper/:id/medlemmar/:medlem_id', '@behorighetsstyrning', ({ res, param }) => {
+  rutt('DELETE', '/api/tilltrade/grupper/:id/medlemmar/:medlem_id', 'medlem', ({ res, param, medlem }) => {
+    const g = en('SELECT * FROM behorighetsgrupp WHERE id=?', param.id);
+    if (!g) throw fel(404, 'Gruppen finns inte');
+    provaMedlemsstyrning(medlem, g);
     const t = en(
       'SELECT * FROM grupptillhorighet WHERE grupp_id=? AND medlem_id=?',
       param.id,

@@ -350,3 +350,193 @@ test('en riktig medlem stängs inte av för att hon delar namn med en demo', asy
   stangProvkonton();
   assert.equal(en('SELECT aktiv FROM medlem WHERE id=?', m.id).aktiv, 1, 'hon ska vara kvar');
 });
+
+// ---------------------------------------------------------------------------
+// Rollgolvet, hela vägen
+// ---------------------------------------------------------------------------
+//
+// En grupp kan höja en medlems nivå i systemet – det är hela skälet att
+// `roll_golv` finns: klubben vill säga "liftansvariga" och mena de tre som
+// får sköta schemat, utan att göra var och en av dem backansvarig för
+// allting annat.
+//
+// Golvet syns i rollNiva(), i arbetsytorna och i menyn. Frågan de här
+// proven ställer är om det också gäller när medlemmen FAKTISKT trycker:
+// ett golv som öppnar en sida men stängs i rutten ger en knapp som svarar
+// 403, och det är värre än ingen knapp alls.
+
+test('ett rollgolv i en grupp gäller också när medlemmen trycker på knappen', async () => {
+  const { spara } = db;
+  const grupp = await admin.ok('POST', '/api/tilltrade/grupper', {
+    namn: 'Liftansvariga',
+    beskrivning: 'Sköter schemat utan att vara backansvariga',
+    roll_golv: 'backansvarig',
+    ytor: ['back'],
+  });
+  // Viktor är vanlig medlem och ingenting annat.
+  await admin.ok('POST', `/api/tilltrade/grupper/${grupp.id}/medlemmar`, { medlem_id: 5 });
+
+  const viktor = skapaKlient();
+  await viktor.loggaIn('viktor');
+
+  const jag = await viktor.ok('GET', '/api/plattform');
+  assert.equal(jag.medlem.roll, 'medlem', 'rollen ändras inte av gruppen');
+  assert.ok(jag.medlem.arbetsytor.some((y) => y.nyckel === 'back'),
+    'gruppen ska öppna backens arbetsyta');
+
+  // Något att administrera.
+  const pos = spara('position', { nyckel: 'liften', namn: 'Liften', ordning: 90 });
+
+  // 1. Lägga ut ett pass.
+  const lagt = await viktor.anrop('POST', '/api/bemanning/pass', {
+    dagar: [dagar(21)], positioner: [pos], start: '09:00', slut: '16:00', behov: 1, publicerad: true,
+  });
+  assert.ok(lagt.status < 400,
+    `golvet skulle räcka för att lägga pass, gav ${lagt.status}: ${JSON.stringify(lagt.kropp)}`);
+  const pass_id = lagt.kropp.ids[0];
+
+  // 2. Boka in någon annan – det är det schemaläggning är.
+  const bok = await viktor.anrop('POST', `/api/bemanning/pass/${pass_id}/boka`, { medlem_id: 4 });
+  assert.ok(bok.status < 400,
+    `golvet skulle räcka för att tilldela ett pass, gav ${bok.status}: ${JSON.stringify(bok.kropp)}`);
+  assert.equal(bok.kropp.medlem_id, 4, 'passet ska hamna på den som tilldelades');
+  assert.equal(bok.kropp.kalla, 'admin', 'en tilldelning är inte en självbokning');
+
+  // 3. Sätta närvaro. Utan den mäter kvoten ingenting.
+  const narvaro = await viktor.anrop('PUT', `/api/bemanning/bokningar/${bok.kropp.id}`,
+    { status: 'narvarande' });
+  assert.ok(narvaro.status < 400,
+    `golvet skulle räcka för att sätta närvaro, gav ${narvaro.status}: ${JSON.stringify(narvaro.kropp)}`);
+
+  // 4. Se allas kvoter, för det är underlaget man planerar efter.
+  const lage = await viktor.anrop('GET', '/api/bemanning/lage?alla=1');
+  assert.ok(Array.isArray(lage.kropp) && lage.kropp.length > 1,
+    `golvet skulle ge hela listan, fick ${JSON.stringify(lage.kropp)}`);
+
+  // 5. Avboka någon annans pass när hen inte kan.
+  const av = await viktor.anrop('DELETE', `/api/bemanning/bokningar/${bok.kropp.id}`);
+  assert.ok(av.status < 400,
+    `golvet skulle räcka för att avboka åt någon, gav ${av.status}`);
+});
+
+test('ett rollgolv räcker för att ta ett pass som kräver den rollen', async () => {
+  const { en, spara } = db;
+  // Ett pass som bara backansvariga får ta.
+  const pos = en("SELECT id FROM position WHERE nyckel='liften'")
+    || { id: spara('position', { nyckel: 'liften2', namn: 'Liften 2' }) };
+  spara('position', { nyckel: 'kravs', namn: 'Kräver ansvar', kravs_roll: 'backansvarig', ordning: 91 });
+  const krav = en("SELECT id FROM position WHERE nyckel='kravs'");
+  const viktor = skapaKlient();
+  await viktor.loggaIn('viktor');
+  const lagt = await viktor.ok('POST', '/api/bemanning/pass', {
+    dagar: [dagar(22)], positioner: [krav.id], start: '09:00', slut: '16:00', behov: 1, publicerad: true,
+  });
+  const pass_id = lagt.ids[0];
+
+  // Listan över pass han kan ta ska innehålla det, och bokningen ska gå.
+  const mina = await viktor.ok('GET', '/api/bemanning/mina');
+  assert.ok((mina.lediga || []).some((p) => p.id === pass_id),
+    'passet skulle stå bland dem han kan ta');
+  const bok = await viktor.anrop('POST', `/api/bemanning/pass/${pass_id}/boka`, {});
+  assert.ok(bok.status < 400,
+    `golvet skulle räcka för att ta passet, gav ${bok.status}: ${JSON.stringify(bok.kropp)}`);
+  assert.equal(pos.id > 0, true);
+});
+
+test('ett rollgolv gäller också i ärendena', async () => {
+  const { spara } = db;
+  // Ett ärende någon annan öppnat.
+  const arende = spara('arende', {
+    titel: 'Lampa trasig i liften', typ: 'fel', status: 'ny', skapad_av_id: 4,
+  });
+  const viktor = skapaKlient();
+  await viktor.loggaIn('viktor');
+  const r = await viktor.anrop('PUT', `/api/arenden/${arende}`, { status: 'pagar' });
+  assert.ok(r.status < 400,
+    `golvet skulle räcka för att ta ett ärende, gav ${r.status}: ${JSON.stringify(r.kropp)}`);
+});
+
+// ---------------------------------------------------------------------------
+// Vem som får lägga någon i en grupp
+// ---------------------------------------------------------------------------
+//
+// Att skapa en grupp är att bestämma vad ett tillträde innehåller – det
+// förblir ordförandens och administratörens. Att lägga en ny volontär i en
+// färdig grupp är något annat, och var först spärrat lika hårt. Följden
+// var att varje ny i liftlaget i november krävde ett telefonsamtal till
+// ordföranden.
+
+test('backansvarig får lägga någon i en grupp hen själv kunde ha satt ihop', async () => {
+  const { spara } = db;
+  const { hasha } = await import('../server/auth.mjs');
+  spara('medlem', {
+    anvandarnamn: 'bosse', namn: 'Bosse Backansvarig', roll: 'backansvarig',
+    epost: 'bosse@test', losenordshash: hasha('hemligt'), kompetens: '[]',
+  });
+  const bosse = skapaKlient();
+  await bosse.loggaIn('bosse');
+
+  // En grupp som bara ger sådant backansvarig själv har.
+  const grupp = await admin.ok('POST', '/api/tilltrade/grupper', {
+    namn: 'Snöskottarna', behorigheter: ['anlaggning'], ytor: ['back'],
+  });
+
+  const sedd = await bosse.ok('GET', '/api/tilltrade');
+  assert.equal(sedd.far_andra, false, 'backansvarig skapar inte grupper');
+  const rad = sedd.grupper.find((g) => g.id === grupp.id);
+  assert.ok(rad, 'gruppen ska synas');
+  assert.equal(rad.far_styra, true);
+
+  const r = await bosse.anrop('POST', `/api/tilltrade/grupper/${grupp.id}/medlemmar`, { medlem_id: 5 });
+  assert.ok(r.status < 400, `backansvarig skulle få lägga in någon, gav ${r.status}: ${JSON.stringify(r.kropp)}`);
+
+  // Och ta ut igen.
+  const ut = await bosse.anrop('DELETE', `/api/tilltrade/grupper/${grupp.id}/medlemmar/5`);
+  assert.ok(ut.status < 400, `backansvarig skulle få ta ut någon, gav ${ut.status}`);
+});
+
+test('backansvarig får INTE lägga någon i en grupp som ger mer än hen har', async () => {
+  const grupp = await admin.ok('POST', '/api/tilltrade/grupper', {
+    namn: 'Kassagruppen', behorigheter: ['ekonomi'], ytor: ['ekonomi'],
+  });
+  const bosse = skapaKlient();
+  await bosse.loggaIn('bosse');
+
+  const r = await bosse.anrop('POST', `/api/tilltrade/grupper/${grupp.id}/medlemmar`, { medlem_id: 5 });
+  assert.equal(r.status, 403, 'ekonomi är inte backansvarigs att dela ut');
+
+  // Och gruppen syns inte ens i listan: en rad man ändå inte får röra är brus.
+  const sedd = await bosse.ok('GET', '/api/tilltrade');
+  assert.ok(!sedd.grupper.some((g) => g.id === grupp.id), 'gruppen ska inte visas');
+});
+
+test('backansvarig får inte skapa eller ändra grupper', async () => {
+  const bosse = skapaKlient();
+  await bosse.loggaIn('bosse');
+  const skapa = await bosse.anrop('POST', '/api/tilltrade/grupper', { namn: 'Egen grupp' });
+  assert.equal(skapa.status, 403);
+});
+
+test('en vanlig medlem ser inga grupper alls', async () => {
+  const { spara } = db;
+  const { hasha } = await import('../server/auth.mjs');
+  // En helt orörd medlem: Vera och Viktor har fått rollgolv i proven ovan.
+  spara('medlem', {
+    anvandarnamn: 'nisse', namn: 'Nisse Nybliven', roll: 'medlem',
+    epost: 'nisse@test', losenordshash: hasha('hemligt'), kompetens: '[]',
+  });
+  const nisse = skapaKlient();
+  await nisse.loggaIn('nisse');
+  const r = await nisse.anrop('GET', '/api/tilltrade');
+  assert.equal(r.status, 403);
+});
+
+test('ett rollgolv över den egna nivån går inte att dela ut som medlemskap', async () => {
+  const grupp = await admin.ok('POST', '/api/tilltrade/grupper', {
+    namn: 'Anläggningslaget', roll_golv: 'anlaggningsansvarig', ytor: ['anlaggning'],
+  });
+  const bosse = skapaKlient();
+  await bosse.loggaIn('bosse');
+  const r = await bosse.anrop('POST', `/api/tilltrade/grupper/${grupp.id}/medlemmar`, { medlem_id: 5 });
+  assert.equal(r.status, 403, 'backansvarig kan inte lyfta någon över sig själv');
+});

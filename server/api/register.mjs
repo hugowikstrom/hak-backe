@@ -1,7 +1,7 @@
 // Register: medlemmar, områden, utrustning, positioner, säsonger.
 import { alla, en, kor, spara, uppdatera } from '../db.mjs';
 import { allaMedlemmar, hasha, publikMedlem, RANG } from '../auth.mjs';
-import { far, rollNiva } from '../behorighet.mjs';
+import { far, minstRoll, rollNiva } from '../behorighet.mjs';
 import { bool, datum, ettAv, fel, heltal, kravTxt, num, rutt, svar, txt } from '../http.mjs';
 import { nu } from '../tid.mjs';
 
@@ -157,7 +157,7 @@ export const rutter = [
   rutt('PUT', '/api/utrustning/:id', 'medlem', ({ res, param, kropp, medlem }) => {
     const u = en('SELECT * FROM utrustning WHERE id=?', param.id);
     if (!u) throw fel(404, 'Utrustningen finns inte');
-    const fullRatt = RANG[medlem.roll] >= RANG.backansvarig;
+    const fullRatt = minstRoll(medlem, 'backansvarig');
     uppdatera('utrustning', u.id, {
       // alla får sätta driftstatus, bara ansvariga får ändra stamdata
       status: ettAv(kropp.status, ['drift', 'service', 'ur_drift'], 'Status'),

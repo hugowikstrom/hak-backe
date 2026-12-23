@@ -102,17 +102,9 @@ export const KLARTECKEN = {
 export const INSATSSLAG = {
   pass: 'Pass', snolaggning: 'Snöläggning', arbetsdag: 'Arbetsdag', ovrigt: 'Övrigt',
 };
-export const RANG = {
-  medlem: 1, volontar: 1, tranare: 2, backansvarig: 3, anlaggningsansvarig: 4, admin: 5,
-};
-export const far = (medlem, behorighet) => (medlem?.behorigheter || []).includes(behorighet);
-/**
- * Rollnivån servern räknat fram, som väger in rollgolvet medlemmens grupper
- * ger. Faller tillbaka på den egna rollen – en äldre session kan sakna
- * fältet, och då är rollen rätt svar.
- */
-export const minstRoll = (medlem, roll) =>
-  (medlem?.roll_niva ?? RANG[medlem?.roll] ?? 0) >= (RANG[roll] ?? 99);
+// Rollerna bor i delad kod: mobilen och kiosken behöver samma svar, och
+// tre avskrifter av samma tabell glider isär. Se web/delad/roller.js.
+export { far, minstRoll, RANG } from '../delad/roller.js';
 
 /** "2026-12-01 20:00" -> "20:00". Prognosen levereras i svensk lokaltid. */
 export const prognostimme = (tid) => (tid ? String(tid).slice(11, 16) : '');

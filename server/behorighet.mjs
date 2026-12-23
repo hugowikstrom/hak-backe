@@ -256,13 +256,16 @@ export const ARBETSYTOR = {
     namn: 'Anläggningen',
     beskrivning: 'Snöläggning, utrustning och backens skick',
     sidor: ['snolaggning', 'enheter', 'snoplan', 'checklistor', 'journal', 'underhall', 'arenden', 'incidenter',
-      'jour', 'bemanning', 'rapporter', 'register', 'utlagg', 'ideer', 'nytt', 'projekt', 'mina'],
+      'jour', 'bemanning', 'forening', 'rapporter', 'register', 'utlagg', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   back: {
     namn: 'Backen',
     beskrivning: 'Dagens drift: bemanning, ronder och ärenden',
+    // `forening` är med för tillträdena: den som driver backen lägger in
+    // nya i liftlaget själv i stället för att ringa ordföranden. Matrikeln
+    // är ändå öppen för varje medlem.
     sidor: ['bemanning', 'snoplan', 'checklistor', 'journal', 'arenden', 'incidenter', 'snolaggning',
-      'enheter', 'underhall', 'jour', 'liftkort', 'utlagg', 'ideer', 'nytt', 'projekt', 'mina'],
+      'enheter', 'underhall', 'jour', 'liftkort', 'forening', 'utlagg', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   kiosk: {
     namn: 'Kiosken',

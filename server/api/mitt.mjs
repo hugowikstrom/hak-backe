@@ -6,7 +6,7 @@
 // behöva fem anrop för att veta vad användaren ska göra.
 import { aktuellForening, alla, en } from '../db.mjs';
 import { attBoka, kvottext, lage as avgorLage, minuterTill, pagar } from '../mitt.mjs';
-import { RANG } from '../auth.mjs';
+import { minstRoll, RANG } from '../auth.mjs';
 import { rutt, svar } from '../http.mjs';
 import { idag, klockan, plusDagar } from '../tid.mjs';
 import { lageFor, passlista } from './bemanning.mjs';
@@ -94,7 +94,7 @@ export const rutter = [
       beslut.lage === 'boka'
         ? passlista(nu.datum, plusDagar(nu.datum, 45))
             .filter((p) => p.bokade < p.behov && p.publicerad)
-            .filter((p) => !p.kravs_roll || (RANG[medlem.roll] ?? 0) >= (RANG[p.kravs_roll] ?? 99))
+            .filter((p) => !p.kravs_roll || minstRoll(medlem, p.kravs_roll))
             .map((p) => ({ ...p, saknas: p.behov - p.bokade }))
         : [];
 

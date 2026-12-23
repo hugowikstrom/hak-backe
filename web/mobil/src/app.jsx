@@ -18,8 +18,11 @@ import { Utlagg } from './sidor/utlagg.jsx';
 import { Svep } from './sidor/svep.jsx';
 import { Kontrollvy } from './kontroll/index.jsx';
 
-const RANG = { medlem: 1, backansvarig: 2, anlaggningsansvarig: 3, admin: 4 };
-export const minstRoll = (m, roll) => (RANG[m?.roll] ?? 0) >= RANG[roll];
+// Mobilen bar förut en egen rangtabell: utan `volontar` och `tranare`, och
+// med backansvarig på 2 där servern har 3. En tränare blev därför noll och
+// fick mindre än en vanlig medlem, och en grupps rollgolv syntes inte alls.
+export { minstRoll } from '../../delad/roller.js';
+import { minstRoll } from '../../delad/roller.js';
 
 const JagKontext = createContext(null);
 export const useJag = () => useContext(JagKontext);

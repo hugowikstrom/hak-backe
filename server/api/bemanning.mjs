@@ -6,7 +6,7 @@ import { brevBokning, skicka } from '../epost.mjs';
 import { arHelg, datumspann, idag, nu, passSlag, passTimmar, plusDagar, veckonummer } from '../tid.mjs';
 import { bool, csv, datum, ettAv, fel, heltal, klocka, num, rutt, svar, text, txt } from '../http.mjs';
 import { aktivSasong, positionslista } from './register.mjs';
-import { far } from '../behorighet.mjs';
+import { far, minstRoll, rollNiva } from '../behorighet.mjs';
 import { JOURPOSITION, jourposition } from './jour.mjs';
 
 /**
@@ -17,10 +17,17 @@ import { JOURPOSITION, jourposition } from './jour.mjs';
  * `jouransvarig` – och sedan jouren flyttade in i rutnätet skulle den
  * personen annars ha tappat sitt eget schema. Alla andra positioner beter
  * sig precis som förut.
+ *
+ * Nivån läses med minstRoll() och inte ur `medlem.roll`. Skillnaden är
+ * tillträdesgruppernas rollgolv: en klubb som lägger tre personer i
+ * "Liftansvariga" med golvet backansvarig menar att de ska sköta schemat.
+ * Lästes bara den egna rollen öppnades backens arbetsyta och hela rutnätet
+ * för dem – och varje knapp i det svarade 403. En knapp som finns och
+ * nekar är värre än ingen knapp.
  */
 const arJour = (position_id) => position_id != null && position_id === jourposition()?.id;
 const farRoraPass = (medlem, position_id) =>
-  RANG[medlem?.roll] >= RANG.backansvarig || (arJour(position_id) && far(medlem, 'jour'));
+  minstRoll(medlem, 'backansvarig') || (arJour(position_id) && far(medlem, 'jour'));
 
 const BOKNINGSSTATUS = ['bokad', 'tilldelad', 'narvarande', 'uteblev', 'avbokad'];
 const AKTIVA = ['bokad', 'tilldelad', 'narvarande'];
@@ -160,7 +167,7 @@ const lediga = (fran, till, medlem = null, oppna = oppnaPass(fran, till)) => {
   const med = (lista) => lista.map((p) => ({ ...p, saknas: p.behov - p.bokade }));
   if (!medlem) return med(oppna);
 
-  const rang = RANG[medlem.roll] ?? 0;
+  const rang = rollNiva(medlem);
   // Medlemmens egna pass i spannet: både för att inte föreslå ett pass hen
   // redan tagit, och för att hitta krockar samma dag.
   const egna = alla(
@@ -195,10 +202,10 @@ function bokaIn({ pass_id, medlem_id, kalla, status, av, kommentar }) {
   if (!m) throw fel(404, 'Medlemmen finns inte');
   const sjalv = av?.id === medlem_id;
   const ansvarig =
-    RANG[av?.roll] >= RANG.backansvarig || (p.nyckel === JOURPOSITION && far(av, 'jour'));
+    minstRoll(av, 'backansvarig') || (p.nyckel === JOURPOSITION && far(av, 'jour'));
   if (!sjalv && !ansvarig) throw fel(403, 'Du kan bara boka dig själv');
   if (!p.publicerad && !ansvarig) throw fel(403, 'Passet är inte publicerat');
-  if (p.kravs_roll && RANG[m.roll] < RANG[p.kravs_roll])
+  if (p.kravs_roll && !minstRoll(m, p.kravs_roll))
     throw fel(400, `Passet kräver rollen ${p.kravs_roll}`);
   if (p.bokade >= p.behov && !ansvarig) throw fel(409, 'Passet är fullbokat');
 
@@ -316,7 +323,7 @@ export const rutter = [
   rutt('PUT', '/api/bemanning/bokningar/:id', 'medlem', ({ res, param, kropp, medlem }) => {
     const b = en('SELECT * FROM bokning WHERE id=?', param.id);
     if (!b) throw fel(404, 'Bokningen finns inte');
-    const ansvarig = RANG[medlem.roll] >= RANG.backansvarig;
+    const ansvarig = minstRoll(medlem, 'backansvarig');
     if (b.medlem_id !== medlem.id && !ansvarig) throw fel(403, 'Inte din bokning');
     const status = ettAv(kropp.status, BOKNINGSSTATUS, 'Status');
     if (status && !ansvarig && !['avbokad', 'bokad'].includes(status))
@@ -340,7 +347,7 @@ export const rutter = [
   rutt('DELETE', '/api/bemanning/bokningar/:id', 'medlem', ({ res, param, medlem }) => {
     const b = en('SELECT * FROM bokning WHERE id=?', param.id);
     if (!b) throw fel(404, 'Bokningen finns inte');
-    if (b.medlem_id !== medlem.id && RANG[medlem.roll] < RANG.backansvarig)
+    if (b.medlem_id !== medlem.id && !minstRoll(medlem, 'backansvarig'))
       throw fel(403, 'Inte din bokning');
     kor('DELETE FROM bokning WHERE id=?', b.id);
     kor(`DELETE FROM insats WHERE pass_id=? AND medlem_id=? AND slag='pass'`, b.pass_id, b.medlem_id);
@@ -349,7 +356,7 @@ export const rutter = [
 
   // ---- kvoter och insatser ----
   rutt('GET', '/api/bemanning/lage', 'medlem', ({ res, fraga, medlem }) => {
-    if (fraga.get('alla') && RANG[medlem.roll] >= RANG.backansvarig)
+    if (fraga.get('alla') && minstRoll(medlem, 'backansvarig'))
       return svar(res, 200, allaLagen().sort((a, b) => a.andel - b.andel));
     svar(res, 200, [lageFor(medlem.id)]);
   }),
@@ -368,7 +375,7 @@ export const rutter = [
 
   rutt('POST', '/api/bemanning/otillganglighet', 'medlem', ({ res, kropp, medlem }) => {
     const id = spara('otillganglighet', {
-      medlem_id: heltal(kropp.medlem_id) && RANG[medlem.roll] >= RANG.backansvarig ? heltal(kropp.medlem_id) : medlem.id,
+      medlem_id: heltal(kropp.medlem_id) && minstRoll(medlem, 'backansvarig') ? heltal(kropp.medlem_id) : medlem.id,
       fran: datum(kropp.fran, 'Från') || (() => { throw fel(400, 'Från krävs'); })(),
       till: datum(kropp.till, 'Till') || datum(kropp.fran, 'Från'),
       orsak: txt(kropp.orsak, 200),
@@ -379,7 +386,7 @@ export const rutter = [
   rutt('DELETE', '/api/bemanning/otillganglighet/:id', 'medlem', ({ res, param, medlem }) => {
     const o = en('SELECT * FROM otillganglighet WHERE id=?', param.id);
     if (!o) throw fel(404, 'Finns inte');
-    if (o.medlem_id !== medlem.id && RANG[medlem.roll] < RANG.backansvarig) throw fel(403, 'Inte din');
+    if (o.medlem_id !== medlem.id && !minstRoll(medlem, 'backansvarig')) throw fel(403, 'Inte din');
     kor('DELETE FROM otillganglighet WHERE id=?', o.id);
     svar(res, 200, { ok: true });
   }),

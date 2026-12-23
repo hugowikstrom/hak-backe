@@ -1,7 +1,7 @@
 // Ärenden: fel, brister, risker och förbättringar med prioritet och allvarlighet.
 import { alla, en, spara, uppdatera } from '../db.mjs';
 import { maskinPa } from '../platser.mjs';
-import { RANG } from '../auth.mjs';
+import { minstRoll, RANG } from '../auth.mjs';
 import { csv, datum, ettAv, fel, heltal, kravTxt, rutt, svar, text, txt } from '../http.mjs';
 import { brevArende, skicka } from '../epost.mjs';
 import { bildfinns, sparaBild } from './bilder.mjs';
@@ -145,7 +145,7 @@ export const rutter = [
     const a = en('SELECT * FROM arende WHERE id=?', param.id);
     if (!a) throw fel(404, 'Ärendet finns inte');
     const egen = a.skapad_av_id === medlem.id || a.tilldelad_id === medlem.id;
-    if (!egen && RANG[medlem.roll] < RANG.backansvarig)
+    if (!egen && !minstRoll(medlem, 'backansvarig'))
       throw fel(403, 'Bara ansvariga ändrar andras ärenden');
 
     const nyStatus = ettAv(kropp.status, STATUSAR, 'Status');
@@ -154,7 +154,7 @@ export const rutter = [
     // "åtgärdad" på en säkerhetsrisk kräver att någon med ansvar gör det,
     // och att det står vad som gjordes.
     if (nyStatus && ['atgardad', 'stangd'].includes(nyStatus) && a.allvarlighet === 'sakerhetsrisk') {
-      if (RANG[medlem.roll] < RANG.backansvarig)
+      if (!minstRoll(medlem, 'backansvarig'))
         throw fel(403, 'Bara backansvarig eller högre får stänga ett säkerhetsärende');
       const atgard = txt(kropp.atgard);
       const dokumenterad = en(

@@ -174,6 +174,83 @@ export function kontrollera(db) {
                          + (CAST(substr(slut,1,2) AS INTEGER)*60 + CAST(substr(slut,4,2) AS INTEGER))
                  END) > 1440`)
     ));
+
+    // --- Schemat som backansvarig faktiskt administrerar ------------------
+    //
+    // De fyra nedan handlar om samma sak från olika håll: schemat är ett
+    // löfte till en människa om var hon ska stå och när. Ett schema som
+    // lovar två platser samtidigt, eller en dag hon redan sagt nej till,
+    // är inte ett schema utan ett telefonsamtal på lördagsmorgonen.
+
+    ut.push(kontroll(
+      'ingen står på två pass samtidigt',
+      'Ett dubbelbokat pass upptäcks av den som står i backen, inte av den som lade schemat. '
+        + 'Då är det lördag morgon och en position står tom.',
+      q(`SELECT b1.medlem_id, p1.datum, p1.id AS pass_a, p2.id AS pass_b,
+                p1.start AS start_a, p1.slut AS slut_a, p2.start AS start_b, p2.slut AS slut_b
+           FROM bokning b1
+           JOIN pass p1 ON p1.id = b1.pass_id
+           JOIN bokning b2 ON b2.medlem_id = b1.medlem_id AND b2.id > b1.id
+           JOIN pass p2 ON p2.id = b2.pass_id AND p2.datum = p1.datum
+          WHERE b1.status IN ('bokad','tilldelad','narvarande')
+            AND b2.status IN ('bokad','tilldelad','narvarande')
+            AND p1.start < p2.slut AND p2.start < p1.slut`)
+    ));
+
+    ut.push(kontroll(
+      'ingen insats utan ett genomfört pass',
+      'Insatsen är det kvoten mäts i. En insats utan närvaro betalar en medlem för ett pass '
+        + 'hon inte gick, och en kvot som räknar fel är värre än ingen kvot.',
+      q(`SELECT i.id, i.medlem_id, i.datum, i.pass_id FROM insats i
+          WHERE i.slag='pass' AND i.pass_id IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM bokning b
+                             WHERE b.pass_id=i.pass_id AND b.medlem_id=i.medlem_id
+                               AND b.status='narvarande')`)
+    ));
+
+    if (finns('otillganglighet')) {
+      ut.push(kontroll(
+        'ingen är inbokad en dag hon sagt att hon inte kan',
+        'Otillgängligheten är det enda sättet en medlem kan säga nej i förväg. Bokas hon ändå '
+          + 'slutar hon fylla i den, och då planerar ingen längre efter verkligheten.',
+        q(`SELECT b.id AS bokning, b.medlem_id, p.datum, o.fran, o.till, o.orsak
+             FROM bokning b
+             JOIN pass p ON p.id = b.pass_id
+             JOIN otillganglighet o ON o.medlem_id = b.medlem_id
+            WHERE b.status IN ('bokad','tilldelad')
+              AND p.datum BETWEEN o.fran AND o.till`)
+      ));
+    }
+
+    ut.push(kontroll(
+      'ingen står på ett pass hon inte får ta',
+      'Positionens rollkrav finns för att någon ska kunna svara för liften. Står fel person '
+        + 'där är kravet en kommentar och inte en regel.',
+      q(`SELECT b.id AS bokning, m.namn, m.roll, pos.namn AS position, pos.kravs_roll, p.datum
+           FROM bokning b
+           JOIN pass p ON p.id = b.pass_id
+           JOIN position pos ON pos.id = p.position_id
+           JOIN medlem m ON m.id = b.medlem_id
+          WHERE b.status IN ('bokad','tilldelad','narvarande')
+            AND pos.kravs_roll IS NOT NULL
+            AND CASE m.roll
+                  WHEN 'admin' THEN 5 WHEN 'anlaggningsansvarig' THEN 4
+                  WHEN 'backansvarig' THEN 3 WHEN 'tranare' THEN 2 ELSE 1 END
+              < CASE pos.kravs_roll
+                  WHEN 'admin' THEN 5 WHEN 'anlaggningsansvarig' THEN 4
+                  WHEN 'backansvarig' THEN 3 WHEN 'tranare' THEN 2 ELSE 1 END
+            -- Ett rollgolv ur en tillträdesgrupp räknas som rollen.
+            AND NOT EXISTS (
+              SELECT 1 FROM grupptillhorighet t
+                JOIN behorighetsgrupp g ON g.id = t.grupp_id
+               WHERE t.medlem_id = m.id AND g.aktiv = 1 AND t.aterkallad IS NULL
+                 AND CASE g.roll_golv
+                       WHEN 'admin' THEN 5 WHEN 'anlaggningsansvarig' THEN 4
+                       WHEN 'backansvarig' THEN 3 WHEN 'tranare' THEN 2 ELSE 0 END
+                   >= CASE pos.kravs_roll
+                       WHEN 'admin' THEN 5 WHEN 'anlaggningsansvarig' THEN 4
+                       WHEN 'backansvarig' THEN 3 WHEN 'tranare' THEN 2 ELSE 1 END)`)
+    ));
   }
 
   // --- Liftkorten ----------------------------------------------------------
