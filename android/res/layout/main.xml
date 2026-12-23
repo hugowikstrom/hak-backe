@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Beskedet fyller skärmen. Kontrollanten står i snö med vantar och en kö
+     bakom sig: färgen ska gå att läsa på en armlängds avstånd, och texten
+     bara om färgen inte räcker. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:padding="16dp">
+
+  <LinearLayout android:id="@+id/inlogg" android:orientation="vertical"
+      android:layout_width="match_parent" android:layout_height="wrap_content">
+    <EditText android:id="@+id/url" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:hint="https://…"
+        android:inputType="textUri" android:autofillHints="" />
+    <EditText android:id="@+id/anvandare" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:hint="Användarnamn"
+        android:inputType="text" android:autofillHints="" />
+    <EditText android:id="@+id/losen" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:hint="Lösenord"
+        android:inputType="textPassword" android:autofillHints="" />
+    <Button android:id="@+id/loggain" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:text="Logga in" />
+  </LinearLayout>
+
+  <TextView android:id="@+id/rubrik" android:layout_width="match_parent"
+      android:layout_height="0dp" android:layout_weight="1" android:gravity="center"
+      android:textSize="48sp" android:textStyle="bold" android:text="Redo"
+      android:textColor="#111111" />
+
+  <TextView android:id="@+id/text" android:layout_width="match_parent"
+      android:layout_height="wrap_content" android:gravity="center"
+      android:textSize="20sp" android:paddingBottom="8dp"
+      android:text="Håll kortet mot telefonens baksida." />
+
+  <TextView android:id="@+id/kod" android:layout_width="match_parent"
+      android:layout_height="wrap_content" android:gravity="center"
+      android:textSize="14sp" android:typeface="monospace" android:textColor="#666666" />
+
+  <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
+      android:layout_height="wrap_content" android:paddingTop="8dp">
+    <EditText android:id="@+id/handkod" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="wrap_content" android:hint="Skriv kortnumret"
+        android:inputType="textCapCharacters" android:autofillHints="" />
+    <Button android:id="@+id/blippa" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:text="Blippa" />
+  </LinearLayout>
+
+  <!-- Kopplingen: chippets UID står inte tryckt någonstans, så den måste
+       göras med kortet i handen. -->
+  <LinearLayout android:id="@+id/kopplarad" android:orientation="horizontal"
+      android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:visibility="gone">
+    <EditText android:id="@+id/kopplakod" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="wrap_content" android:hint="Numret på kortet"
+        android:inputType="textCapCharacters" android:autofillHints="" />
+    <Button android:id="@+id/koppla" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:text="Koppla chip" />
+  </LinearLayout>
+
+  <TextView android:id="@+id/lage" android:layout_width="match_parent"
+      android:layout_height="wrap_content" android:textSize="12sp"
+      android:textColor="#666666" android:paddingTop="6dp" />
+</LinearLayout>

@@ -1235,6 +1235,66 @@ bokföringen; ett blipp är ett besked till någon som står i kön. Den som
 sveper behöver inte kunna bokföra, och den som bokför behöver inte stå i
 kön.
 
+### Gästen laddar kortet hen redan har
+
+Meningen är inte att dela ut plast. Den som har ett Skidata- eller
+Axess-kort sedan tidigare skriver in numret, och dagkortet landar där.
+Kortet är då bara en hållbar identitet: en plastbit med ett nummer som
+inte tappas bort lika lätt som en lapp.
+
+Därför frågar gästflödet om **kortet först och varan sedan**. Den frågan
+måste ställas innan pengarna byter ägare.
+
+Två spärrar på numret, båda mot misstag som drabbar någon annan. **Minst
+sex tecken**, för en felskrivning som råkar träffa ett befintligt kort
+betyder att kunden betalar och någon annan åker. Och **klubbens eget
+`HAK`-prefix är reserverat**, annars kan den som skriver "HAK…" på måfå
+ladda sitt köp på ett kort klubben delat ut.
+
+`GET /api/liftkort/prova/:kod` säger om kortet är känt och om det redan
+har ett giltigt liftkort i dag — avsiktligt magert. Numret står tryckt på
+kortet och kan läsas över en axel, så svaret får inte berätta vems kortet
+är.
+
+Av samma skäl nycklas **kvittot på ordern**, inte på kortnumret. En
+slumpad klubbkod är ogissbar; ett Skidata-nummer är det inte.
+
+Taket per IP är grovt (60 per tio minuter). I en liftkö sitter alla bakom
+samma wifi — ett snävt tak hade stoppat en skolklass och sett ut som ett
+trasigt system, inte som ett skydd. Det smala taket sitter i stället på
+kortet: fem laddningar per tio minuter stoppar ett script utan att märkas
+av en familj.
+
+### NFC: vad som går att läsa, och med vad
+
+Ett Skidata-kort bär **inget vi skrivit**. Chippets UID är ett nummer
+tillverkaren satt, utan samband med det tryckta kortnumret. Först när
+någon en gång säger "det här chippet sitter på det här kortet"
+(`POST /api/skipass/nfc`) leder en NFC-blippning någonstans. Kopplingen
+görs av kontrollanten i backen, med kortet i handen — den enda plats där
+båda numren finns samtidigt.
+
+Ett UID hör till **ett** kort. Två kort på samma chip gör varje blippning
+tvetydig, och kontrollen kan inte svara på sin enda fråga.
+
+Vad som kan läsa vad:
+
+| Kort | Webbappen (Web NFC) | Android-appen | Kameran / för hand |
+|---|---|---|---|
+| MIFARE DESFire, Ultralight | ja | ja | ja |
+| **MIFARE Classic** (vanligt hos Skidata) | **nej** | **ja** | ja |
+| **UHF 868 MHz** (vanligt hos Axess) | **nej** | **nej** | ja |
+
+Web NFC läser bara NFC Forum-taggar. MIFARE Classic är inte NFC
+Forum-kompatibelt, så webbläsaren får aldrig ens en händelse. Android ger
+UID:t på vilken 13,56 MHz-tagg som helst via reader mode. **Det är hela
+skälet till att `android/` finns.** Ingen telefon läser UHF — där gäller
+kortnumret för hand, och det fältet finns i varje vy.
+
+Vi läser bara UID. Skidatas egna sektorer är krypterade med nycklar vi
+varken har eller ska ha, och behövs inte: kortet är en identitet,
+giltigheten bor i Backis.
+
 ### Gästen köper själv – och betalningen är självrapporterad
 
 `/fik/liftkort` i gästklienten: gästen väljer dagkort, får en kod, och den

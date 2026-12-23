@@ -139,3 +139,14 @@ button.lank { background: none; border: 0; color: var(--klubb); font: inherit; f
   line-height: 1.2;
   margin: 10px 0;
 }
+
+/* Kortnumret gästen skriver av från sitt eget kort. Stort, glest och i
+   versaler: det läses från en plastbit i vantar och halvdager. */
+.kodfalt {
+  width: 100%; padding: 14px; font-size: 1.3rem; letter-spacing: .12em;
+  text-transform: uppercase; font-family: var(--mono, monospace);
+  border: 2px solid var(--kant, #ccc); border-radius: 10px; box-sizing: border-box;
+}
+.skannare { width: 100%; max-height: 42vh; border-radius: 10px; margin-top: 12px; background: #000; }
+.lank { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
+.liftkod.liten { font-size: 1rem; letter-spacing: .08em; }

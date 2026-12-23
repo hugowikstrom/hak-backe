@@ -14,8 +14,13 @@ function lasRuta() {
   if (delar[0] === 'order') return { vy: 'order', nummer: delar[1], kod };
   if (delar[0] === 'uthyrning') return { vy: 'uthyrning' };
   if (delar[0] === 'retur') return { vy: 'retur', nummer: delar[1], kod };
-  // /fik/liftkort köper, /fik/liftkort/HAK… visar kortet man köpt.
-  if (delar[0] === 'liftkort') return { vy: 'liftkort', kod: delar[1] || null };
+  // /fik/liftkort köper, /fik/liftkort/K12?kod=… visar kvittot.
+  //
+  // Nyckeln är ORDERN och inte kortnumret. Laddar gästen sitt eget
+  // Skidata-kort står numret tryckt på plastbiten och kan läsas över en
+  // axel i liftkön – då hade ett kvitto nycklat på kortnumret varit öppet
+  // för vem som helst som sett kortet.
+  if (delar[0] === 'liftkort') return { vy: 'liftkort', nummer: delar[1] || null, kod };
   return { vy: 'meny' };
 }
 

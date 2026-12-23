@@ -23,7 +23,7 @@ import { alla, en, spara, transaktion, uppdatera } from '../db.mjs';
 import { ettAv, fel, heltal, rutt, svar, text, txt } from '../http.mjs';
 import { idag, nu, plusDagar } from '../tid.mjs';
 import {
-  giltighetFor, normaliseraKod, provaBlipp, RESULTATNAMN, skaKlippa,
+  garAtt, giltighetFor, normaliseraKod, provaBlipp, RESULTATNAMN, skaKlippa,
 } from '../liftkort.mjs';
 import { skapaOrder, tak } from './fik.mjs';
 import { qrkod, swishPa, swishnummer } from '../swish.mjs';
@@ -265,7 +265,102 @@ export function nyKortkod() {
  * i luckan och ser pengarna – därför märks liftkortet `uppgiven`, och det
  * syns i kontrollen.
  */
-export function gastkop({ artikel_id, mobil }) {
+/**
+ * Kopplar ett NFC-chips serienummer till ett kort.
+ *
+ * Det här är vad som gör NFC användbart alls. Ett Skidata- eller
+ * Axess-kort bär inget vi skrivit – chippets UID är bara ett nummer
+ * tillverkaren satt, utan samband med det tryckta kortnumret. Först när
+ * någon en gång säger "det här chippet sitter på det här kortet" kan en
+ * blippning med NFC leda någonstans.
+ *
+ * Kopplingen görs av kontrollanten, i backen, med kortet i handen. Det är
+ * den enda plats där båda numren finns samtidigt.
+ *
+ * Ett UID får höra till **ett** kort. Vore det två blir en blippning
+ * tvetydig, och kontrollen kan inte svara på sin enda fråga.
+ */
+export function kopplaNfc({ kod, nfc_id, av }) {
+  const k = normaliseraKod(kod);
+  const uid = normaliseraKod(nfc_id);
+  if (!k) throw fel(400, 'Inget kortnummer');
+  if (!uid) throw fel(400, 'Inget NFC-nummer');
+  if (uid.length < 6) throw fel(400, 'NFC-numret ser för kort ut');
+
+  const pass = en('SELECT * FROM skipass WHERE kod=?', k);
+  if (!pass) throw fel(404, `Inget kort med numret ${k}. Registrera kortet först.`);
+
+  const upptaget = en('SELECT * FROM skipass WHERE nfc_id=? AND id<>?', uid, pass.id);
+  if (upptaget)
+    throw fel(409, `Det chippet är redan kopplat till kort ${upptaget.kod}. Lossa det först.`);
+
+  // Att byta chip på ett kort är tillåtet men ska synas: kortet kan ha
+  // fått nytt chip, eller så har någon kopplat fel.
+  const anteckning = pass.nfc_id && pass.nfc_id !== uid
+    ? [pass.anteckning, `NFC bytt från ${pass.nfc_id} ${nu().slice(0, 16)}`].filter(Boolean).join(' · ')
+    : pass.anteckning;
+
+  uppdatera('skipass', pass.id, { nfc_id: uid, anteckning });
+  return hamtaPass(pass.id);
+}
+
+export const KLUBBPREFIX = 'HAK';
+
+/**
+ * Kortnumret en gäst skrivit in eller skannat av sitt eget kort.
+ *
+ * Meningen är att liftkortet ska landa på kortet kunden redan har i
+ * fickan – ett Skidata- eller Axess-kort från den här backen eller en
+ * annan. Kortet är då bara en hållbar identitet: en plastbit med ett
+ * nummer som inte tappas bort lika lätt som en lapp.
+ *
+ * Två spärrar, båda mot misstag som drabbar någon annan:
+ *
+ *   Minst sex tecken. Ett kort nummer kolliderar med andras, och en
+ *   felskrivning som råkar träffa ett befintligt kort betyder att kunden
+ *   betalar och någon annan åker.
+ *
+ *   Klubbens eget prefix är reserverat. Annars kan den som skriver in
+ *   "HAK…" på måfå ladda sitt köp på ett kort klubben delat ut, eller
+ *   värre, hamna på ett som redan är sålt.
+ */
+export function gastkortkod(v) {
+  const kod = normaliseraKod(v);
+  if (!kod) return null;
+  if (kod.length < 6) throw fel(400, 'Kortnumret är för kort. Skriv hela numret som står på kortet.');
+  if (kod.startsWith(KLUBBPREFIX))
+    throw fel(400, `Koder som börjar med ${KLUBBPREFIX} delas ut av klubben och går inte att skriva in här.`);
+  return kod;
+}
+
+/**
+ * Vad gästen får veta om ett kort innan hen köper.
+ *
+ * Avsiktligt magert. Numret står tryckt på kortet och kan läsas över en
+ * axel, så svaret får inte berätta vems kortet är eller vad som ligger på
+ * det. Det räcker att säga om kortet är känt – så att den som skrivit fel
+ * ser det – och om det redan har ett giltigt liftkort i dag, så att ingen
+ * råkar köpa två.
+ */
+export function provaKort(v) {
+  const kod = gastkortkod(v);
+  if (!kod) throw fel(400, 'Inget kortnummer');
+  const pass = en('SELECT * FROM skipass WHERE kod=? OR nfc_id=?', kod, kod);
+  if (!pass) return { kod, kant: false, gar_att_ladda: true, har_giltigt: false };
+  const tid = nu().slice(0, 16);
+  const har = liftkortFor(pass.id).some((k) => garAtt(k, tid));
+  return {
+    kod: pass.kod,
+    kant: true,
+    // Ett spärrat kort ska inte gå att ladda. Pengarna hade varit borta
+    // och kortet hade ändå inte släppt någon förbi kontrollen.
+    gar_att_ladda: pass.status === 'aktivt',
+    status: pass.status,
+    har_giltigt: har,
+  };
+}
+
+export function gastkop({ artikel_id, mobil, kod: egenKod }) {
   const artikel = en('SELECT * FROM artikel WHERE id=? AND aktiv=1', heltal(artikel_id));
   if (!artikel) throw fel(400, 'Artikeln finns inte');
   if (artikel.kategori !== 'liftkort') throw fel(400, `${artikel.namn} är inte ett liftkort`);
@@ -275,9 +370,28 @@ export function gastkop({ artikel_id, mobil }) {
   if ((artikel.giltighet_slag || 'dag') !== 'dag')
     throw fel(400, `${artikel.namn} köps i kassan, inte här`);
 
+  // Kundens eget kort om hen har ett, annars ett kort klubben delar ut.
+  // Det senare är undantaget och inte regeln: poängen är att slippa dela
+  // ut plast till den som redan bär på ett kort som duger.
+  const onskad = egenKod ? gastkortkod(egenKod) : null;
+
   return transaktion(() => {
-    const kod = nyKortkod();
-    const skipass_id = spara('skipass', { kod, innehavare: null });
+    let kod = onskad;
+    let skipass_id;
+    if (onskad) {
+      const fanns = en('SELECT * FROM skipass WHERE kod=? OR nfc_id=?', onskad, onskad);
+      if (fanns) {
+        if (fanns.status !== 'aktivt')
+          throw fel(409, 'Kortet är spärrat. Gå till kassan med det.');
+        skipass_id = fanns.id;
+        kod = fanns.kod;
+      } else {
+        skipass_id = spara('skipass', { kod: onskad, innehavare: null, anteckning: 'Kundens eget kort' });
+      }
+    } else {
+      kod = nyKortkod();
+      skipass_id = spara('skipass', { kod, innehavare: null });
+    }
     const { liftkort, order } = saljLiftkort({
       skipass_id,
       artikel_id: artikel.id,
@@ -285,7 +399,7 @@ export function gastkop({ artikel_id, mobil }) {
       mobil,
       betalning: 'uppgiven',
     });
-    return { kod, skipass_id, liftkort, order };
+    return { kod, eget_kort: !!onskad, skipass_id, liftkort, order };
   });
 }
 
@@ -435,14 +549,30 @@ export function mittLiftkort(medlem_id) {
   }));
 }
 
-/** Gästens vy av sitt eget kort. Inga uppgifter om någon annan. */
-export function gastkort(kod) {
-  const pass = passMedKod(kod);
-  if (!pass) return null;
-  const kort = liftkortFor(pass.id).filter((k) => k.status === 'giltigt');
+/**
+ * Gästens kvitto, nycklat på ORDERN och inte på kortnumret.
+ *
+ * Det är skillnaden mellan en kod klubben slumpat fram och ett nummer som
+ * står tryckt på kundens eget Skidata-kort. Det senare kan läsas över en
+ * axel i liftkön. Vore kvittot nycklat på kortnumret hade vem som helst
+ * som sett kortet kunnat läsa vad som ligger på det.
+ *
+ * Orderns egen slumpade kod är nyckeln, precis som för kioskens ordrar.
+ */
+export function gastkvitto(nummer, orderkod) {
+  const order = en('SELECT * FROM kundorder WHERE nummer=?', txt(nummer, 20));
+  if (!order) return null;
+  if (order.kod && order.kod !== txt(orderkod, 40)) return null;
+  const kort = alla(
+    `SELECT k.*, s.kod AS passkod, s.status AS passtatus
+       FROM liftkort k JOIN skipass s ON s.id=k.skipass_id
+      WHERE k.order_id=? ORDER BY k.id`,
+    order.id
+  );
+  if (!kort.length) return null;
   return {
-    kod: pass.kod,
-    status: pass.status,
+    kod: kort[0].passkod,
+    status: kort[0].passtatus,
     // Utan Swish-nummer finns ingen betalning att visa. En uppmaning att
     // swisha till ingen är värre än ingen uppmaning alls – gästen står och
     // letar efter ett nummer som inte finns medan kontrollen närmar sig.
@@ -451,9 +581,7 @@ export function gastkort(kod) {
       namn: k.namn, slag: k.slag, giltig_fran: k.giltig_fran, giltig_till: k.giltig_till,
       klipp_kvar: k.klipp_kvar, betalning: k.betalning,
     })),
-    order: kort[0]?.order_id
-      ? en('SELECT nummer, belopp_ore, status FROM kundorder WHERE id=?', kort[0].order_id)
-      : null,
+    order: { nummer: order.nummer, belopp_ore: order.belopp_ore, status: order.status },
   };
 }
 
@@ -690,6 +818,11 @@ export const rutter = [
     }))
   ),
 
+  // Literal före parameteriserad: annars fångar /:id den här.
+  rutt('POST', '/api/skipass/nfc', '@liftkort', ({ res, kropp, medlem }) =>
+    svar(res, 200, kopplaNfc({ kod: kropp.kod, nfc_id: kropp.nfc_id, av: medlem }))
+  ),
+
   rutt('POST', '/api/skipass/:id/flytta', '@kassa', ({ res, param, kropp, medlem }) =>
     svar(res, 200, flyttaKort({ fran_id: param.id, till_kod: kropp.till_kod, av: medlem }))
   ),
@@ -797,27 +930,48 @@ export const rutter = [
   ),
 
   rutt('POST', '/api/liftkort/kop', 'oppen', ({ res, req, kropp }) => {
-    tak(`liftkop:${req.socket.remoteAddress}`, 10);
-    const { kod, order } = gastkop({ artikel_id: kropp.artikel_id, mobil: kropp.mobil });
-    svar(res, 201, { kod, order: { nummer: order.nummer, belopp_ore: order.belopp_ore, kod: order.kod } });
+    // Taket per IP är med flit grovt. I en liftkö sitter alla bakom samma
+    // wifi eller samma operatörs NAT – ett snävt tak hade stoppat en
+    // skolklass och sett ut som ett trasigt system, inte som ett skydd.
+    tak(`liftkop:${req.socket.remoteAddress}`, 60);
+    // Det smala taket sitter i stället på kortet. Ett script som maler på
+    // ett och samma kortnummer stoppas, och en familj som köper var sitt
+    // dagkort märker ingenting.
+    if (kropp.kod) tak(`liftkort:${normaliseraKod(kropp.kod)}`, 5);
+    const { kod, eget_kort, order } = gastkop({
+      artikel_id: kropp.artikel_id,
+      mobil: kropp.mobil,
+      kod: kropp.kod,
+    });
+    svar(res, 201, {
+      kod,
+      eget_kort,
+      order: { nummer: order.nummer, belopp_ore: order.belopp_ore, kod: order.kod },
+    });
   }),
 
-  // Kortet gästen håller i. Koden är biljetten, så den som har den får se
-  // den – men bara den, och ingenting om någon annan.
-  rutt('GET', '/api/liftkort/kort/:kod', 'oppen', ({ res, req, param }) => {
-    tak(`liftkort:${req.socket.remoteAddress}`, 120);
-    const k = gastkort(param.kod);
-    if (!k) throw fel(404, 'Kortet finns inte');
+  // Innan köpet: är kortet känt, går det att ladda, och har det redan ett
+  // giltigt liftkort i dag? Avsiktligt magert – numret står tryckt på
+  // kortet, så svaret får inte berätta vems det är.
+  rutt('GET', '/api/liftkort/prova/:kod', 'oppen', ({ res, req, param }) => {
+    tak(`liftprova:${req.socket.remoteAddress}`, 240);
+    svar(res, 200, provaKort(param.kod));
+  }),
+
+  // Kvittot nycklas på ordern och inte på kortnumret: ett Skidata-nummer
+  // står tryckt på kortet och kan läsas över en axel.
+  rutt('GET', '/api/liftkort/kvitto/:nummer', 'oppen', ({ res, req, param, fraga }) => {
+    tak(`liftkvitto:${req.socket.remoteAddress}`, 120);
+    const k = gastkvitto(param.nummer, fraga.get('kod'));
+    if (!k) throw fel(404, 'Kvittot finns inte');
     svar(res, 200, k);
   }),
 
-  rutt('GET', '/api/liftkort/kort/:kod/qr', 'oppen', async ({ res, req, param }) => {
+  rutt('GET', '/api/liftkort/kvitto/:nummer/qr', 'oppen', async ({ res, req, param, fraga }) => {
     tak(`liftqr:${req.socket.remoteAddress}`, 60);
-    const k = gastkort(param.kod);
-    if (!k) throw fel(404, 'Kortet finns inte');
-    const belopp = k.order?.belopp_ore;
-    if (!belopp) throw fel(404, 'Ingen betalning att visa');
-    const svg = await qrkod({ belopp_ore: belopp, meddelande: `HAK ${k.order.nummer}` });
+    const k = gastkvitto(param.nummer, fraga.get('kod'));
+    if (!k) throw fel(404, 'Kvittot finns inte');
+    const svg = await qrkod({ belopp_ore: k.order.belopp_ore, meddelande: `HAK ${k.order.nummer}` });
     if (!svg) throw fel(503, 'QR-koden går inte att hämta just nu');
     text(res, 200, svg, 'image/svg+xml', { 'cache-control': 'private, max-age=600' });
   }),

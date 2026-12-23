@@ -61,6 +61,8 @@ export function Svep() {
   const [kod, sattKod] = useState('');
   const [skannar, sattSkannar] = useState(false);
   const [nfc, sattNfc] = useState(false);
+  const [okoppladNfc, sattOkoppladNfc] = useState(null);
+  const [kopplaTill, sattKopplaTill] = useState('');
   const [lage, sattLage] = useState(kortlage);
   const [kvar, sattKvar] = useState(kvarIKon);
   const online = useNat();
@@ -122,6 +124,10 @@ export function Svep() {
       // en kö bakom sig, och ett svar som kommer när täckningen kommer
       // tillbaka är inget svar.
       const d = koaBlipp({ kod: k, svep_id: svep?.id ?? null, metod });
+      // Ett okänt NFC-chip är sällan en smitare – det är oftast ett kort
+      // vars chip ingen kopplat än. Chippets UID står inte på kortet, så
+      // kopplingen måste göras här, med kortet i handen.
+      sattOkoppladNfc(metod === 'nfc' && d.resultat === 'okant' ? k : null);
       sattDom({
         ...d,
         rubrik: RUBRIK[d.resultat],
@@ -198,6 +204,21 @@ export function Svep() {
     }
   };
 
+  const koppla = async () => {
+    try {
+      const p = await anrop('POST', '/api/skipass/nfc', { kod: kopplaTill, nfc_id: okoppladNfc });
+      notis(`Chippet sitter nu på kort ${p.kod}`, 'ok');
+      sattOkoppladNfc(null);
+      sattKopplaTill('');
+      // Kortläget måste hämtas om, annars dömer telefonen chippet som
+      // okänt igen nästa gång det blippas.
+      await hamtaKortlage().catch(() => {});
+      await blippa(p.kod, 'kod');
+    } catch (e) {
+      notis(e.message, 'fel');
+    }
+  };
+
   const startaSvep = async () => {
     try {
       await anrop('POST', '/api/svep', { plats: 'Liftkön' });
@@ -240,6 +261,35 @@ export function Svep() {
         <div className="blippsvar vilande">
           <strong>Redo</strong>
           <span>Blippa, skanna eller skriv kortnumret.</span>
+        </div>
+      )}
+
+      {/* Ett okänt chip är sällan en smitare. Chippets UID står inte
+          tryckt någonstans, så kopplingen måste göras här, med kortet i
+          handen – det är den enda plats där båda numren finns samtidigt. */}
+      {okoppladNfc && (
+        <div className="kort">
+          <h2>Koppla chippet till ett kort</h2>
+          <p className="liten svag">
+            Chippet <span className="liftkod liten">{okoppladNfc}</span> är inte kopplat till något
+            kort. Skriv numret som står tryckt på kortet, så gäller NFC nästa gång.
+          </p>
+          <div className="kodrad">
+            <input
+              value={kopplaTill}
+              onChange={(e) => sattKopplaTill(e.target.value)}
+              placeholder="Numret på kortet"
+              autoCapitalize="characters"
+              autoComplete="off"
+              aria-label="Kortnummer"
+            />
+            <button disabled={!kopplaTill.trim() || !online} onClick={koppla}>Koppla</button>
+          </div>
+          {!online && (
+            <p className="liten svag">
+              Kopplingen kräver täckning. Skriv kortnumret för hand så länge.
+            </p>
+          )}
         </div>
       )}
 

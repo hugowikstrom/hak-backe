@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="se.hak.liftkontroll"
+    android:versionCode="1" android:versionName="1.0">
+
+  <uses-permission android:name="android.permission.NFC" />
+  <uses-permission android:name="android.permission.INTERNET" />
+  <!-- NFC krävs inte för att installera: appen duger som kodinmatning på
+       en telefon utan läsare, och en kontrollant ska inte stå i backen och
+       upptäcka att appen vägrade installeras. -->
+  <uses-feature android:name="android.hardware.nfc" android:required="false" />
+
+  <application android:label="@string/app_name" android:icon="@android:drawable/ic_menu_compass"
+      android:theme="@android:style/Theme.Material.Light" android:allowBackup="false">
+    <activity android:name=".MainActivity" android:exported="true"
+        android:launchMode="singleTop"
+        android:screenOrientation="portrait">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

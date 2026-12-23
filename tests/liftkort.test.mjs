@@ -180,6 +180,17 @@ const ok = async (metod, stig, kropp) => {
   return r.kropp;
 };
 /** Ett datum n dygn från i dag, i lokal tid – samma form som servern jämför i. */
+/**
+ * Lokal tid n minuter tillbaka, "YYYY-MM-DD HH:MM".
+ *
+ * Ett fast klockslag gör testet beroende av när på dygnet sviten körs:
+ * rimligTid() klampar en framtida tid till nu.
+ */
+const forMinuterSedan = (n) => {
+  const d = new Date(Date.now() - n * 60000);
+  return `${d.toLocaleDateString('sv-SE')} ${d.toTimeString().slice(0, 5)}`;
+};
+
 const dag = (n) => {
   const d = new Date();
   d.setDate(d.getDate() + n);
@@ -444,7 +455,7 @@ test('en köad blipp bär tiden den gjordes, inte tiden den kom fram', async () 
   // Annars hamnar hela förmiddagens kontroll på klockan när täckningen kom
   // tillbaka, och svepet går inte att läsa.
   const svep = await ok('POST', '/api/svep', { plats: 'Offline' });
-  const tid = `${dag(0)} 07:15`;
+  const tid = forMinuterSedan(45);
   await ok('POST', '/api/blipp/ko', {
     blippar: [{ lokal_id: 'k-tid-1', kod: 'OFF-0001', svep_id: svep.id, tid, resultat: 'giltigt', metod: 'kamera' }],
   });
@@ -539,7 +550,7 @@ test('kortläget bär inga namn på kort utan liftkort', async () => {
 // Gästen köper själv
 // ---------------------------------------------------------------------------
 
-test('/api/liftkort/kortlage krockar inte med /api/liftkort/kort/:kod', async () => {
+test('/api/liftkort/kortlage krockar inte med /api/liftkort/prova/:kod', async () => {
   // Olika antal segment, men värt en spärr: ruttabellen tar första
   // träffen, och ett kortläge som läses som en kortkod svarar 404.
   const lage = await ok('GET', '/api/liftkort/kortlage');
@@ -600,10 +611,12 @@ test('en korv går inte att köpa som liftkort heller den här vägen', async ()
   assert.equal((await anrop('POST', '/api/liftkort/kop', { artikel_id: korv })).status, 400);
 });
 
-test('gästens kortvy visar bara hens eget kort', async () => {
+const kvitto = (kop) => `/api/liftkort/kvitto/${kop.order.nummer}?kod=${kop.order.kod}`;
+
+test('gästens kvitto visar bara hens eget kort', async () => {
   const publik = await ok('GET', '/api/liftkort/publik');
   const kop = await ok('POST', '/api/liftkort/kop', { artikel_id: publik.artiklar[0].id });
-  const kort = await ok(`GET`, `/api/liftkort/kort/${kop.kod}`);
+  const kort = await ok('GET', kvitto(kop));
   assert.equal(kort.kod, kop.kod);
   assert.equal(kort.liftkort.length, 1);
   // Ingenting om kortets innehavare eller någon medlem.
@@ -625,7 +638,7 @@ test('utan Swish-nummer ber sidan inte gästen swisha till ingen', async () => {
   // kontrollen närmar sig.
   const publik = await ok('GET', '/api/liftkort/publik');
   const kop = await ok('POST', '/api/liftkort/kop', { artikel_id: publik.artiklar[0].id });
-  const kort = await ok('GET', `/api/liftkort/kort/${kop.kod}`);
+  const kort = await ok('GET', kvitto(kop));
   assert.ok('swish' in kort, 'kortet måste säga om Swish finns, annars kan klienten inte välja text');
   // I testmiljön finns inget nummer satt, och då ska fältet vara tomt.
   assert.equal(kort.swish, publik.swish);
@@ -739,4 +752,146 @@ test('rapporten lyfter fram blippar där telefonen sa något annat än servern',
 
 test('ett bakvänt datumspann vägras i stället för att ge tomt', async () => {
   assert.equal((await anrop('GET', `/api/liftkort/rapport?fran=${dag(0)}&till=${dag(-5)}`)).status, 400);
+});
+
+// ---------------------------------------------------------------------------
+// Gästen laddar sitt eget Skidata-kort
+// ---------------------------------------------------------------------------
+
+test('gästen laddar dagkortet på kortet hen redan har', async () => {
+  // Hela poängen: slippa dela ut en plastbit till den som redan bär på
+  // ett kort som duger.
+  const publik = await ok('GET', '/api/liftkort/publik');
+  const kop = await ok('POST', '/api/liftkort/kop', {
+    artikel_id: publik.artiklar[0].id,
+    kod: '0123 4567 8901',
+  });
+  assert.equal(kop.kod, '0123456789 01'.replace(/\s/g, ''));
+  assert.equal(kop.eget_kort, true);
+  // Och kortet går att blippa direkt.
+  assert.equal((await ok('POST', '/api/blipp', { kod: '0123-4567-8901' })).resultat, 'giltigt');
+});
+
+test('ett andra köp landar på samma kort och skapar inget nytt', async () => {
+  const publik = await ok('GET', '/api/liftkort/publik');
+  await ok('POST', '/api/liftkort/kop', { artikel_id: publik.artiklar[0].id, kod: 'SKIDATA777' });
+  await ok('POST', '/api/liftkort/kop', { artikel_id: publik.artiklar[0].id, kod: 'SKIDATA777' });
+  assert.equal(db.en("SELECT count(*) AS n FROM skipass WHERE kod='SKIDATA777'").n, 1);
+  assert.equal(db.en("SELECT count(*) AS n FROM liftkort WHERE skipass_id=(SELECT id FROM skipass WHERE kod='SKIDATA777')").n, 2);
+});
+
+test('ett för kort nummer vägras', async () => {
+  // En felskrivning som råkar träffa ett befintligt kort betyder att
+  // kunden betalar och någon annan åker.
+  const publik = await ok('GET', '/api/liftkort/publik');
+  assert.equal(
+    (await anrop('POST', '/api/liftkort/kop', { artikel_id: publik.artiklar[0].id, kod: 'AB12' })).status,
+    400
+  );
+});
+
+test('klubbens eget prefix går inte att skriva in', async () => {
+  // Annars kan den som skriver "HAK…" på måfå ladda sitt köp på ett kort
+  // klubben delat ut – eller värre, på ett som redan är sålt.
+  const publik = await ok('GET', '/api/liftkort/publik');
+  const r = await anrop('POST', '/api/liftkort/kop', { artikel_id: publik.artiklar[0].id, kod: 'HAKABC1234' });
+  assert.equal(r.status, 400);
+  assert.match(r.kropp.fel, /HAK/);
+});
+
+test('ett spärrat kort går inte att ladda', async () => {
+  const p = await ok('POST', '/api/skipass', { kod: 'SPARRAT999' });
+  await ok('PATCH', `/api/skipass/${p.id}`, { status: 'sparrat' });
+  const publik = await ok('GET', '/api/liftkort/publik');
+  const r = await anrop('POST', '/api/liftkort/kop', { artikel_id: publik.artiklar[0].id, kod: 'SPARRAT999' });
+  assert.equal(r.status, 409);
+  assert.equal((await ok('GET', '/api/liftkort/prova/SPARRAT999')).gar_att_ladda, false);
+});
+
+test('provningen berättar inte vems kortet är', async () => {
+  // Numret står tryckt på kortet och kan läsas över en axel i liftkön.
+  const nils = db.en("SELECT id FROM medlem WHERE anvandarnamn='nils'").id;
+  await ok('POST', '/api/skipass', { kod: 'HEMLIGT123', medlem_id: nils, innehavare: 'Nils Nilsson' });
+  const l = await ok('GET', '/api/liftkort/prova/HEMLIGT123');
+  assert.equal(l.kant, true);
+  assert.ok(!('innehavare' in l) && !('medlem_id' in l) && !('namn' in l), Object.keys(l).join(','));
+});
+
+test('provningen säger om kortet redan har ett giltigt liftkort i dag', async () => {
+  // Så att ingen råkar köpa två.
+  const publik = await ok('GET', '/api/liftkort/publik');
+  assert.equal((await ok('GET', '/api/liftkort/prova/DUBBELT9999')).har_giltigt, false);
+  await ok('POST', '/api/liftkort/kop', { artikel_id: publik.artiklar[0].id, kod: 'DUBBELT9999' });
+  assert.equal((await ok('GET', '/api/liftkort/prova/DUBBELT9999')).har_giltigt, true);
+});
+
+test('kvittot nycklas på ordern, inte på kortnumret', async () => {
+  // Annars kan vem som helst som sett kortet i liftkön läsa vad som
+  // ligger på det.
+  const publik = await ok('GET', '/api/liftkort/publik');
+  const kop = await ok('POST', '/api/liftkort/kop', { artikel_id: publik.artiklar[0].id, kod: 'OVERAXELN1' });
+  assert.equal((await anrop('GET', `/api/liftkort/kvitto/${kop.order.nummer}?kod=fel`)).status, 404);
+  assert.equal((await anrop('GET', `/api/liftkort/kvitto/${kop.order.nummer}`)).status, 404);
+  assert.equal((await ok('GET', kvitto(kop))).kod, 'OVERAXELN1');
+});
+
+test('kvittot visar kortnumret som laddats', async () => {
+  const publik = await ok('GET', '/api/liftkort/publik');
+  const kop = await ok('POST', '/api/liftkort/kop', { artikel_id: publik.artiklar[0].id, kod: 'VISAMIG123' });
+  const k = await ok('GET', kvitto(kop));
+  assert.equal(k.kod, 'VISAMIG123');
+  assert.equal(k.liftkort[0].betalning, 'uppgiven');
+});
+
+// ---------------------------------------------------------------------------
+// NFC-kopplingen
+// ---------------------------------------------------------------------------
+
+test('kontrollanten kopplar ett chip till ett kort och kan sedan blippa med NFC', async () => {
+  // Ett Skidata-kort bär inget vi skrivit. Chippets UID är ett nummer
+  // tillverkaren satt, utan samband med det tryckta kortnumret – först
+  // kopplingen gör NFC användbart alls.
+  await loggaIn('lia');
+  const p = await ok('POST', '/api/skipass', { kod: 'NFCKORT-01' });
+  await loggaIn('kim');
+  await ok('POST', `/api/skipass/${p.id}/liftkort`, { artikel_id: DAGKORT, betalsatt: 'swish' });
+
+  await loggaIn('lia');
+  const kopplat = await ok('POST', '/api/skipass/nfc', { kod: 'NFCKORT-01', nfc_id: '04:A2:3B:19:77:C0' });
+  assert.equal(kopplat.nfc_id, '04A23B1977C0');
+
+  const d = await ok('POST', '/api/blipp', { kod: '04 a2 3b 19 77 c0', metod: 'nfc' });
+  assert.equal(d.resultat, 'giltigt');
+  await loggaIn('kim');
+});
+
+test('ett chip hör till ett kort och inget annat', async () => {
+  // Två kort på samma UID gör varje blippning tvetydig, och kontrollen
+  // kan inte svara på sin enda fråga.
+  await ok('POST', '/api/skipass', { kod: 'NFCKORT-02' });
+  await ok('POST', '/api/skipass', { kod: 'NFCKORT-03' });
+  await ok('POST', '/api/skipass/nfc', { kod: 'NFCKORT-02', nfc_id: 'DEADBEEF01' });
+  const r = await anrop('POST', '/api/skipass/nfc', { kod: 'NFCKORT-03', nfc_id: 'DEADBEEF01' });
+  assert.equal(r.status, 409);
+  assert.match(r.kropp.fel, /NFCKORT02/);
+});
+
+test('ett byte av chip syns i anteckningen', async () => {
+  // Kortet kan ha fått nytt chip – eller så har någon kopplat fel.
+  await ok('POST', '/api/skipass', { kod: 'NFCKORT-04' });
+  await ok('POST', '/api/skipass/nfc', { kod: 'NFCKORT-04', nfc_id: 'AAAA111111' });
+  const p = await ok('POST', '/api/skipass/nfc', { kod: 'NFCKORT-04', nfc_id: 'BBBB222222' });
+  assert.equal(p.nfc_id, 'BBBB222222');
+  assert.match(p.anteckning, /NFC bytt från AAAA111111/);
+});
+
+test('ett okänt kortnummer går inte att koppla till', async () => {
+  const r = await anrop('POST', '/api/skipass/nfc', { kod: 'FINNSINTE9', nfc_id: 'CCCC333333' });
+  assert.equal(r.status, 404);
+});
+
+test('en vanlig medlem kopplar inga chip', async () => {
+  await loggaIn('nils');
+  assert.equal((await anrop('POST', '/api/skipass/nfc', { kod: 'NFCKORT-02', nfc_id: 'EEEE444444' })).status, 403);
+  await loggaIn('kim');
 });
