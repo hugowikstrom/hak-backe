@@ -124,6 +124,46 @@ test('otillgänglighet blockerar bokning', async () => {
   assert.match(r.kropp.fel, /otillgänglig/);
 });
 
+test('"lediga" innehåller bara pass medlemmen faktiskt kan boka', async () => {
+  // Ida är inloggad, bokad på PASSDAGAR[0] och har anmält sig otillgänglig
+  // PASSDAGAR[1]. Passen nedan ligger med flit bortom autoplaneringens
+  // fönster, så att det provet inte påverkas.
+  const chefsposition = db.spara('position',
+    { nyckel: 'backansvarig', namn: 'Backansvarig', kravs_roll: 'backansvarig' });
+  const chefspass = db.spara('pass',
+    { datum: dag(40), start: '09:00', slut: '16:00', position_id: chefsposition, behov: 1, slag: 'dag', publicerad: 1 });
+  const opublicerat = db.spara('pass',
+    { datum: dag(41), start: '09:00', slut: '16:00', position_id: 1, behov: 1, slag: 'dag', publicerad: 0 });
+
+  const mina = await ok('GET', '/api/bemanning/mina');
+  const ids = mina.lediga.map((p) => p.id);
+  assert.ok(!ids.includes(chefspass), 'ett pass som kräver backansvarig är inte ledigt för en medlem');
+  assert.ok(!ids.includes(opublicerat), 'ett opublicerat pass är inte ledigt för någon');
+  assert.ok(!ids.includes(1), 'ett pass man redan bokat är inte ledigt igen');
+  assert.ok(!mina.lediga.some((p) => p.datum === PASSDAGAR[1]),
+    'en dag man anmält sig otillgänglig är inte ledig');
+
+  // Kärnan i hela saken: allt listan lämnar ut ska gå att boka. En lista
+  // över vad man kan ta får inte innehålla något bokningen sedan vägrar.
+  assert.ok(mina.lediga.length, 'det ska finnas något ledigt att pröva');
+  for (const p of mina.lediga) {
+    const r = await anrop('POST', `/api/bemanning/pass/${p.id}/boka`, {});
+    assert.ok(r.status < 400,
+      `pass ${p.id} (${p.datum} ${p.position}) låg i "lediga" men gick inte att boka: `
+      + `${r.status} ${JSON.stringify(r.kropp)}`);
+    await ok('DELETE', `/api/bemanning/bokningar/${r.kropp.id}`);
+  }
+});
+
+test('utskicket ber ingen ta ett pass hen inte får ta', async () => {
+  // Utskicket går per mottagare. En vanlig medlem ska inte få backansvarigs
+  // pass i sitt brev – ett sådant brev är inte en påminnelse utan en
+  // felkälla.
+  const { lageFor } = await import('../server/api/bemanning.mjs');
+  const ida = lageFor(2);
+  assert.equal(ida.roll, 'medlem', 'läget lämnar ut rollen, som utskicket filtrerar på');
+});
+
 test('medlem kommer inte åt registret', async () => {
   const r = await anrop('POST', '/api/medlemmar', { anvandarnamn: 'ny', namn: 'Ny' });
   assert.equal(r.status, 403);

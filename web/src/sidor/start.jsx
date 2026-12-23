@@ -798,7 +798,7 @@ function Medlemmen() {
               ))}
             </ul>
           ) : (
-            <Tomt>Du har inga pass bokade. Det finns {mina.data.lediga.length} pass som saknar folk.</Tomt>
+            <Tomt>Du har inga pass bokade. Det finns {mina.data.lediga.length} pass du kan ta.</Tomt>
           )}
         </Kort>
 

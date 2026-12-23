@@ -152,17 +152,17 @@ export function Mina() {
               </div>
               {lage.kvar > 0 && (
                 <div className="meddelande varning" style={{ marginTop: 10 }}>
-                  Du har {tal(lage.kvar)} timmar kvar att boka. Nedan finns pass som saknar folk.
+                  Du har {tal(lage.kvar)} timmar kvar att boka. Nedan finns de pass du kan ta.
                 </div>
               )}
             </>
           )}
         </Kort>
 
-        <Kort titel="Pass som saknar folk" undertext="Ett klick bokar dig" tat>
+        <Kort titel="Pass du kan ta" undertext="Ett klick bokar dig" tat>
           <Tabell
             rader={lediga.slice(0, 40)}
-            tomtext="Allt är bemannat."
+            tomtext="Inga pass som du kan ta just nu."
             kolumner={[
               { falt: 'datum', rubrik: 'Datum', visa: (p) => <span className="num">{langDatum(p.datum)}</span> },
               { falt: 'start', rubrik: 'Tid', visa: (p) => <span className="num">{p.start}–{p.slut}</span> },

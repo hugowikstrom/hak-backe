@@ -153,6 +153,20 @@ export const dag = (n) => {
   return d.toLocaleDateString('sv-SE');
 };
 
+/**
+ * Är simuleringens dag n en helgdag?
+ *
+ * En alpin klubb lever två olika liv. Lördag och söndag är backen öppen,
+ * fiket går varmt och gästerna kommer; måndag till fredag läggs snö,
+ * maskiner servas och ingen står i liftkön. Körs allt på samma profil
+ * hittar simuleringen varken helgens trängsel eller vardagens tomhet.
+ */
+export const helg = (n) => {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return d.getDay() === 0 || d.getDay() === 6;
+};
+
 /** Deterministisk slump, så att en körning går att upprepa. */
 export function slumpare(fro = 20261223) {
   let x = fro;

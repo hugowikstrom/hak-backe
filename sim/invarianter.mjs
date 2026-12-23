@@ -151,8 +151,13 @@ export function kontrollera(db) {
     ut.push(kontroll(
       'inget pass är överbokat utöver sitt behov',
       'Fler bokade än behovet betyder att någon står där i onödan medan ett annat pass gapar tomt.',
+      // Bara de statusar som faktiskt upptar en plats. En avbokning och ett
+      // uteblivande lämnar raden kvar i historiken – den som avbokat står
+      // inte i backen, och ska inte räknas som om hen gjorde det. Räknades
+      // alla rader såg varje pass där någon bytt sig till ledigt ut som
+      // överbokat.
       q(`SELECT p.id, p.datum, p.behov, count(b.id) bokade FROM pass p
-           JOIN bokning b ON b.pass_id=p.id
+           JOIN bokning b ON b.pass_id=p.id AND b.status IN ('bokad','tilldelad','narvarande')
           GROUP BY p.id HAVING count(b.id) > p.behov`)
     ));
 

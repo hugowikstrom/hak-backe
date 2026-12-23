@@ -105,6 +105,7 @@ export function lageFor(medlem_id, sasong) {
     medlem_id,
     namn: m?.namn,
     epost: m?.epost,
+    roll: m?.roll,
     undantagen: kvot <= 0,
     kvot,
     timmar: totalt,
@@ -134,10 +135,52 @@ const minaPassFor = (medlem_id, fran, till) =>
     medlem_id, ...AKTIVA, fran, till
   );
 
-const lediga = (fran, till) =>
-  passlista(fran, till)
-    .filter((p) => p.bokade < p.behov)
-    .map((p) => ({ ...p, saknas: p.behov - p.bokade }));
+/**
+ * Lediga pass – sedda med en bestämd medlems ögon.
+ *
+ * Ett pass är inte ledigt för alla bara för att det saknar folk. Utan
+ * medlem i handen listade den här funktionen allt som var underbemannat i
+ * hela klubben, och `Mina pass` visade det som något att boka. Den som
+ * tryckte fick `Passet kräver rollen backansvarig` – ett nej på något
+ * systemet självt nyss erbjudit. Utskicket var värre: samma orörda lista
+ * mejlades till alla, så en vanlig medlem ombads ta backansvarigs pass.
+ *
+ * Villkoren nedan är desamma som `bokaIn()` prövar. Det är hela poängen:
+ * en lista över vad man kan boka ska inte innehålla något som bokningen
+ * sedan vägrar. `server/api/mitt.mjs` kom fram till det här först – där
+ * står lärdomen redan i en kommentar – men `Mina pass` fick den aldrig.
+ *
+ * Utan medlem (internt bruk) blir listan som förut, bortsett från att
+ * opublicerade pass aldrig hör hemma i den.
+ */
+const oppnaPass = (fran, till) =>
+  passlista(fran, till).filter((p) => p.bokade < p.behov && p.publicerad);
+
+const lediga = (fran, till, medlem = null, oppna = oppnaPass(fran, till)) => {
+  const med = (lista) => lista.map((p) => ({ ...p, saknas: p.behov - p.bokade }));
+  if (!medlem) return med(oppna);
+
+  const rang = RANG[medlem.roll] ?? 0;
+  // Medlemmens egna pass i spannet: både för att inte föreslå ett pass hen
+  // redan tagit, och för att hitta krockar samma dag.
+  const egna = alla(
+    `SELECT p.id, p.datum, p.start, p.slut FROM bokning b JOIN pass p ON p.id=b.pass_id
+      WHERE b.medlem_id=? AND b.status IN (${aktivaFragetecken}) AND p.datum BETWEEN ? AND ?`,
+    medlem.id, ...AKTIVA, fran, till
+  );
+  const redanBokad = new Set(egna.map((p) => p.id));
+  const otillganglig = alla(
+    'SELECT fran, till FROM otillganglighet WHERE medlem_id=? AND till>=? AND fran<=?',
+    medlem.id, fran, till
+  );
+
+  return med(oppna.filter((p) => {
+    if (p.kravs_roll && rang < (RANG[p.kravs_roll] ?? 99)) return false;
+    if (redanBokad.has(p.id)) return false;
+    if (otillganglig.some((o) => o.fran <= p.datum && o.till >= p.datum)) return false;
+    return !egna.some((e) => e.datum === p.datum && e.start < p.slut && e.slut > p.start);
+  }));
+};
 
 /** Lägger till en bokning med alla kontroller. */
 function bokaIn({ pass_id, medlem_id, kalla, status, av, kommentar }) {
@@ -319,7 +362,7 @@ export const rutter = [
       pass: minaPassFor(medlem.id, fran, till),
       insatser: alla('SELECT * FROM insats WHERE medlem_id=? ORDER BY datum DESC LIMIT 200', medlem.id),
       otillganglighet: alla('SELECT * FROM otillganglighet WHERE medlem_id=? ORDER BY fran', medlem.id),
-      lediga: lediga(idag(), till).slice(0, 60),
+      lediga: lediga(idag(), till, medlem).slice(0, 60),
     });
   }),
 
@@ -408,10 +451,18 @@ export const rutter = [
     const fran = datum(kropp.fran, 'Från') || idag();
     const till = datum(kropp.till, 'Till') || plusDagar(fran, 27);
     const bara = kropp.bara_under_kvot !== false;
-    const oppna = lediga(fran, till).map((p) => ({
-      datum: p.datum, start: p.start, slut: p.slut, position: p.position, bokade: p.bokade, behov: p.behov,
-    }));
     const mottagare = allaLagen().filter((l) => (bara ? l.kvar > 0 : true));
+    // Varje mottagare får de pass hen faktiskt kan ta. Ett brev som ber en
+    // vanlig medlem ta backansvarigs pass är inte en påminnelse, det är en
+    // felkälla.
+    //
+    // Passlistan hämtas en gång och återanvänds. Utan det hade ett utskick
+    // till fyrtio medlemmar läst om hela schemat fyrtio gånger.
+    const oppna = oppnaPass(fran, till);
+    const oppnaFor = (l) =>
+      lediga(fran, till, { id: l.medlem_id, roll: l.roll }, oppna).map((p) => ({
+        datum: p.datum, start: p.start, slut: p.slut, position: p.position, bokade: p.bokade, behov: p.behov,
+      }));
     const resultat = [];
     for (const l of mottagare) {
       const r = await skicka({
@@ -421,7 +472,7 @@ export const rutter = [
           medlem: { namn: l.namn || '' },
           lage: l,
           minaPass: minaPassFor(l.medlem_id, fran, till),
-          lediga: oppna,
+          lediga: oppnaFor(l),
           fran, till,
         }),
         slag: 'bemanning',
