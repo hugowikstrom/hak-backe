@@ -28,7 +28,46 @@ export const PROJEKTKOD = process.env.HAK_PROJEKTKOD || 'hak';
 export const KONTROLLNUMMER = process.env.HAK_KONTROLLNUMMER || '0701234567';
 export const KONTROLLPIN = process.env.HAK_KONTROLLPIN || '1234';
 
-export const provinloggPa = () => process.env.HAK_PROVINLOGG !== '0';
+/**
+ * Står standardkoderna kvar, oförändrade?
+ *
+ * De står i klartext i den här filen, och filen ligger i ett publikt
+ * repo. Det är med flit så länge det är en demo – men i en förening med
+ * riktiga medlemmar i matrikeln är samma rader en dörr på vid gavel, och
+ * den som läser repot har nyckeln.
+ */
+const standardkoder = () =>
+  !process.env.HAK_PROVKOD && !process.env.HAK_PROJEKTKOD && !process.env.HAK_KONTROLLPIN;
+
+/**
+ * Provinloggningen är PÅ som standard – men aldrig med standardkoderna i
+ * en skarp drift.
+ *
+ * Den spärren finns för att det här hände på riktigt: provinloggningen
+ * stod kvar när klubben gick i drift, och vem som helst som läste repot
+ * kunde logga in som anläggningsansvarig och läsa hela matrikeln – namn,
+ * e-post och telefon på 59 verkliga personer.
+ *
+ * Att komma ihåg att stänga av något är ingen säkerhetsmodell. Därför
+ * stänger NODE_ENV=production dörren av sig själv, och den som vill ha
+ * kvar demon i drift får sätta egna koder.
+ */
+export const provinloggPa = () => {
+  if (process.env.HAK_PROVINLOGG === '0') return false;
+  if (process.env.HAK_PROVINLOGG === '1') return true;   // uttalat ja, egna koder eller ej
+  if (process.env.NODE_ENV === 'production' && standardkoder()) return false;
+  return true;
+};
+
+/** Varför provinloggningen är avstängd, när den är det. Tyst annars. */
+export const provinloggSkal = () =>
+  process.env.HAK_PROVINLOGG === '0'
+    ? null
+    : !provinloggPa()
+      ? 'Provinloggningen är AVSTÄNGD: drift med standardkoder. Sätt HAK_PROVKOD, '
+        + 'HAK_PROJEKTKOD och HAK_KONTROLLPIN till egna värden, eller HAK_PROVINLOGG=1 '
+        + 'om koderna i koden verkligen får gälla.'
+      : null;
 
 export const PROVKONTON = [
   {

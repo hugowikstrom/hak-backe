@@ -1,0 +1,238 @@
+// Invarianterna: det som måste vara sant om databasen, alltid.
+//
+// Det här är simuleringens hela poäng. Att köra tusen anrop och se att
+// inget kastar är lätt och säger nästan ingenting – de flesta verkliga
+// fel lämnar servern glad och databasen fel. En invariant som bryts
+// pekar på en bugg även när ingen klagade.
+//
+// Varje kontroll får peka ut EXAKT vilka rader som bryter mot den, för
+// annars går fyndet inte att åtgärda.
+
+/** En kontroll: namn, varför den spelar roll, och raderna som bryter. */
+const kontroll = (namn, varfor, rader) => ({ namn, varfor, brott: rader, ok: rader.length === 0 });
+
+export function kontrollera(db) {
+  const q = (sql, ...p) => db.prepare(sql).all(...p);
+  const finns = (t) =>
+    !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t);
+  const ut = [];
+
+  // --- Bokföringen ---------------------------------------------------------
+
+  if (finns('verifikationsrad')) {
+    ut.push(kontroll(
+      'verifikationer balanserar',
+      'En obalanserad verifikation är inte bokföring. Den går inte att lämna till revisorn och '
+        + 'felet växer tyst tills någon stämmer av året.',
+      q(`SELECT v.id, v.beskrivning, sum(r.debet_ore) deb, sum(r.kredit_ore) kre
+           FROM verifikation v JOIN verifikationsrad r ON r.verifikation_id=v.id
+          GROUP BY v.id HAVING sum(r.debet_ore) <> sum(r.kredit_ore)`)
+    ));
+
+    ut.push(kontroll(
+      'ingen verifikation har bara en rad',
+      'Dubbel bokföring kräver minst två konton. En ensam rad betyder att motkontot tappats bort.',
+      q(`SELECT v.id, v.beskrivning, count(r.id) rader FROM verifikation v
+           LEFT JOIN verifikationsrad r ON r.verifikation_id=v.id
+          GROUP BY v.id HAVING count(r.id) < 2`)
+    ));
+
+    ut.push(kontroll(
+      'inga negativa belopp i verifikationsraderna',
+      'Ett negativt debet är ett kredit skrivet på fel ställe. Det balanserar men bokför fel.',
+      q('SELECT id, verifikation_id, debet_ore, kredit_ore FROM verifikationsrad WHERE debet_ore < 0 OR kredit_ore < 0')
+    ));
+
+    ut.push(kontroll(
+      'ingen rad är både debet och kredit',
+      'En rad som är bådadera döljer vad som faktiskt hände på kontot.',
+      q('SELECT id, verifikation_id, debet_ore, kredit_ore FROM verifikationsrad WHERE debet_ore > 0 AND kredit_ore > 0')
+    ));
+  }
+
+  // --- Ordrar --------------------------------------------------------------
+
+  if (finns('kundorder') && finns('orderrad')) {
+    ut.push(kontroll(
+      'ordersumman stämmer med raderna',
+      'Skillnaden är pengar som antingen inte krävts in eller krävts in för mycket. '
+        + 'Kunden ser orderbeloppet, kassan ser raderna.',
+      q(`SELECT o.id, o.nummer, o.belopp_ore, coalesce(sum(r.styckpris_ore*r.antal),0) radsumma
+           FROM kundorder o LEFT JOIN orderrad r ON r.order_id=o.id
+          GROUP BY o.id HAVING o.belopp_ore <> coalesce(sum(r.styckpris_ore*r.antal),0)`)
+    ));
+
+    ut.push(kontroll(
+      'inga orderrader utan order',
+      'Föräldralösa rader räknas i rapporter men hör inte till något som kan betalas.',
+      q('SELECT r.id, r.order_id FROM orderrad r LEFT JOIN kundorder o ON o.id=r.order_id WHERE o.id IS NULL')
+    ));
+
+    ut.push(kontroll(
+      'inga ordrar med noll eller negativt belopp som är betalda',
+      'En betald nollorder är antingen en bugg i kassan eller ett sätt att få varor gratis.',
+      q("SELECT id, nummer, belopp_ore, status FROM kundorder WHERE status='betald' AND belopp_ore <= 0")
+    ));
+
+    ut.push(kontroll(
+      'inga dubbletter på ordernummer',
+      'Två ordrar med samma nummer gör kvitton och Swish-meddelanden tvetydiga.',
+      q('SELECT nummer, count(*) n FROM kundorder GROUP BY nummer HAVING count(*) > 1')
+    ));
+  }
+
+  // --- Plånboken -----------------------------------------------------------
+
+  if (finns('planbokstransaktion')) {
+    // Varje transaktion bär saldot efter sig själv. Det är en starkare
+    // kontroll än en slutsumma: den pekar ut EXAKT vilken transaktion som
+    // räknade fel, inte bara att summan inte går ihop.
+    ut.push(kontroll(
+      'varje plånbokstransaktion bär rätt saldo efter sig',
+      'Saldot är det medlemmen ser och handlar för. Glider det från historiken har någon '
+        + 'antingen fått eller förlorat pengar utan att det går att spåra.',
+      q(`WITH lopande AS (
+           SELECT id, medlem_id, belopp_ore, saldo_efter_ore,
+                  sum(belopp_ore) OVER (PARTITION BY medlem_id ORDER BY id) AS rakna
+             FROM planbokstransaktion)
+         SELECT id, medlem_id, belopp_ore, saldo_efter_ore, rakna
+           FROM lopande WHERE saldo_efter_ore <> rakna`)
+    ));
+
+    ut.push(kontroll(
+      'ingen plånbok går under noll',
+      'En negativ plånbok är kredit som föreningen aldrig beslutat att ge.',
+      q('SELECT id, medlem_id, saldo_efter_ore FROM planbokstransaktion WHERE saldo_efter_ore < 0')
+    ));
+  }
+
+  // --- Bemanningen ---------------------------------------------------------
+
+  if (finns('bokning') && finns('pass')) {
+    ut.push(kontroll(
+      'inga bokningar på pass som inte finns',
+      'En bokning utan pass syns i "mina pass" men går inte att komma till.',
+      q('SELECT b.id, b.pass_id FROM bokning b LEFT JOIN pass p ON p.id=b.pass_id WHERE p.id IS NULL')
+    ));
+
+    ut.push(kontroll(
+      'ingen medlem är dubbelbokad på samma pass',
+      'Dubbelbokning räknar en persons timmar två gånger och gör kvoten fel.',
+      q(`SELECT pass_id, medlem_id, count(*) n FROM bokning
+          WHERE medlem_id IS NOT NULL GROUP BY pass_id, medlem_id HAVING count(*) > 1`)
+    ));
+
+    ut.push(kontroll(
+      'inget pass är överbokat utöver sitt behov',
+      'Fler bokade än behovet betyder att någon står där i onödan medan ett annat pass gapar tomt.',
+      q(`SELECT p.id, p.datum, p.behov, count(b.id) bokade FROM pass p
+           JOIN bokning b ON b.pass_id=p.id
+          GROUP BY p.id HAVING count(b.id) > p.behov`)
+    ));
+
+    ut.push(kontroll(
+      'inget pass är längre än ett dygn',
+      'Ett dygn är gränsen för vad en människa kan stå. Längre pass är nästan alltid '
+        + 'fel inmatade klockslag, och de spränger kvoten för den som får dem.',
+      q(`SELECT id, datum, start, slut FROM pass
+          WHERE (CASE WHEN slut > start
+                      THEN (CAST(substr(slut,1,2) AS INTEGER)*60 + CAST(substr(slut,4,2) AS INTEGER))
+                         - (CAST(substr(start,1,2) AS INTEGER)*60 + CAST(substr(start,4,2) AS INTEGER))
+                      ELSE 1440
+                         - (CAST(substr(start,1,2) AS INTEGER)*60 + CAST(substr(start,4,2) AS INTEGER))
+                         + (CAST(substr(slut,1,2) AS INTEGER)*60 + CAST(substr(slut,4,2) AS INTEGER))
+                 END) > 1440`)
+    ));
+  }
+
+  // --- Liftkorten ----------------------------------------------------------
+
+  if (finns('liftkort')) {
+    ut.push(kontroll(
+      'inga klipp under noll',
+      'Ett negativt klipp är en åktur någon fått gratis, och nästa blipp släpper förbi.',
+      q('SELECT id, namn, klipp_kvar FROM liftkort WHERE klipp_kvar IS NOT NULL AND klipp_kvar < 0')
+    ));
+
+    ut.push(kontroll(
+      'inga liftkort utan skipass',
+      'Ett liftkort utan kort går inte att blippa och syns ändå i försäljningen.',
+      q('SELECT k.id, k.skipass_id FROM liftkort k LEFT JOIN skipass s ON s.id=k.skipass_id WHERE s.id IS NULL')
+    ));
+
+    ut.push(kontroll(
+      'inga liftkort som slutar gälla innan de börjar',
+      'Ett sådant kort är sålt men kan aldrig användas.',
+      q('SELECT id, namn, giltig_fran, giltig_till FROM liftkort WHERE giltig_till < giltig_fran')
+    ));
+
+    ut.push(kontroll(
+      'inga blippar på kort som inte finns',
+      'Blippen räknas i kontrollen men pekar på ingenting.',
+      q('SELECT b.id, b.skipass_id FROM blipp b WHERE b.skipass_id IS NOT NULL '
+        + 'AND NOT EXISTS (SELECT 1 FROM skipass s WHERE s.id=b.skipass_id)')
+    ));
+
+    ut.push(kontroll(
+      'inga dubbletter på kortnummer',
+      'Två kort med samma nummer gör varje blippning tvetydig.',
+      q('SELECT kod, count(*) n FROM skipass GROUP BY kod HAVING count(*) > 1')
+    ));
+
+    ut.push(kontroll(
+      'inget NFC-chip sitter på två kort',
+      'Samma sak: kontrollen kan inte svara på sin enda fråga.',
+      q('SELECT nfc_id, count(*) n FROM skipass WHERE nfc_id IS NOT NULL GROUP BY nfc_id HAVING count(*) > 1')
+    ));
+  }
+
+  // --- Allmänt -------------------------------------------------------------
+
+  if (finns('medlem')) {
+    ut.push(kontroll(
+      'inga dubbletter på användarnamn',
+      'Två konton med samma namn gör inloggningen godtycklig.',
+      q('SELECT anvandarnamn, count(*) n FROM medlem WHERE anvandarnamn IS NOT NULL '
+        + 'GROUP BY anvandarnamn HAVING count(*) > 1')
+    ));
+  }
+
+  if (finns('utlagg')) {
+    ut.push(kontroll(
+      'inget utlägg är betalt till plånboken två gånger',
+      'Dubbelbetalning är pengar ut ur föreningen som ingen begärt.',
+      q(`SELECT u.id, u.belopp_ore, count(t.id) betalningar FROM utlagg u
+           JOIN planbokstransaktion t ON t.referens_slag='utlagg' AND t.referens_id=u.id
+          GROUP BY u.id HAVING count(t.id) > 1`)
+    ));
+
+    ut.push(kontroll(
+      'inget utbetalt utlägg saknar betalningstidpunkt',
+      'Utan tidpunkt går utbetalningen inte att stämma av mot bankkontot.',
+      q("SELECT id, belopp_ore, status FROM utlagg WHERE status='utbetald' AND betald_tid IS NULL")
+    ));
+
+    ut.push(kontroll(
+      'inga utlägg med noll eller negativt belopp',
+      'Ett negativt utlägg är en inbetalning som smugit in på fel väg.',
+      q('SELECT id, medlem_id, belopp_ore, syfte FROM utlagg WHERE belopp_ore <= 0')
+    ));
+  }
+
+  return ut;
+}
+
+/** Skriver ut resultatet och säger om något brast. */
+export function rapportera(kontroller, { tyst = false } = {}) {
+  const brutna = kontroller.filter((k) => !k.ok);
+  if (!tyst) {
+    for (const k of kontroller) {
+      if (k.ok) continue;
+      console.log(`\n  ✖ ${k.namn}  (${k.brott.length} rader)`);
+      console.log(`    ${k.varfor}`);
+      for (const r of k.brott.slice(0, 5)) console.log('      ', JSON.stringify(r));
+      if (k.brott.length > 5) console.log(`       … och ${k.brott.length - 5} till`);
+    }
+  }
+  return brutna;
+}

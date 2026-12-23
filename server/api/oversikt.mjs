@@ -1,5 +1,6 @@
 // Startsidans samlade nuläge.
 import { alla, en } from '../db.mjs';
+import { far, minstRoll } from '../behorighet.mjs';
 import { rutt, svar } from '../http.mjs';
 import { idag, plusDagar } from '../tid.mjs';
 import { nulage } from './sno.mjs';
@@ -50,7 +51,12 @@ export const rutter = [
         `SELECT u.id, u.namn, u.typ, u.status, o.namn AS omrade FROM utrustning u
          LEFT JOIN omrade o ON o.id=u.omrade_id WHERE u.status<>'drift' AND u.aktiv=1 ORDER BY u.namn`
       ),
-      senaste_epost: epostlogg(5),
+      // epostlogg() är SELECT * – mottagare, ämne OCH hela brevtexten.
+      // Sidan ligger bara i arbetsytorna ordforande och styrelse, men
+      // rutten var öppen för varje inloggad. Menyn är inget skydd.
+      senaste_epost: far(medlem, 'medlemsregister') || minstRoll(medlem, 'anlaggningsansvarig')
+        ? epostlogg(5)
+        : undefined,
     });
   }),
 ];

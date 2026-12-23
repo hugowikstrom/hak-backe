@@ -279,3 +279,41 @@ test('flera grupper läggs ihop, och grundgrupper går inte att ta bort', async 
   assert.equal(r.status, 400);
   assert.match(r.kropp.fel, /Stäng av/);
 });
+
+// ---------------------------------------------------------------------------
+// Provinloggningen får aldrig stå öppen med standardkoder i drift
+// ---------------------------------------------------------------------------
+
+test('standardkoderna gäller inte i drift', async () => {
+  // Det här hände på riktigt: provinloggningen stod kvar när klubben gick
+  // i drift. Koderna står i klartext i ett publikt repo, så vem som helst
+  // kunde logga in som anläggningsansvarig och läsa hela matrikeln.
+  const { provinloggPa } = await import('../server/provinlogg.mjs?nytt=' + Math.random());
+  const fore = { ...process.env };
+  try {
+    delete process.env.HAK_PROVINLOGG;
+    delete process.env.HAK_PROVKOD;
+    delete process.env.HAK_PROJEKTKOD;
+    delete process.env.HAK_KONTROLLPIN;
+
+    process.env.NODE_ENV = 'production';
+    assert.equal(provinloggPa(), false, 'drift + standardkoder → stängd');
+
+    process.env.HAK_PROVKOD = 'nagot-eget';
+    assert.equal(provinloggPa(), true, 'egna koder → öppen igen');
+    delete process.env.HAK_PROVKOD;
+
+    process.env.HAK_PROVINLOGG = '1';
+    assert.equal(provinloggPa(), true, 'ett uttalat ja gäller även med standardkoder');
+    delete process.env.HAK_PROVINLOGG;
+
+    process.env.NODE_ENV = 'test';
+    assert.equal(provinloggPa(), true, 'utanför drift är den på, som förut');
+
+    process.env.HAK_PROVINLOGG = '0';
+    assert.equal(provinloggPa(), false, 'ett uttalat nej gäller alltid');
+  } finally {
+    for (const k of ['HAK_PROVINLOGG', 'HAK_PROVKOD', 'HAK_PROJEKTKOD', 'HAK_KONTROLLPIN', 'NODE_ENV'])
+      if (fore[k] === undefined) delete process.env[k]; else process.env[k] = fore[k];
+  }
+});

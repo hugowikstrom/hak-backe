@@ -30,13 +30,13 @@ let db;
 const kakor = {};
 let aktiv = null;
 
-const anrop = async (metod, stig, kropp) => {
+const anrop = async (metod, stig, kropp, { utanInloggning = false } = {}) => {
   const r = await fetch(BAS + stig, {
     method: metod,
     headers: {
       'content-type': 'application/json',
       'x-hak': '1',
-      ...(aktiv && kakor[aktiv] ? { cookie: kakor[aktiv] } : {}),
+      ...(!utanInloggning && aktiv && kakor[aktiv] ? { cookie: kakor[aktiv] } : {}),
     },
     body: kropp === undefined ? undefined : JSON.stringify(kropp),
   });
@@ -68,7 +68,11 @@ before(async () => {
     spara('medlem', { anvandarnamn, namn, roll, losenordshash: hasha('hemligt'), kompetens: '[]', ...extra });
 
   const kassorId = medlem('kassor', 'Karin Kassör', 'medlem');
-  medlem('kiosk', 'Kiosken', 'medlem');
+  medlem('kiosk', 'Kiosken', 'medlem', { kompetens: '["fik","uthyrning"]' });
+  // Inte 'backansvarig': servern skapar själv ett demokonto med det
+  // namnet och återställer dess lösenord vid varje start.
+  medlem('bosse', 'Bosse Backansvarig', 'backansvarig');
+  medlem('chefen', 'Alla Admin', 'admin');
   const tranareId = medlem('tranare', 'Tore Tränare', 'tranare', { fodelsedatum: '1980-01-01' });
   medlem('medlem', 'Vanlig Medlem', 'medlem', { fodelsedatum: '1990-01-01' });
   spara('uppdrag', { medlem_id: kassorId, slag: 'kassor' });
@@ -458,4 +462,80 @@ test('notiser räknar bara det som väntar på någon', async () => {
   // Och en nolla visas inte.
   kor("UPDATE arende SET status='stangd'");
   assert.equal(notiser(chef, forening).arenden, undefined, 'noll ska utelämnas');
+});
+
+// ---------------------------------------------------------------------------
+// Behörigheter som en gång saknades
+//
+// Varje prov här motsvarar ett verkligt hål som fanns i drift. De står
+// kvar för att hålet inte ska kunna öppnas igen av en ruttrad som råkar
+// skrivas 'medlem'.
+// ---------------------------------------------------------------------------
+
+test('en vanlig medlem kommer inte åt kassan', async () => {
+  // Hålet: alla kassarutter krävde bara inloggning. Vem som helst kunde
+  // se dagens försäljning med kundernas mobilnummer, kvittera ordrar som
+  // betalda, och handla för någon annans plånbokspengar.
+  await loggaIn('medlem');
+  for (const [metod, stig] of [
+    ['GET', '/api/fik/kassa'],
+    ['POST', '/api/fik/kassa/order'],
+    ['GET', '/api/fik/forsaljning.csv'],
+    ['GET', '/api/uthyrning/kassa'],
+    ['POST', '/api/uthyrning/avtal'],
+  ]) {
+    const r = await anrop(metod, stig, metod === 'GET' ? undefined : {});
+    assert.equal(r.status, 403, `${metod} ${stig} ska kräva behörighet`);
+  }
+});
+
+test('ingen betalar med någon annans plånbok', async () => {
+  // Verifierat hål: en vanlig medlem lade en order med medlem_id på
+  // någon annan och drog pengarna ur deras plånbok.
+  await loggaIn('kiosk');
+  const chef = db.en("SELECT id FROM medlem WHERE anvandarnamn='kassor'").id;
+  const fore = db.en(
+    'SELECT coalesce(sum(belopp_ore),0) s FROM planbokstransaktion WHERE medlem_id=?', chef).s;
+  await loggaIn('medlem');
+  const r = await anrop('POST', '/api/fik/kassa/order', {
+    rader: [{ artikel_id: 1, antal: 1 }], betalsatt: 'planbok', medlem_id: chef,
+  });
+  assert.equal(r.status, 403);
+  assert.equal(
+    db.en('SELECT coalesce(sum(belopp_ore),0) s FROM planbokstransaktion WHERE medlem_id=?', chef).s,
+    fore, 'ingen annans saldo får röras');
+});
+
+test('en backansvarig kan inte skapa ett admin-konto', async () => {
+  // Hålet: POST saknade den rangspärr PUT hade. Hela behörighetsmodellen
+  // föll på en rad – backansvarig skapade admin och loggade in på det.
+  await loggaIn('bosse');
+  const r = await anrop('POST', '/api/medlemmar', {
+    anvandarnamn: 'bakdorr', namn: 'Bak Dörr', roll: 'admin', losenord: 'pw123',
+  });
+  assert.equal(r.status, 403);
+  assert.equal(db.en("SELECT count(*) n FROM medlem WHERE anvandarnamn='bakdorr'").n, 0);
+});
+
+test('en backansvarig kan inte byta lösenord på någon med högre behörighet', async () => {
+  // Hålet: rangspärren gällde bara fältet roll. Lösenordsvägen gick förbi
+  // den – man höjde inte sin egen roll, man tog över ett konto som redan
+  // hade högre.
+  const adminId = db.en("SELECT id FROM medlem WHERE roll='admin' LIMIT 1")?.id;
+  if (!adminId) return;
+  const fore = db.en('SELECT losenordshash h FROM medlem WHERE id=?', adminId).h;
+  await loggaIn('bosse');
+  const r = await anrop('PUT', `/api/medlemmar/${adminId}`, { losenord: 'kapad' });
+  assert.equal(r.status, 403);
+  assert.equal(db.en('SELECT losenordshash h FROM medlem WHERE id=?', adminId).h, fore);
+});
+
+test('den öppna projektsidan röjer inte vem som lämnat en idé', async () => {
+  // Sidan nås från internet. Filen säger själv att styrelserapporten
+  // kräver inloggning "för att den innehåller vem som lämnat vilken idé" –
+  // den regeln gällde bara inte den här vägen.
+  const r = await anrop('GET', '/api/projekt', undefined, { utanInloggning: true });
+  const text = JSON.stringify(r.kropp ?? {});
+  assert.ok(!text.includes('skapad_av_id'), 'inlämnarens id får inte följa med');
+  assert.ok(!/"anteckning":"[^"]/.test(text), 'det interna svaret får inte följa med');
 });

@@ -5,6 +5,7 @@
 // skickar bara artikel-id och antal, och skrivningarna är takade per IP.
 import { randomBytes } from 'node:crypto';
 import { alla, en, kor, spara, transaktion, uppdatera } from '../db.mjs';
+import { far, rollNiva } from '../behorighet.mjs';
 import { RANG } from '../auth.mjs';
 import { kronor, normaliseraMobil } from '../pengar.mjs';
 import { betalning, qrkod, swishPa, swishnummer } from '../swish.mjs';
@@ -201,7 +202,7 @@ export const rutter = [
   }),
 
   // ---------- kassan ----------
-  rutt('GET', '/api/fik/kassa', 'medlem', ({ res, fraga }) => {
+  rutt('GET', '/api/fik/kassa', '@kassa', ({ res, fraga }) => {
     const dag = fraga.get('datum') || idag();
     const ft = OPPNA.map(() => '?').join(',');
     const oppna = alla(
@@ -236,10 +237,16 @@ export const rutter = [
     });
   }),
 
-  rutt('POST', '/api/fik/kassa/order', 'medlem', ({ res, kropp, medlem }) => {
+  rutt('POST', '/api/fik/kassa/order', '@kassa', ({ res, kropp, medlem }) => {
     const betalsatt = ettAv(kropp.betalsatt, BETALSATT, 'Betalsätt') || 'kontant';
     const kund_id = heltal(kropp.medlem_id);
     if (betalsatt === 'planbok' && !kund_id) throw fel(400, 'Välj vilken medlem som betalar');
+    // Att dra ur någon annans plånbok är att röra någon annans pengar.
+    // Den som står i kassan gör det åt kunden som står framför den, så
+    // behörigheten `kassa` räcker – men det ska vara ett medvetet beslut
+    // och inte något vilken inloggad som helst kan göra åt vem som helst.
+    if (kund_id && kund_id !== medlem.id && !far(medlem, 'kassa'))
+      throw fel(403, 'Du får bara betala med din egen plånbok');
     // Order och betalning hör ihop: går betalningen inte igenom ska ingen
     // order bli kvar som betald.
     const { order, verifikation } = transaktion(() => {
@@ -263,7 +270,7 @@ export const rutter = [
     svar(res, 201, { ...order, verifikation, planbokssaldo: kund_id ? saldo(kund_id) : null });
   }),
 
-  rutt('PUT', '/api/fik/kassa/order/:id', 'medlem', async ({ res, param, kropp, medlem }) => {
+  rutt('PUT', '/api/fik/kassa/order/:id', '@kassa', async ({ res, param, kropp, medlem }) => {
     const o = en('SELECT * FROM kundorder WHERE id=?', param.id);
     if (!o) throw fel(404, 'Ordern finns inte');
     const status = ettAv(kropp.status, STATUSAR, 'Status');
@@ -301,10 +308,10 @@ export const rutter = [
     svar(res, 200, { ...hamtaOrder(o.id), verifikation });
   }),
 
-  rutt('PUT', '/api/fik/artiklar/:id', 'medlem', ({ res, param, kropp, medlem }) => {
+  rutt('PUT', '/api/fik/artiklar/:id', '@kassa', ({ res, param, kropp, medlem }) => {
     const a = en('SELECT * FROM artikel WHERE id=?', param.id);
     if (!a) throw fel(404, 'Artikeln finns inte');
-    const fullRatt = RANG[medlem.roll] >= RANG.backansvarig;
+    const fullRatt = rollNiva(medlem) >= RANG.backansvarig;
     uppdatera('artikel', a.id, {
       // Alla i kassan får märka en vara som slut; priser ändras av ansvariga.
       slut: kropp.slut === undefined ? undefined : kropp.slut ? 1 : 0,
@@ -331,7 +338,7 @@ export const rutter = [
     svar(res, 201, en('SELECT * FROM artikel WHERE id=?', id));
   }),
 
-  rutt('GET', '/api/fik/forsaljning.csv', 'medlem', ({ res, fraga }) => {
+  rutt('GET', '/api/fik/forsaljning.csv', '@kassa', ({ res, fraga }) => {
     const fran = fraga.get('fran') || idag();
     const till = fraga.get('till') || fran;
     const rader = alla(

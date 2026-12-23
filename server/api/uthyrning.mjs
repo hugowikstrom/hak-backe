@@ -238,7 +238,7 @@ export const rutter = [
   }),
 
   // ---------- uthyrningens egen vy ----------
-  rutt('GET', '/api/uthyrning/kassa', 'medlem', ({ res, fraga }) => {
+  rutt('GET', '/api/uthyrning/kassa', '@uthyrning', ({ res, fraga }) => {
     const dag = fraga.get('datum') || idag();
     const ft = UTE.map(() => '?').join(',');
     return svar(res, 200, {
@@ -261,7 +261,7 @@ export const rutter = [
     });
   }),
 
-  rutt('POST', '/api/uthyrning/avtal', 'medlem', ({ res, kropp, medlem }) => {
+  rutt('POST', '/api/uthyrning/avtal', '@uthyrning', ({ res, kropp, medlem }) => {
     const betalsatt = ettAv(kropp.betalsatt, BETALSATT, 'Betalsätt') || 'kontant';
     const avtal = skapaAvtal({
       rader: kropp.rader, mobil: kropp.mobil, namn: kropp.namn,
@@ -275,7 +275,7 @@ export const rutter = [
     svar(res, 201, { ...avtal, verifikation });
   }),
 
-  rutt('PUT', '/api/uthyrning/avtal/:id', 'medlem', ({ res, param, kropp, medlem }) => {
+  rutt('PUT', '/api/uthyrning/avtal/:id', '@uthyrning', ({ res, param, kropp, medlem }) => {
     const a = en('SELECT * FROM hyresavtal WHERE id=?', param.id);
     if (!a) throw fel(404, 'Avtalet finns inte');
     const status = ettAv(kropp.status, STATUSAR, 'Status');
@@ -300,7 +300,7 @@ export const rutter = [
   }),
 
   /** Utlämning: utrustningens märkning blippas in på varje rad. */
-  rutt('POST', '/api/uthyrning/avtal/:id/utlamning', 'medlem', async ({ res, param, kropp, medlem }) => {
+  rutt('POST', '/api/uthyrning/avtal/:id/utlamning', '@uthyrning', async ({ res, param, kropp, medlem }) => {
     const a = en('SELECT * FROM hyresavtal WHERE id=?', param.id);
     if (!a) throw fel(404, 'Avtalet finns inte');
     for (const r of kropp.rader || []) {
@@ -331,7 +331,7 @@ export const rutter = [
   }),
 
   /** Återlämning kvitterad av personalen. */
-  rutt('POST', '/api/uthyrning/avtal/:id/retur', 'medlem', ({ res, param, kropp, medlem }) => {
+  rutt('POST', '/api/uthyrning/avtal/:id/retur', '@uthyrning', ({ res, param, kropp, medlem }) => {
     const a = en('SELECT * FROM hyresavtal WHERE id=?', param.id);
     if (!a) throw fel(404, 'Avtalet finns inte');
     for (const rad of alla('SELECT * FROM hyresrad WHERE avtal_id=?', a.id)) uppdatera('hyresrad', rad.id, { aterlamnad: 1 });

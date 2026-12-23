@@ -1,6 +1,6 @@
 // Föreningen: sektioner, träningsgrupper och uppdrag.
 import { alla, en, kor, spara, uppdatera } from '../db.mjs';
-import { far, STYRELSEN, UPPDRAG, uppdragFor } from '../behorighet.mjs';
+import { far, minstRoll, STYRELSEN, UPPDRAG, uppdragFor } from '../behorighet.mjs';
 import { revidera } from '../bokforing.mjs';
 import { datum, ettAv, fel, heltal, kravTxt, rutt, svar, txt } from '../http.mjs';
 
@@ -44,6 +44,25 @@ export const styrelsen = () =>
      ORDER BY CASE u.slag ${STYRELSEN.map((s, i) => `WHEN '${s}' THEN ${i}`).join(' ')} ELSE 99 END, m.namn`,
     ...STYRELSEN
   );
+
+/**
+ * Du kan inte ge bort mer behörighet än du själv har.
+ *
+ * Ett uppdrag bär behörigheter. Den som får dela ut uppdrag får annars
+ * dela ut varje behörighet som finns, också till sig själv – och
+ * `medlemsregister` innehas av kassör, sekreterare och
+ * anläggningsansvarig.
+ *
+ * Administratören undantas: den rollen är redan allt.
+ */
+function kravEgenBehorighet(medlem, slag) {
+  if (minstRoll(medlem, 'admin')) return;
+  const ger = UPPDRAG[slag]?.behorigheter || [];
+  const saknas = ger.filter((b) => !far(medlem, b));
+  if (saknas.length)
+    throw fel(403,
+      `Du kan inte ge bort ${slag}: det bär behörigheter du själv saknar (${saknas.join(', ')}).`);
+}
 
 export const rutter = [
   rutt('GET', '/api/forening', 'medlem', ({ res, medlem }) =>
@@ -150,6 +169,11 @@ export const rutter = [
     if (!m) throw fel(404, 'Medlemmen finns inte');
     const slag = ettAv(kropp.slag, Object.keys(UPPDRAG), 'Uppdrag');
     if (!slag) throw fel(400, 'Uppdrag krävs');
+    // Uppdrag är en av de fyra behörighetskällorna. Utan den här spärren
+    // kunde en sekreterare ge sig själv ordförande och därmed allt vad
+    // det bär med sig. Samma regel som provaDelning() i tilltrade.mjs:
+    // du kan inte ge bort det du inte själv har.
+    kravEgenBehorighet(medlem, slag);
     const id = spara('uppdrag', {
       medlem_id: m.id,
       slag,

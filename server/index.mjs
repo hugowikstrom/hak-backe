@@ -10,7 +10,7 @@ import { ROT } from './db.mjs';
 
 import { aktivaModuler, allaRutter, MENYGRUPPER, modulPa, publikaModuler } from './moduler.mjs';
 import { foreningar, foreningAvVard, korSom, publikForening } from './foreningar.mjs';
-import { provinloggningar, sakerstallProvkonton } from './provinlogg.mjs';
+import { provinloggningar, provinloggSkal, sakerstallProvkonton } from './provinlogg.mjs';
 import { sakerstallProjekt } from './api/projekt.mjs';
 import { sakerstallArbetsstallen } from './api/arbetsstalle.mjs';
 import { sakerstallGenvagar } from './api/kontroll.mjs';
@@ -230,6 +230,11 @@ server.listen(PORT, VARD, () => {
       const konton = korSom(f, sakerstallProvkonton);
       if (konton.length)
         console.log(`Provinloggning (${f.nyckel}): ${konton.map((k) => k.anvandarnamn).join(', ')}`);
+      // Står den avstängd för att koderna är standardkoderna ska det
+      // synas i loggen, annars letar någon efter en inloggning som
+      // medvetet inte finns.
+      const skal = provinloggSkal();
+      if (skal) console.warn(`[provinloggning] ${skal}`);
     } catch (e) {
       console.error('[provinloggning]', f.nyckel, e.message);
     }

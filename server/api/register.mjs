@@ -1,7 +1,7 @@
 // Register: medlemmar, områden, utrustning, positioner, säsonger.
 import { alla, en, kor, spara, uppdatera } from '../db.mjs';
 import { allaMedlemmar, hasha, publikMedlem, RANG } from '../auth.mjs';
-import { far } from '../behorighet.mjs';
+import { far, rollNiva } from '../behorighet.mjs';
 import { bool, datum, ettAv, fel, heltal, kravTxt, num, rutt, svar, txt } from '../http.mjs';
 import { nu } from '../tid.mjs';
 
@@ -19,12 +19,30 @@ export const aktivSasong = () =>
   en('SELECT * FROM sasong WHERE aktiv=1 ORDER BY start DESC LIMIT 1') ||
   en('SELECT * FROM sasong ORDER BY start DESC LIMIT 1');
 
+/**
+ * Ingen får sätta en högre roll än sin egen.
+ *
+ * `rollNiva()` och inte `medlem.roll`: en medlem kan ha fått sin nivå
+ * genom en tillträdesgrupps `roll_golv`, och då ska den nivån gälla här
+ * också – annars nekas någon som rutten redan släppt in.
+ */
+function kravRang(medlem, onskadRoll) {
+  if (!onskadRoll) return;
+  if (!(onskadRoll in RANG)) return;           // ettAv() kastar strax ändå
+  if (RANG[onskadRoll] > rollNiva(medlem))
+    throw fel(403, 'Du kan inte sätta en högre roll än din egen');
+}
+
 export const rutter = [
   // ---- medlemmar ----
   rutt('GET', '/api/medlemmar', 'medlem', ({ res }) => svar(res, 200, allaMedlemmar())),
 
-  rutt('POST', '/api/medlemmar', 'backansvarig', ({ res, kropp }) => {
+  rutt('POST', '/api/medlemmar', 'backansvarig', ({ res, kropp, medlem }) => {
     const anvandarnamn = kravTxt(kropp.anvandarnamn, 'Användarnamn', 40).toLowerCase();
+    // Samma rangspärr som i PUT nedan. Utan den kan en backansvarig skapa
+    // ett admin-konto och logga in på det – hela behörighetsmodellen
+    // faller på en enda rad. PUT hade spärren, POST hade den inte.
+    kravRang(medlem, kropp.roll);
     if (en('SELECT id FROM medlem WHERE lower(anvandarnamn)=?', anvandarnamn))
       throw fel(409, 'Användarnamnet finns redan');
     const id = spara('medlem', {
@@ -44,8 +62,12 @@ export const rutter = [
   rutt('PUT', '/api/medlemmar/:id', 'backansvarig', ({ res, param, kropp, medlem }) => {
     const m = en('SELECT * FROM medlem WHERE id=?', param.id);
     if (!m) throw fel(404, 'Medlemmen finns inte');
-    if (kropp.roll && RANG[kropp.roll] > RANG[medlem.roll])
-      throw fel(403, 'Du kan inte sätta en högre roll än din egen');
+    kravRang(medlem, kropp.roll);
+    // Rangspärren ovan gäller bara fältet `roll`. Lösenordsvägen gick
+    // förbi den: man höjer inte sin egen roll, man tar över ett konto som
+    // redan har högre. Därför samma spärr på den som byts.
+    if (kropp.losenord !== undefined && rollNiva(m) > rollNiva(medlem))
+      throw fel(403, 'Du kan inte byta lösenord på någon med högre behörighet än din egen');
     // Personuppgifterna i matrikeln rörs bara av medlemsansvariga.
     const matrikel = far(medlem, 'medlemsregister')
       ? {

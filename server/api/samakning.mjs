@@ -110,9 +110,16 @@ export const rutter = [
     const evenemang_id = heltal(kropp.evenemang_id) ?? null;
     if (evenemang_id && !en('SELECT id FROM evenemang WHERE id=?', evenemang_id))
       throw fel(404, 'Evenemanget finns inte');
+    // agare() gör föraren till resans ägare, inte den som skapade den.
+    // Utan prövningen kan vem som helst lägga upp en resa i någon annans
+    // namn. Samma spärr som evenemang.mjs:218 och snoplan.mjs:260.
+    const forare_id = heltal(kropp.forare_id) ?? medlem.id;
+    if (forare_id !== medlem.id && !minstRoll(medlem, 'backansvarig'))
+      throw fel(403, 'Du kan bara lägga upp en resa som du själv kör');
+
     const id = spara('samakning', {
       evenemang_id,
-      forare_id: heltal(kropp.forare_id) ?? medlem.id,
+      forare_id,
       fran: kravTxt(kropp.fran, 'Varifrån', 120),
       avresa: tidpunkt(kropp.avresa, 'Avresa') || kravTxt(kropp.avresa, 'Avresa', 30),
       platser: platser_i_bilen,

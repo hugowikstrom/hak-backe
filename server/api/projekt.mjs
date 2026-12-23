@@ -121,6 +121,13 @@ const ideerFor = (del_id, medlem) =>
     transkript: undefined,
     egen: medlem ? i.skapad_av_id === medlem.id : false,
     ljudfil: undefined,
+    // Sidan är öppen och nås från internet. Vem som lämnat en idé, och
+    // det interna svaret på den, hör inte dit – filen säger själv längre
+    // ned att styrelserapporten kräver inloggning av just det skälet.
+    // Den regeln gällde bara inte den här vägen.
+    skapad_av: medlem ? i.skapad_av : undefined,
+    skapad_av_id: medlem ? i.skapad_av_id : undefined,
+    anteckning: medlem ? i.anteckning : undefined,
   }));
 
 export const rutter = [

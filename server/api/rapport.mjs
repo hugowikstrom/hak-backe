@@ -198,7 +198,10 @@ const period = (fraga) => [
 export const rutter = [
   rutt('GET', '/api/rapport/sno', 'medlem', ({ res, fraga }) => svar(res, 200, snorapport(...period(fraga)))),
   rutt('GET', '/api/rapport/arenden', 'medlem', ({ res, fraga }) => svar(res, 200, arenderapport(...period(fraga)))),
-  rutt('GET', '/api/rapport/bemanning', 'medlem', ({ res, fraga }) => svar(res, 200, bemanningsrapport(...period(fraga)))),
+  // Bemanningsrapporten bär varje medlems namn, e-post, timmar och vem
+  // som ligger efter sin kvot. Samma data är avsiktligt spärrad i
+  // bemanning.mjs:309 – den spärren gällde bara inte den här vägen.
+  rutt('GET', '/api/rapport/bemanning', 'backansvarig', ({ res, fraga }) => svar(res, 200, bemanningsrapport(...period(fraga)))),
 
   rutt('GET', '/api/rapport/samlad', 'medlem', ({ res, fraga }) => {
     const [fran, till] = period(fraga);
