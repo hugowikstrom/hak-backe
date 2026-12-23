@@ -1,8 +1,8 @@
 [
   {
-    "id": "f6e5616",
+    "id": "f27d3c9",
     "datum": "2026-12-23",
-    "typ": "nyhet",
+    "typ": "sakerhet",
     "omrade": "Liftkort",
     "rubrik": "Tre gånger bytte pengar ägare utan att synas i böckerna",
     "stycken": [
@@ -23,7 +23,7 @@
       "Fem nya prov i tests/liftkort.test.mjs. De kördes mot den GAMLA koden först: fem fall faller. Mot den lagade: 81/81. Hela sviten 492. Simuleringen 4 dagar, 26/26 invarianter.",
       "Kvar av granskningens femton: tolv, bland annat att ett utlägg kan betalas ut två gånger, att en negativ återbetalning skapar pengar i plånboken, och att dagsrapporten dubbelräknar kort och Swish."
     ],
-    "filer": 3
+    "filer": 4
   },
   {
     "id": "50323e0",

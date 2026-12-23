@@ -73,8 +73,6 @@ function uttalatSlag(text) {
 }
 
 function slag(rubrik, text) {
-  const uttalat = uttalatSlag(text);
-  if (uttalat) return uttalat;
   const allt = `${rubrik}\n${text}`.toLowerCase();
 
   // Säkerhet kräver att någon KUNDE göra något hen inte skulle. Orden
@@ -163,7 +161,7 @@ for (const bit of ut.split(POST)) {
   poster.push({
     id: hash.slice(0, 7),
     datum,
-    typ: slag(rubrik, text),
+    typ: uttalatSlag(kropp || '') || slag(rubrik, text),
     omrade: omrade(filer) || 'Backis',
     rubrik: rubrik.trim(),
     stycken: stycken(text),
