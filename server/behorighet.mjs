@@ -256,28 +256,28 @@ export const ARBETSYTOR = {
     namn: 'Anläggningen',
     beskrivning: 'Snöläggning, utrustning och backens skick',
     sidor: ['snolaggning', 'enheter', 'snoplan', 'checklistor', 'journal', 'underhall', 'arenden', 'incidenter',
-      'jour', 'bemanning', 'rapporter', 'register', 'utlagg', 'ideer', 'mina'],
+      'jour', 'bemanning', 'rapporter', 'register', 'utlagg', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   back: {
     namn: 'Backen',
     beskrivning: 'Dagens drift: bemanning, ronder och ärenden',
     sidor: ['bemanning', 'snoplan', 'checklistor', 'journal', 'arenden', 'incidenter', 'snolaggning',
-      'enheter', 'underhall', 'jour', 'liftkort', 'utlagg', 'ideer', 'mina'],
+      'enheter', 'underhall', 'jour', 'liftkort', 'utlagg', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   kiosk: {
     namn: 'Kiosken',
     beskrivning: 'Beställningar, försäljning och sortiment',
-    sidor: ['luckan', 'kassa', 'liftkort', 'planbok', 'ideer', 'mina'],
+    sidor: ['luckan', 'kassa', 'liftkort', 'planbok', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   uthyrning: {
     namn: 'Uthyrningen',
     beskrivning: 'Utrustning ut och in, och dagens hyror',
-    sidor: ['luckan', 'kassa', 'planbok', 'ideer', 'mina'],
+    sidor: ['luckan', 'kassa', 'planbok', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   ekonomi: {
     namn: 'Kassören',
     beskrivning: 'Bokföring, utlägg, plånböcker och avgifter',
-    sidor: ['ekonomi', 'utlagg', 'planbok', 'kassa', 'luckan', 'forening', 'rapporter', 'ideer', 'mina'],
+    sidor: ['ekonomi', 'utlagg', 'planbok', 'kassa', 'luckan', 'forening', 'rapporter', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   // Ordförande, sekreterare och övriga ledamöter har samma behörighet att
   // läsa, men inte samma arbete. Ordföranden styr tillträden och svarar
@@ -287,29 +287,29 @@ export const ARBETSYTOR = {
     namn: 'Ordföranden',
     beskrivning: 'Hela föreningen: ekonomi, tillträden och uppföljning',
     sidor: ['oversikt', 'forening', 'ekonomi', 'utlagg', 'rapporter', 'arenden', 'incidenter',
-      'bemanning', 'traning', 'evenemang', 'ideer', 'mina'],
+      'bemanning', 'traning', 'evenemang', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   sekreterare: {
     namn: 'Sekreteraren',
     beskrivning: 'Matrikel, möten, kallelser och evenemang',
-    sidor: ['forening', 'evenemang', 'samakning', 'rapporter', 'arenden', 'incidenter', 'ideer', 'mina'],
+    sidor: ['forening', 'evenemang', 'samakning', 'rapporter', 'arenden', 'incidenter', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   styrelse: {
     namn: 'Styrelsen',
     beskrivning: 'Överblick över hela föreningen',
     sidor: ['oversikt', 'forening', 'ekonomi', 'arenden', 'incidenter', 'bemanning', 'traning',
-      'evenemang', 'rapporter', 'ideer', 'mina'],
+      'evenemang', 'rapporter', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   traning: {
     namn: 'Tränaren',
     beskrivning: 'Grupper, närvaro, läger och tävlingar',
-    sidor: ['traning', 'evenemang', 'samakning', 'forening', 'bemanning', 'utlagg', 'ideer', 'mina'],
+    sidor: ['traning', 'evenemang', 'samakning', 'forening', 'bemanning', 'utlagg', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   medlem: {
     namn: 'Medlem',
     beskrivning: 'Dina pass, dina ronder och läget i backen',
-    sidor: ['bemanning', 'checklistor', 'journal', 'arenden', 'snolaggning', 'enheter', 'evenemang',
-      'samakning', 'planbok', 'utlagg', 'ideer', 'mina'],
+    sidor: ['jour', 'bemanning', 'checklistor', 'journal', 'arenden', 'snolaggning', 'enheter', 'evenemang',
+      'samakning', 'planbok', 'utlagg', 'ideer', 'nytt', 'projekt', 'mina'],
   },
 };
 

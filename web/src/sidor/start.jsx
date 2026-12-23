@@ -2,13 +2,57 @@
 // inte snöläggningen, och ordföranden ska se föreningen, inte lansarna.
 import { useEffect } from 'react';
 import { api, fragestrang } from '../api.js';
-import { Lank, useJag, usePlattform } from '../app.jsx';
+import { Lank, useJag, usePlattform, useSidor } from '../app.jsx';
 import { Bricka, Kort, Linjegraf, Matare, Nyckeltal, Prioritetsbricka, Statusbricka, Tomt, useHamta, Vanta } from '../delar/bitar.jsx';
 import { Tabell } from '../delar/tabell.jsx';
 import {
   idag, initialer, INTERVALL, KLARTECKEN, klockslag, langDatum, plusDagar, procent,
   prognosstund, prognostimme, sedan, tal, tidpunkt, UTRUSTNINGSTYP,
 } from '../nytta.js';
+
+/**
+ * Rutorna: allt inloggningen kan öppna, på ett ställe.
+ *
+ * Menyträdet är bra när man vet vart man ska. Rutorna är för den som
+ * inte vet – en volontär som loggar in för tredje gången i år och letar
+ * efter "det där med ronderna". Ett träd kräver att man gissar rätt gren
+ * först; rutorna visar allt på en gång.
+ *
+ * Listan kommer från samma ställe som menyn (useSidor). Räknades den ut
+ * här skulle de två glida isär, och rutorna lova något menyn inte håller.
+ */
+const IKON = {
+  start: '🏔', oversikt: '🗺', bemanning: '📋', snoplan: '🗓', jour: '📞',
+  snolaggning: '❄', enheter: '🎛', checklistor: '✅', journal: '📓',
+  arenden: '🔧', incidenter: '🚑', underhall: '🛠', register: '🗂',
+  luckan: '🪟', kassa: '💳', liftkort: '🎟', planbok: '👛', ekonomi: '📊',
+  utlagg: '🧾', forening: '👥', traning: '🎿', evenemang: '🏁',
+  samakning: '🚗', ideer: '💡', rapporter: '📈', projekt: '🚧',
+  nytt: '✨', hjalp: '❓', mina: '🙋', tilltrade: '🔑',
+};
+
+function Rutor() {
+  const { tillatna, aktivYta } = useSidor();
+  const egna = new Set(aktivYta?.sidor || []);
+  // Ytans egna sidor först, resten efter. Den som står i kiosken ska se
+  // kiosken överst – men inte hindras från att nå resten.
+  const sorterade = [...tillatna]
+    .filter((s) => s.nyckel !== 'start')
+    .sort((a, b) =>
+      (egna.has(b.nyckel) - egna.has(a.nyckel)) || a.text.localeCompare(b.text, 'sv'));
+  if (sorterade.length < 2) return null;
+
+  return (
+    <nav className="apprutor" aria-label="Allt du kan öppna">
+      {sorterade.map((s) => (
+        <Lank key={s.nyckel} till={s.stig} className="appruta">
+          <span className="appikon" aria-hidden="true">{IKON[s.nyckel] || '▪'}</span>
+          <span className="appnamn">{s.text}</span>
+        </Lank>
+      ))}
+    </nav>
+  );
+}
 
 export function Start({ yta }) {
   const Vy = {
@@ -24,9 +68,8 @@ export function Start({ yta }) {
   return <Vy />;
 }
 
-const Rubrik = ({ titel, under, knappar }) => {
-  const jag = useJag();
-  return (
+const Rubrik = ({ titel, under, knappar }) => (
+  <>
     <div className="sidhuvud">
       <div>
         <h1>{titel}</h1>
@@ -34,8 +77,12 @@ const Rubrik = ({ titel, under, knappar }) => {
       </div>
       <div className="knapprad">{knappar}</div>
     </div>
-  );
-};
+    {/* Rutorna står ovanför instrumentpanelen. En startruta man måste
+        skrolla till är ingen startruta – den som inte vet vart hen ska
+        ser bara korten och gissar ändå. */}
+    <Rutor />
+  </>
+);
 
 /** Wetbulb och produktionsfönster – används av flera vyer. */
 function Vaderkort({ kompakt = false }) {

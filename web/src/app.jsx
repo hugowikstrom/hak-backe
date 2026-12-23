@@ -24,6 +24,7 @@ import { Forening } from './sidor/forening.jsx';
 import { Traning } from './sidor/traning.jsx';
 import { Hjalp } from './sidor/hjalp.jsx';
 import { Ideer } from './sidor/ideer.jsx';
+import { Nytt } from './sidor/nytt.jsx';
 import { Journal } from './sidor/journal.jsx';
 import { Incidenter } from './sidor/incidenter.jsx';
 import { Underhall } from './sidor/underhall.jsx';
@@ -68,6 +69,9 @@ const SIDOR = [
   { nyckel: 'utlagg', stig: '/utlagg', text: 'Utlägg', komp: Utlagg },
   { nyckel: 'planbok', stig: '/planbok', text: 'Plånbok', komp: Planbok },
   { nyckel: 'ideer', stig: '/ideer', text: 'Idélådan', komp: Ideer },
+  // Utan behörighet med flit: vad klubben byggt är inget man behöver en
+  // roll för att få läsa.
+  { nyckel: 'nytt', stig: '/nytt', text: 'Nytt i Backis', komp: Nytt },
   { nyckel: 'mina', stig: '/mina', text: 'Mina sidor', komp: Mina },
   { nyckel: 'hjalp', stig: '/hjalp', text: 'Hjälp', komp: Hjalp },
   { nyckel: 'projekt', stig: '/projekt', text: 'Projektet', komp: Projekt },
@@ -84,6 +88,17 @@ const Plattform = createContext({ forening: null, moduler: [], harModul: () => t
 export const usePlattform = () => useContext(Plattform);
 
 const Ruta = createContext({ stig: '/', ga: () => {} });
+
+/**
+ * Sidorna inloggningen faktiskt får använda.
+ *
+ * Startsidans rutor behöver samma lista som menyn, och den listan går
+ * inte att räkna ut på nytt i startsidan: den beror på moduler,
+ * behörigheter och arbetsyta. Räknade två ställen ut den var för sig
+ * skulle de glida isär, och då lovar rutorna något menyn inte håller.
+ */
+const Sidor = createContext({ tillatna: [], synliga: [], aktivYta: null });
+export const useSidor = () => useContext(Sidor);
 export const useRuta = () => useContext(Ruta);
 export const Lank = ({ till, children, ...rest }) => {
   const { ga } = useRuta();
@@ -303,6 +318,7 @@ export function App() {
           harModul: (nyckel) => (plattform?.moduler || []).some((m) => m.nyckel === nyckel),
         }}
       >
+      <Sidor.Provider value={{ tillatna, synliga, aktivYta }}>
       <Ruta.Provider value={{ stig, ga }}>
         <Notiser>
           <div className={`skal${menyPa ? '' : ' utan-meny'}`}>
@@ -416,6 +432,7 @@ export function App() {
           {talOppet && harDrift && <Talruta stang={() => sattTalOppet(false)} />}
         </Notiser>
       </Ruta.Provider>
+      </Sidor.Provider>
       </Plattform.Provider>
     </Jag.Provider>
   );

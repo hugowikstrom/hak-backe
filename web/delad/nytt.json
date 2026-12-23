@@ -1,0 +1,795 @@
+[
+  {
+    "id": "86222d3",
+    "datum": "2026-12-23",
+    "typ": "nyhet",
+    "omrade": "Behörigheter",
+    "rubrik": "Att sluta skapa dem räckte inte - kontona låg kvar",
+    "stycken": [
+      "Förra committen stängde provinloggningen i drift. Loggen sa AVSTÄNGD. Inloggningen fungerade ändå.",
+      "Spärren stoppade bara SKAPANDET av provkontona. De som redan fanns låg kvar i databasen med sina kända lösenord och loggade in precis som förut. En halvlagning som ser lagad ut är värre än ingen, för man slutar titta.",
+      "Nu stängs de av: aktiv = 0, och sessionerna raderas i samma steg - ett avstängt konto med en levande kaka är lika öppet som ett påslaget.",
+      "aktiv = 0 och inte DELETE, för kontona kan bära jourpass, bokningar och ärenden som inte ska försvinna med dem. loggaIn() vägrar ett konto som inte är aktivt, vilket är allt som behövs, och det går att vända.",
+      "Bara konton som bär systemets eget märke i anteckningen rörs. En verklig medlem som råkar heta \"backansvarig\" ska inte stängas av för att hon delar namn med en demo - det finns ett prov för just det.",
+      "Verifierat mot driften efter omstart: alla fem provkontona svarar 401 på samtliga tre kända koder. 54 riktiga medlemmar kvar och aktiva, de fem avstängda är precis provkontona.",
+      "487 tester."
+    ],
+    "filer": 2
+  },
+  {
+    "id": "724eba0",
+    "datum": "2026-12-23",
+    "typ": "sakerhet",
+    "omrade": "Provning",
+    "rubrik": "Tio behörighetshål, och dörren som stod på vid gavel",
+    "stycken": [
+      "En granskning av samtliga 316 rutter hittade tio verkliga hål, alla verifierade över HTTP. Det allvarligaste hittades inte i granskningen utan i ett testfel: provinloggningen.",
+      "PROVINLOGGNINGEN",
+      "Lösenordet 07012345678 står i klartext i den här filen, och repot är publikt. Verifierat mot driften: vem som helst kan logga in på hak.nattviken.com som \"anlaggning\" och läsa matrikeln - namn, e-post och telefon på 59 verkliga personer.",
+      "Att komma ihåg att stänga av något är ingen säkerhetsmodell. Därför stänger NODE_ENV=production nu dörren av sig själv när koderna är standardkoderna. Vill man ha kvar demon i drift sätter man egna koder, eller HAK_PROVINLOGG=1 om koderna i koden verkligen får gälla. Avstängd status skrivs i loggen, annars letar någon efter en inloggning som medvetet inte finns.",
+      "BEHÖRIGHETSESKALERING",
+      "En backansvarig kunde skapa ett admin-konto. POST saknade den rangspärr PUT hade - hela modellen föll på en rad. Och rangspärren i PUT gällde bara fältet roll: lösenordsvägen gick förbi den, för man höjde inte sin egen roll, man tog över ett konto som redan hade högre. Båda stängda, med rollNiva() så att gruppernas rollgolv räknas.",
+      "En medlemsregisteransvarig (kassör, sekreterare, anläggningsansvarig) kunde ge sig själv uppdraget ordförande och därmed allt det bär. Nu samma regel som provaDelning() i tilltrade.mjs: du kan inte ge bort det du inte själv har.",
+      "PENGAR OCH PERSONUPPGIFTER",
+      "Kioskens kassarutter krävde bara inloggning. Verifierat: en vanlig medlem lade en order med någon annans medlem_id och drog pengarna ur deras plånbok. Modulens egna sidor krävde redan kassa - menyn spärrade, API:et gjorde det inte, och menyn är inget skydd. Samma sak i uthyrningen, där varje medlem kunde läsa gästernas längd, vikt och skostorlek.",
+      "Rapportmodulen gav varje medlem hela klubbens kvotläge, data som är avsiktligt spärrad i bemanning.mjs. Översikten gav varje medlem hela e-postloggen i klartext. Den öppna projektsidan, som nås från internet, röjde vem som lämnat vilken idé och det interna svaret på den - samma fil säger att styrelserapporten kräver inloggning av just det skälet.",
+      "Och samåkningen tog forare_id från klienten, så vem som helst kunde lägga upp en resa i någon annans namn.",
+      "TESTERNA",
+      "Sju tester föll på fixarna. De kodade in hålen: testets kioskkonto hade ingen kompetens alls och förlitade sig på att rutten inte frågade. Nu har det kompetensen ett riktigt kioskkonto har, och fem nya prov låser fast varje stängt hål så att en ruttrad som råkar skrivas 'medlem' faller på test i stället för i drift.",
+      "485 tester, tre klientbyggen."
+    ],
+    "filer": 15
+  },
+  {
+    "id": "2b3ebbd",
+    "datum": "2026-12-23",
+    "typ": "sakerhet",
+    "omrade": "Android-appen",
+    "rubrik": "Kunden laddar sitt eget Skidata-kort, och chippet går att läsa",
+    "stycken": [
+      "Två saker som hänger ihop: gästköpet landar på kortet kunden redan har, och NFC blir användbart genom en koppling och en native app.",
+      "LADDA DET EGNA KORTET",
+      "Meningen är inte att dela ut plast. Den som har ett Skidata- eller Axess-kort skriver in numret och dagkortet landar där. Därför frågar flödet om kortet FÖRST och varan sedan - den frågan måste ställas innan pengarna byter ägare.",
+      "Två spärrar på numret, båda mot misstag som drabbar någon annan. Minst sex tecken, för en felskrivning som råkar träffa ett befintligt kort betyder att kunden betalar och någon annan åker. Och klubbens HAK-prefix är reserverat, annars kan den som skriver \"HAK...\" på måfå ladda sitt köp på ett kort klubben delat ut.",
+      "Kvittot nycklas nu på ORDERN och inte på kortnumret. Det är skillnaden mellan en kod vi slumpat fram och ett nummer som står tryckt på kundens kort och kan läsas över en axel i liftkön.",
+      "Taket per IP var 10 per tio minuter. I en liftkö sitter alla bakom samma wifi - en skolklass hade slagit i taket och fått \"för många försök\" i kön, vilket läser som ett trasigt system och inte som ett skydd. Nu 60 per IP, och det smala taket sitter i stället på kortet: fem laddningar per tio minuter stoppar ett script utan att märkas av en familj.",
+      "NFC",
+      "Ett Skidata-kort bär inget vi skrivit. Chippets UID är ett nummer tillverkaren satt, utan samband med det tryckta kortnumret. Först när någon säger \"det här chippet sitter på det här kortet\" leder en NFC-blippning någonstans. Kopplingen görs av kontrollanten i backen med kortet i handen - enda platsen där båda numren finns samtidigt. Ett UID hör till ett kort; två hade gjort varje blippning tvetydig.",
+      "Och därför android/. Web NFC läser bara NFC Forum-taggar. Ett Skidata-kort är i regel MIFARE Classic, som inte är det - webbläsaren får aldrig ens en händelse. Android ger UID:t på vilken 13,56 MHz-tagg som helst via reader mode, utan nycklar och utan att röra kortets innehåll. Är klubbens kort DESFire räcker webbappen; är de MIFARE Classic är appen enda vägen. UHF-kort (868 MHz, vanligt hos Axess) kan ingen telefon läsa, och där gäller kortnumret för hand.",
+      "Appen byggs utan Gradle, med aapt2/d8/apksigner ur SDK:n. Tre filer behöver ingen byggkedja större än det den bygger.",
+      "VERIFIERAT",
+      "479 tester (19 nya). Tre klientbyggen. En signerad APK på 24 kB.",
+      "Appens parsare provade mot serverns riktiga svar (10 fall), och hela protokollet appen talar mot en körande server: inloggning ger kaka, pågående svep hittas, okänt UID ger \"okant\", koppling binder chippet, samma UID ger sedan \"giltigt\", och utan x-hak svarar servern 403.",
+      "Webbläsarprov av gästflödet: \"Vilket kort ska laddas?\" → nummer → varulistan med \"Laddas på kort 998877665544\" och varningen om att ett okänt nummer kan vara någon annans kort → köp → kvitto på /fik/liftkort/ K30?kod=... som visar kundens eget kortnummer. Kvittot utan orderkod svarar \"Kvittot finns inte\".",
+      "INTE provat: själva NFC-läsningen mot en fysisk tagg. Ingen telefon var ansluten. Första installationen bör göras med ett kort i handen.",
+      "Ett tidsberoende test rättat på vägen: det antog att klockan passerat 07:15 och hade fallit varje morgon före dess."
+    ],
+    "filer": 14
+  },
+  {
+    "id": "0060ac9",
+    "datum": "2026-12-22",
+    "typ": "sakerhet",
+    "omrade": "Liftkort",
+    "rubrik": "Mitt eget kort, kortet som tappats, och frågan om gateless bär",
+    "stycken": [
+      "Tre tillägg som hänger ihop: medlemmen ser sitt kort, ett tappat kort går att ersätta utan att giltigheten dör med plastbiten, och klubben kan se om modellen håller.",
+      "Mitt kort kräver ingen behörighet. Att se sitt eget kort är inte en administrativ rättighet utan att se vad man själv betalat för. Filtret går hårt på medlem_id och inget annat - ett misstag där läcker klubbens kort till vem som helst, och det finns ett test som håller fast just det. Sidan säger om kortet gäller och till när, och ingenting om var man blippat: en medlemssida ska inte vara ett rörelseregister över den som läser den.",
+      "Flytten finns för att ett säsongskort är flera tusen kronor. Att behöva köpa ett nytt för att plastbiten ligger i en snödriva är ingen regel någon klubb vill ha, och utan en väg i systemet blir alternativet att någon ändrar i databasen för hand. Det gamla kortet spärras i samma transaktion - annars finns giltigheten på två kort däremellan och den som hittar det gamla åker gratis. Kräver kassa: det är betalt värde som flyttas.",
+      "Rapporten heter \"Bär gateless?\" för att det är den enda fråga den finns för. Två val värda att säga rakt ut. Andelen räknas på kontrollerade personer och bara på de dagar det faktiskt svepts - spätt över hela säsongen hade talet sett lugnt ut för att ingen kontrollerat. Och en period utan svep ger inget tal, inte noll procent: noll läser som \"inget läckage\", och ingen kontroll är inte samma sak som ingen smitning.",
+      "Rapporten lyfter också de blippar där telefonen sa något annat än servern. De är få och värda att läsa en och en - det är de gånger kontrollen och verkligheten gled isär.",
+      "Kassan fick samtidigt två knappar den saknade: kvittera en gästs uppgivna betalning, och flytta ett kort.",
+      "Verifierat mot en kopia av driften med en dags drift påhittad: fyra sålda liftkort för 1 080 kr varav ett gästköpt och okvitterat, ett svep med fem kontrollerade och två smitare. Rapporten läste 40 procent utan giltigt, i rött. Mina sidor visade RAP0001 med \"Dagkort vuxen till 2026-12-22\" och brickan \"gäller\"; kortet syns inte alls för den som inte har något. Inga konsolfel. 465 tester (11 nya), tre klientbyggen."
+    ],
+    "filer": 7
+  },
+  {
+    "id": "ae556ac",
+    "datum": "2026-12-22",
+    "typ": "rattning",
+    "omrade": "Liftkort",
+    "rubrik": "Gästen köper sitt liftkort själv, och betalningen syns som ovägd",
+    "stycken": [
+      "Gateless utan bemanning kräver att gästen kan lösa kort där hen står. Nu finns /fik/liftkort: välj dagkort, få en kod, och koden ÄR liftkortet. Inget konto, inget fysiskt kort, ingen som behöver stå i en lucka.",
+      "Koden är slumpad ur Crockfords alfabet utan I, L, O och U, med HAK först. Slumpad för att koden är biljetten - ett löpnummer går att gissa, och gissade liftkort är gratis liftkort. Utan de fyra bokstäverna för att koden läses upp i telefon och skrivs av för hand, och ett O som blir en nolla är ett kort som inte finns.",
+      "Det viktigaste i ändringen är vad den inte låtsas om. Swish-betalningen är SJÄLVRAPPORTERAD - kunden säger att hen swishat, och utan handelsavtal kan servern inte veta något annat. För en korv ser någon i luckan att pengarna kom. För ett liftkort i en obemannad lift ser ingen något alls.",
+      "Därför liftkort.betalning. Ett gästköpt kort är \"uppgiven\" och gäller - de allra flesta har betalat - men blippet säger det, och kontrollanten kan be om kvittot. Kassan kvitterar när pengarna syns. Att låta det se ut som ett betalt kort hade gjort kontrollen till teater; att neka det hade straffat de ärliga. Reservationen fälls i provaBlipp() och inte i gränssnittet, för den hör till domen, och följer med i kortläget så att telefonen visar den offline också.",
+      "Gästen kan bara köpa dagkort. Säsongs- och klippkort är åtaganden över tid och hör till kassan, där någon kan svara på frågor.",
+      "Ett fel som webbläsarprovet fångade: utan Swish-nummer bad sidan gästen swisha 270 kr till ingen. Driftdatabasen har inget nummer satt. Nu säger sidan \"betala i kassan\" i stället - en uppmaning att swisha till ingenting är värre än ingen uppmaning, för gästen står och letar efter ett nummer som inte finns medan kontrollen närmar sig.",
+      "Verifierat i webbläsaren mot en kopia av driften: köp av dagkort gav koden HAKH25CPXRVAB, kortet visar giltighet till 23:59 och betalningsrad utan Swish. Kontrollantens blipp svarade \"Giltigt - betalningen är inte kvitterad. Be om kvittot.\" Efter att kassan kvitterat svarade samma blipp bara \"Dagkort vuxen\". Inga konsolfel. 454 tester (9 nya), tre klientbyggen."
+    ],
+    "filer": 9
+  },
+  {
+    "id": "53d6054",
+    "datum": "2026-12-22",
+    "typ": "nyhet",
+    "omrade": "Liftkort",
+    "rubrik": "Svepet överlever att nätet försvinner, och driften skyddas från skript",
+    "stycken": [
+      "Kontrollen görs i liftkön, och där tappar telefonen täckningen. Förut dog varje blipp med nätet: kontrollanten stod med kortet i handen och fick en snurra. Ett svep som bara fungerar med full stapel är inget svep.",
+      "Nu dömer appen lokalt mot ett kortläge den hämtat i förväg, med exakt samma regler som servern. Reglerna flyttade till web/delad/liftregler.js och importeras från båda hållen. Två kopior av dem vore värre än nästan vilken arkitektur som helst - de avgör vem som får åka, och den dag kopiorna glider isär säger telefonen grönt och kvittot rött.",
+      "Kortläget bär spärrade kort, kort med giltiga liftkort, och bara koderna på övriga aktiva kort. Den sista listan finns för att telefonen annars inte kan skilja \"finns inte\" från \"finns men har inget liftkort\" - det är två olika besked, köp ett respektive gå till kassan. Bara koder, inga namn: en telefon som kan tappas i en lift ska inte bära hela medlemsregistret för att någon ska kunna svepa. Saknas kortläget helt sägs det rakt ut, för ett \"okänt kort\" när appen inte vet något är en lögn som kontrollanten agerar på.",
+      "Blipparna köas med ett eget id, så att en omsändning inte blir en extra person i kontrollen, och bär tiden de gjordes och inte tiden de kom fram. Telefonens klocka är dock telefonens: en tid i framtiden dras tillbaka till nu, och något äldre än en vecka läses som en trasig klocka.",
+      "Servern dömer om varje blipp men skriver inte över vad telefonen sa. Skiljer sig domarna sparas båda. Vinkade kontrollanten in någon på ett grönt besked är det vad som hände, även om kortet spärrades en timme senare - ett svep som i efterhand skriver om vad kontrollanten såg är inget protokoll.",
+      "Och en spärr: serverkoden vägrar öppna driftdatabasen när processen inte är server/index.mjs. Att öppna en databas kör schemat mot den, tyst, och nästa rad i samma skript är sällan lika ofarlig. Det hände mig två gånger under det här arbetet. Ett skript som verkligen ska röra driften säger det med HAK_TILLAT_DRIFT=1, på en rad man ser i efterhand.",
+      "Under vägen fångade spärrarbetet ett eget fel: det unika indexet på blipp.lokal_id låg i schema.sql, som körs före kolumnmigreringarna. Det hade kraschat varje databas som fanns innan kolumnen - driften inräknad, vid nästa omstart. Bevisat mot en databas byggd ur föregående commit, och flyttat till migrera().",
+      "Verifierat i webbläsaren mot en kopia av driften, med nätet brutet mitt i svepet: tre blippar gav grönt för kortet med dagkort, \"utan liftkort\" för det kända kortet utan, och \"okänt kort\" för det påhittade. Kön visade tre väntande blippar. När nätet kom tillbaka tömdes den och svepet läste 3 kontrollerade, 2 utan giltigt, 67 procent. Inga konsolfel. 445 tester (15 nya), tre klientbyggen."
+    ],
+    "filer": 11
+  },
+  {
+    "id": "0fa7f71",
+    "datum": "2026-12-22",
+    "typ": "sakerhet",
+    "omrade": "Liftkort",
+    "rubrik": "Skipass, liftkort och kontrollsvep",
+    "stycken": [
+      "Backen ska kunna köras gateless: inga vändkors, utan någon som går genom liftkön en eller två gånger om dagen och låter alla blippa sitt kort. Det gick inte förut. Liftkort fanns bara som en artikelkategori i kassan - en rad i en order, ett pris, och ingenting som visste vem som fick åka.",
+      "Nu finns tre saker som hänger ihop men inte är samma. Ett skipass är det fysiska kortet och bär identiteten, inte personen: kortet lånas ut, tappas bort och ärvs inom familjen, så den som råkar hålla i det är en uppgift om kortet och inte tvärtom. Ett liftkort är en giltighet som ligger på ett kort. Ett svep är kontrollrundan.",
+      "Koden är kortet. Kortnumret läses tre vägar som alla stavar det olika - kameran tar med bindestrecken, NFC ger gement hex, handen sätter mellanslag i grupper om fyra - så det normaliseras till versaler utan skiljetecken. Utan det blir samma kort tre kort, och den tredje blippen säger \"okänt\" med kortet i handen.",
+      "NFC får aldrig vara enda vägen. Ett vanligt Skidata- eller Axess-kort är MIFARE Classic eller UHF, och ingen av dem går att läsa med Web NFC. Tre vägar in, och den som alltid fungerar står först i gränssnittet: koden för hand. Kameran läser streckkoden där BarcodeDetector finns, NFC är en bonus där kortet råkar vara läsbart. En telefon som kan ingetdera får det sagt rakt ut i stället för att visa två knappar som inte gör något.",
+      "Försäljningen får ingen egen väg förbi kassan. Ett liftkort säljs som en vanlig order med en vanlig orderrad och faller därmed in i Swish, plånbok, dagsavstämning och intäktskonto 3030 utan att något skrivs två gånger. Raden i liftkort är giltigheten i backen; orderraden är affären. Att låta orderraden vara båda hade gjort en rättelse i kassan till en ändring av vem som får åka. Ett sålt liftkort tas aldrig bort, det spärras: raden är underlag till en order i bokföringen.",
+      "Ett nej säger varför. Fem svar, skilda åt med flit - giltigt, utan liftkort, utgånget, spärrat, okänt kort - för den som står i liftkön ska veta om hen ska köpa ett kort, förnya eller gå till kassan. Ett gemensamt nej gör kontrollen till ett gräl. Av samma skäl skiljs \"gick ut i går\" från \"har aldrig haft\", och ett förlorat kort säger att det är anmält förlorat och inte bara spärrat.",
+      "Ett svep är en kontroll och inte en spärr. Samma kort två gånger räknas en gång: den som gått förbi kontrollanten två gånger har åkt en dag, inte två. Klippet dras en gång per dygn, på dagens första blipp. Och också det som inte gick igenom loggas - en kontroll som bara sparar de godkända kan inte svara på den enda fråga den gjordes för.",
+      "Behörigheten liftkort ger rätt att blippa och registrera kort: en bred krets, för en kontroll som bara en administratör får göra blir ingen kontroll. Att sälja kräver kassa. Den som sveper behöver inte kunna bokföra, och den som bokför behöver inte stå i kön.",
+      "Kontrollen görs i mobilappens nya flik Svep, egen flik och inte gömd under Pass: den görs stående i kön med en vante på handen. Beskedet ritas stort, färgen säger utfallet innan texten hunnit läsas, och telefonen vibrerar olika för ja och nej. Webbsidan /liftkort är administrationen.",
+      "Verifierat mot en kopia av driftdatabasen: kort registrerat, dagkort sålt för 270 kr som order K29 i bokföringen, blipp före köpet gav \"utan liftkort\" och efter köpet \"giltigt\". Ett svep genom kön med sex blippar på fem personer gav 5 kontrollerade, 2 utan giltigt, 40 procent - samma kort två gånger räknat en gång. Klippkortet tappade ett klipp på fyra blippar samma dag. Ett kort som spärrades mitt i svepet svarade \"anmält förlorat\" på nästa blipp. Säsongskort köpt i december gäller till 2027-05-31. I webbläsaren: liftkortssidan, kortets låda med försäljning och spärr, och mobilens svepvy med giltigt och okänt kort. Inga konsolfel. 430 tester (33 nya), tre klientbyggen."
+    ],
+    "filer": 16
+  },
+  {
+    "id": "06d68a5",
+    "datum": "2026-12-19",
+    "typ": "nyhet",
+    "omrade": "Jour",
+    "rubrik": "Jouren flyttar in i bemanningen",
+    "stycken": [
+      "Jourschemat gick inte att planera med. Ville man att någon annan skulle ta ett dygn fick man öppna ett pass i taget i en dialog på joursidan. Sjuttioen dialoger är inget schema någon lägger.",
+      "Bemanningen gjorde redan precis det som saknades: ett rutnät med dagar i kolumner och positioner i rader, där man klickar in folk. Jour är nu en position där - nyckel jour, krävs_roll backansvarig - och att lägga jouren är att boka någon på ett jourdygn. Ett schema, ett ställe.",
+      "Jourknappen läser rutnätet. jourrader() bygger listan ur pass, bokning och medlem, så jourlage(), luckor(), tackning() och kontakt() ser samma form på datan som förut och rördes inte alls. Ett jourdygn utan bokning räknas som ett hål och inte som en bemannad natt: hade de obokade följt med hade schemat tigit om precis det man vill bli varnad för.",
+      "Jouren står utanför kvoten. Ett jourdygn är 24 timmar mot en säsongskvot på 20 - räknat som bemanning hade den som tagit en vecka sett ut att ha gjort åtta säsongers arbete, varje dygn hade bokförts som ett nattpass, och autoplaneringens tak hade stängt ute hen från allt annat i backen. Dygnen redovisas för sig som jourdygn, och autoplaneringen utesluter positionen oavsett vad anroparen skickar med.",
+      "Jouruppdraget behåller sitt schema. farRoraPass() släpper in den som har behörigheten jour, men bara på jourpositionen. Utan det hade den som fått uppdraget tappat schemat i flytten. Täckningsregeln och klubbens stående nummer står kvar bakom @jour - de är jourens egna.",
+      "Konsekvens att säga rakt ut: backansvarig lägger numera jourdygn, som allt annat i rutnätet. Det är en ändring mot förut, och den följer av att schemat är bemanning nu.",
+      "Flytten körs en gång vid uppstart, skyddad av en flagga. Pass som stod på ett löst namn går inte att boka - namnet och numret hamnar i passets anteckning och dygnet lämnas obemannat, med en varning i loggen, så att det syns som ett hål i stället för att tyst försvinna. jourpass-tabellen töms inte: raderna står kvar som säkerhetskopia, men ingenting läser dem.",
+      "Verifierat mot en kopia av driftdatabasen: 71 jourpass blev 71 bemanningspass med 71 bokningar, jourknappen svarar ordagrant som före flytten med källa schema, noll luckor. Att lägga om ett dygn till en annan medlem följer med till jourknappen, och avbokas dygnet blir det ett 24-timmarshål. Kvoten för den som har jouren: 0 timmar, 0 nattpass, 71 jourdygn. I webbläsaren syns jourraden i rutnätet med namn och nummer i celltexten, och mobilens jourknapp läser det nya schemat. Inga konsolfel. 398 tester (6 nya), tre klientbyggen. Driftdatabasen är orörd."
+    ],
+    "filer": 7
+  },
+  {
+    "id": "5950013",
+    "datum": "2026-12-19",
+    "typ": "nyhet",
+    "omrade": "Föreningen",
+    "rubrik": "Tiden är lokal, överallt utom i sessionen",
+    "stycken": [
+      "Hela databasen är skriven i lokal tid som text och visas rakt av. Två läckor bröt mot det, och båda gav en timme fel i svensk vintertid och två på sommaren.",
+      "toISOString() ger UTC, och den stod i tid.mjs:nu() och på ett tjugotal ställen till. En rond kvitterades 06:45 när klockan var 07:45. Prognosen sade \"1 h sedan\" direkt efter att den hämtats, eftersom klienten läser uppdaterad som lokal text. Mellan midnatt och ett hamnade dagen på gårdagens datum. nu() och stampel(d) byggs nu av getHours().",
+      "datetime('now') i SQLite är också alltid UTC, och det är standardvärdet för ett sextiotal kolumner i schema.sql. Standardvärdet står i tabellens CREATE TABLE och går inte att ändra utan att bygga om tabellen - sextio tabeller i en databas som är i drift är fel pris för en timme. spara() fyller i de kolumnerna själv i stället, lästa ur PRAGMA table_info, så att standardvärdet aldrig behöver falla ut. Nya och gamla databaser får samma sak utan migrering, och en uttrycklig tid i anropet vinner alltid: historik ska gå att skriva in.",
+      "Jämförelser i SQL räknar mot date('now','localtime') av samma skäl. En lokal stämpel mot UTC:s nu flyttar gränsen en timme, och vid midnatt ett helt dygn: \"dagens order\" blev gårdagens mellan 00:00 och 01:00.",
+      "Undantagen står kvar med en förklaring i koden. Sessionens giltig_t är en ISO-sträng i UTC som jämförs mot datetime('now'), också UTC: paret är internt konsekvent och syns aldrig. /halsa svarar med en riktig ISO-stämpel, för den läses av driftverktyg. Datumräkning som sker helt i UTC rör aldrig \"nu\" och är oberörd.",
+      "Ett namnkrock fångades på vägen: vader.mjs och vaderstation.mjs har egna lokala nu-variabler som är datum, så importen hade skuggats. Där används stampel() på samma tidpunkt som resten av prognosen räknas på.",
+      "Verifierat: 390 tester (5 nya, varav tre mot en riktig databas), fröet bygger en hel databas med lokala stämplar, och en server mot en kopia av driftdatabasen skrev 09:04:50 när väggklockan var 09:04 och UTC 08:04. Tre klientbyggen. Driftdatabasen är orörd."
+    ],
+    "filer": 32
+  },
+  {
+    "id": "a98e97c",
+    "datum": "2026-12-19",
+    "typ": "rattning",
+    "omrade": "Jour",
+    "rubrik": "Jourschemat gick inte att prova, och inte att lägga",
+    "stycken": [
+      "Tre fel stod i vägen för ett jourschema som faktiskt går att använda.",
+      "Provkontona hade inget telefonnummer. kravNummer() vägrar ett jourpass utan nummer, med rätta - ett namn utan nummer går inte att ringa - men det gjorde att jourschemat inte gick att prova med de konton som finns till för att prova med. De bär nu kontrollnumret, som redan står öppet i provrutan.",
+      "Täckningsregeln kom till med fröet, och fröet körs bara på en tom databas. En klubb som redan var igång hade alltså ingen regel, och utan regel läggs inget schema ut hur många gånger man än startar om. sakerstallJour() skriver in standardperiod() när ingen regel finns: 15 november-31 januari för den vinter man står i, synlig och ändringsbar under Täckning. Perioden räknas ur månad och dag och inte ur två datum i koden, för två datum hade åldrats tyst och lagt schemat i en vinter som varit.",
+      "Tiden lästes med toISOString(), som ligger en timme fel i svensk vintertid och två på sommaren. Passet började 06:45 när klockan var 07:45, och en omstart halv ett på natten hade lagt hela dygnet på gårdagens datum. Nu nuText(), som resten av jouren.",
+      "Verifierat mot en kopia av driftdatabasen: 43 pass läggs ut vid uppstart, noll hål och noll krockar, knappen läser schemat i stället för reservnumret, ett dygn går att lämna över till ett annat konto, och en rotation med tre personer får ett dygn var. 385 tester (2 nya), tre klientbyggen. Driftdatabasen är orörd - allt kördes mot kopior."
+    ],
+    "filer": 6
+  },
+  {
+    "id": "f185027",
+    "datum": "2026-12-17",
+    "typ": "nyhet",
+    "omrade": "Jour",
+    "rubrik": "Ett jourschema, och en regel för när det ska finnas",
+    "stycken": [
+      "Jouren fanns men var tom: ingen rotation utlagd, inget stående nummer, ingen utpekad ägare. Jourknappen i ronden hade inget att visa.",
+      "Schemat går nu ett dygn i taget med överlämning 08:00 – dygnet runt medan snön läggs, dagtid 08:00–20:00 däremellan. Ett dygn i taget för att ett enskilt dygn ska gå att lämna över till någon annan med en ändring.",
+      "Täckningsregeln finns för att \"hål i schemat\" ska betyda något. Utan den är varje natt i mars ett hål, adminsidan visar hundratals rader som inte är fel, och ett schema som alltid larmar är ett schema ingen läser. tackning() slår ihop produktionsdygnen till en obruten sträcka – det är vad \"dygnet runt\" betyder, och tre rader hade sagt något annat. luckor() utan regel beter sig som förut.",
+      "Schemat ägs av anläggningsansvarig, eller av den som fått uppdraget jouransvarig. Uppdraget finns för att ansvaret ska gå att lämna över till en namngiven person utan att göra hen till anläggningsansvarig för allt annat. Backansvarig läser schemat men lägger det inte: ett jourpass är ett åtagande för en annan människas natt. Läsningen står kvar på medlem – den som står i backen klockan två ska inte behöva en roll för att få veta vem hen får väcka.",
+      "Vem som faktiskt går jouren kommer ur miljön, inte ur fröfilen. Repot är publikt, och ett riktigt namn och mobilnummer som skrivs i kod ligger kvar i git-historiken även efter att det tagits bort. HAK_JOURNAMN och HAK_JOURNUMMER står i drift/hak.env. Saknas de händer ingenting alls: en utvecklingsmiljö ska inte kunna få en riktig människas nummer av misstag, och en jourknapp utan nummer säger det rakt ut i stället för att ringa fel.",
+      "Verifierat mot en kopia av driftdatabasen med testnummer: 73 pass lades ut över produktionsperioden och fyra veckor efter, jourknappen i ronden visar namn och nummer, joursidan säger \"Dygnet runt 15 nov – 31 jan\" och visar inga hål, anläggningsansvarig ser alla fyra knapparna och backansvarig ingen men läser ändå vem som har jour. 383 tester, tre klientbyggen, inga konsolfel. Inget personuppgiftsspår i det som committas."
+    ],
+    "filer": 8
+  },
+  {
+    "id": "6991278",
+    "datum": "2026-12-14",
+    "typ": "nyhet",
+    "omrade": "Checklistor",
+    "rubrik": "Ljudet går som ljud, och skickar sig självt",
+    "stycken": [
+      "Mobilen base64-kodade inspelningen till en data-URL och packade den i JSON. Det gör begäran en tredjedel större över ett mobilnät i backen, lägger en kodning och en avkodning i vägen, och gav felmeddelandet \"Ljudet måste skickas som data-URL\" till någon som bara tryckte på en knapp.",
+      "Nu går bytes rakt in på POST /api/snorond/ljud med content-type audio/webm, på disk, och vidare till Whisper. Data-URL-vägen står kvar för idélådan och driftjournalen – de ska inte skrivas om för den här knappens skull – och båda vägarna möts i taEmotRond(), så jourfrågan, utkastet och den obekräftade driftposten fungerar likadant oavsett hur ljudet kom in.",
+      "Och inspelningen skickas av sig själv när man stoppar. Knappen \"Skicka inspelningen\" är borta: ett steg som bara kan glömmas bort, när man redan sagt det man ville säga. Tappar täckningen går ronden i kön som förut, då med en data-URL – localStorage rymmer text, inte en Blob.",
+      "Mindre lullull i ronden: timraden är ett tal per timme i stället för tre tal och en stapel, och granskningens ingress är tre ord. Trenden står i prognosmeningarna ovanför och kurvorna ligger ett tryck bort.",
+      "Verifierat i riktig webbläsare mot husets STT-router: tryck på stopp och begäran går av sig själv som audio/webm, utan en knapp till. Routern gav tomt transkript på testtonen – ljudet sparades, ronden finns, och fälten står tomma att fylla i, precis som det är tänkt när avskriften inte bär. 372 tester, tre klientbyggen, inga konsolfel."
+    ],
+    "filer": 8
+  },
+  {
+    "id": "b0938b7",
+    "datum": "2026-12-14",
+    "typ": "nyhet",
+    "omrade": "Checklistor",
+    "rubrik": "Prognosen i fyra meningar, och ett konto som bara lägger snö",
+    "stycken": [
+      "Ronden visade siffror men sa ingenting. Nu står prognosen i ord, ur ett snöläggningsperspektiv: håller det och hur länge, åt vilket håll det går, och om något är på väg som gör att man ska passa upp.",
+      "En front är en uppgång på 2,5 grader inom tre timmar – en långsam uppgång över en hel natt är ingen front och sägs inte som en. Vinden sägs när den vrider 70 grader eller mer: nordlig ger torr kall luft, sydlig mildare och fuktigare. Det står som \"oftast\", aldrig som ett löfte, och en vind som wobblar kring norr har inte vridit. Nederbörd när det faller något som märks. Och skiljer YR och SMHI mer än en och en halv grad sägs det – ett medelvärde som döljer att källorna är oense är sämre än ingen siffra.",
+      "Graferna bakom \"YR och SMHI, timme för timme\" ritar varje källa för sig, på samma skala. Med var sin skala ser två kurvor likadana ut hur långt isär de än ligger, och då hade texten under dem varit en lögn.",
+      "Autorond är nu ett konto med fokus: bara ronden. Ingen flikrad, ingen plånbok, inga utlägg, ingen väg till backsystemet. Den som loggar in där ska hålla på med snöläggning, inte lämna kvitton.",
+      "Och tätare: mindre luft mellan korten och i listraderna. Tryckytorna rörde jag inte – under 44 px träffar man inte med vantar på.",
+      "Verifierat i riktig webbläsare mot en kopia av driftdatabasen: ingen flikrad på Autorond, fyra prognosmeningar på skärmen, två grafer i arket, inga kvitton att nå. 369 tester, tre klientbyggen, inga konsolfel."
+    ],
+    "filer": 11
+  },
+  {
+    "id": "e34a611",
+    "datum": "2026-12-14",
+    "typ": "nyhet",
+    "omrade": "Dokumentation",
+    "rubrik": "Ronden är tre saker och två val",
+    "stycken": [
+      "Rondskärmen hade blivit en sida: läget, positionen, förra ronden, en lista över vad man ska säga, mikrofonen, en genväg, ett skrivfält och en hjälptext. Allt var sant, och tillsammans var det oläsligt klockan tre på natten med vantar på.",
+      "Nu tre saker och inget mer. Öppna avvikelser överst i rött, allvarligast först och bara två – fler blir en vägg man slutar läsa. Temperaturen stor, med en mening om hur länge den håller och sex timmar framåt som staplar. Och två val: spela in ronden, eller inga avvikelser.",
+      "Resten ligger bakom Mera: skriva i stället för att tala, vad ronden ska innehålla, förra rondens siffror och var prognosen gäller. Allt behövs ibland; inget behövs varje gång, och varannan timme hela natten är \"ibland\" sällan.",
+      "Fönsterlistan är borta från skärmen men inte ur systemet – siffrorna finns kvar i /api/snorond/lage och kokas här ner till meningen om hur länge det håller.",
+      "Verifierat i riktig webbläsare: skärmen rymmer avvikelser, temperatur och båda valen utan att man drar, Mera öppnar och stänger, och \"inga avvikelser\" går hela vägen till granskningen. 360 tester, tre klientbyggen, inga konsolfel."
+    ],
+    "filer": 3
+  },
+  {
+    "id": "e9c81d5",
+    "datum": "2026-12-14",
+    "typ": "nyhet",
+    "omrade": "Dokumentation",
+    "rubrik": "En telefon ska möta appen, inte hemsidan",
+    "stycken": [
+      "Den som öppnade hak.nattviken.com i telefonen fick backsystemet: bred meny, tabeller och en sida man nyper och drar i. Mobilappen fanns redan under /mobil/, men ingen hittade dit.",
+      "Nu flyttas en telefon från roten till appen innan något hunnit ritas. Bara roten – en länk till /jour visar fortfarande /jour. Bara telefoner – grovt pekdon och smal skärm, inte ett smalt fönster på en laptop. Och den som vill ha backsystemet ändå får behålla det valet med ?stor=1.",
+      "Erbjudandet att lägga appen på hemskärmen står nu på inloggningsskärmen, där den som öppnar en länk i en chatt faktiskt landar, i stället för bara inne på kontosidan dit ingen som är ny går.",
+      "Inloggningen är tätare och ryms på en skärm: fyra provinloggningar i två spalter i stället för fyra rader, mindre logotyp, och användarnamnet syns på den man valt i stället för på alla fyra. Luften mellan korten i appen krympte också – tryckytorna inuti dem gjorde det inte.",
+      "Verifierat i riktig webbläsare: telefon på / hamnar i appen, ?stor=1 står kvar och minns valet, ?app=1 tar tillbaka, /jour kapas inte, dator flyttas inte, installraden syns och går att vifta bort för gott. 360 tester, tre klientbyggen, inga konsolfel."
+    ],
+    "filer": 5
+  },
+  {
+    "id": "f04c71e",
+    "datum": "2026-12-14",
+    "typ": "nyhet",
+    "omrade": "Checklistor",
+    "rubrik": "Jouren står på knappen, och ronden säger vad den vill ha",
+    "stycken": [
+      "Jourknappen var tyst tills man tryckte. Nu bär den svaret på framsidan: det står JOUR, och under det namnet och numret på den som har jour just nu. Håll inne, så går samtalet. Ett kort tryck öppnar detaljerna i stället – de andra numren, nästa pass och vad som står på det.",
+      "Rondskärmen är ordnad efter vad man behöver veta. Öppna avvikelser står överst i rött, allvarligast först: den som går vallen ska slippa rapportera samma sak en gång till, och slippa upptäcka en känd säkerhetsrisk med foten. Sedan läget med snöläggningsfönstren – inte bara när det vänder härnäst, utan hur länge fönstret räcker och hur kallt det blir i det. Ett fönster på fyrtio minuter är inte värt att dra igång för; ett på sex timmar är natten. Ett fönster som räcker prognosen ut får ingen påhittad sluttid.",
+      "Sist före mikrofonen står förra rondens värden och en lista över vad ronden ska innehålla. Står det inte någonstans blir ronden det den som går just den natten råkar komma på.",
+      "Verifierat: 360 tester, tre klientbyggen, och i riktig webbläsare mot en kopia av driftdatabasen – kort tryck öppnar arket utan att ringa, håll ringer tel:0701001444 utan att öppna arket, inga konsolfel."
+    ],
+    "filer": 7
+  },
+  {
+    "id": "45f47bb",
+    "datum": "2026-12-14",
+    "typ": "nyhet",
+    "omrade": "Jour",
+    "rubrik": "Numret man ringer klockan två på natten",
+    "stycken": [
+      "Jouren fanns ingenstans i Backis. Den som stod vid en trasig pump mitt i natten fick leta i en Messenger-tråd efter vems vecka det var.",
+      "Nu finns ett jourschema, och en knapp som visar vem som har jour och vilket numret är. Knappen ringer inte – den visar. Samtalet startar först när man trycker på numret, och knappen måste hållas inne 700 ms, så att en ficka inte väcker någon klockan tre.",
+      "Tre regler håller logiken ärlig: reserven är inte jour och presenteras aldrig som det, ett namn utan nummer är inget svar, och tiderna jämförs som text så att inget nattpass kan flyttas till fel dygn.",
+      "Säger man \"ring jour\" i ronden kommer numret fram i stället för ett utkast. Sägs det mitt i en rond skrivs ronden ändå – det man berättat kastas inte.",
+      "Autorond är en ny provinloggning som landar rakt i snöläggningsronden. Mobilappen kan nu följa en startsida, vilket bara webben kunde förut.",
+      "Verifierat: 355 tester, tre klientbyggen, och hela vägen i riktig webbläsare mot en kopia av driftdatabasen – kort tryck öppnar ingenting, håll öppnar arket, \"ring jour\" skapar ingen rond, inga konsolfel."
+    ],
+    "filer": 18
+  },
+  {
+    "id": "42a7890",
+    "datum": "2026-12-14",
+    "typ": "nyhet",
+    "omrade": "Checklistor",
+    "rubrik": "Ronden sägs med två ord när ingenting hänt",
+    "stycken": [
+      "Snöläggningsronden går att lämna med rösten: temperatur, fukt, tryck och flöde, vad som ändrats på vilken kanon, och vad som avviker. Har ingenting hänt räcker \"inga avvikelser\" – då står driftvärdena kvar från förra ronden.",
+      "Siffrorna läses i kod, inte av modellen. server/snorond.mjs är ren och testbar, läser tal med enhet åt båda hållen, och tolkar aldrig till: ett tryck i bar utan att det sägs om det är vattnet eller luften blir en fråga till människan, inte ett värde. Orimliga tal kastas, de justeras aldrig.",
+      "Vädret kopieras aldrig framåt. Temperaturen står inte kvar för att ingen rört den. Det som kopieras märks i matning.kopierat med raden det kom ifrån, så att journalen inte kan se ut som om någon mätt om.",
+      "Prognosen frågas för där telefonen är, när den är i närheten av backen – annars för backens mittpunkt, med skälet utskrivet. Koordinaten rundas till fyra decimaler innan den lämnar huset. nastaOmslag() svarar på frågan man har klockan två på natten: håller det här, eller slår det om, och när.",
+      "Ljudet lämnar aldrig maskinen. STT-adressen pekade på fel port – det tog också idélådan och driftjournalens talväg med sig.",
+      "Standardsökvägen till databasen läses nu vid första användningen i stället för vid import, så att ett test som sätter HAK_DB efter sina importer inte kan öppna driften.",
+      "Verifierat: 326 tester, tre klientbyggen, och hela vägen i webbläsaren – talad rond genom whisper, avvikelse kopplad till rätt lans, ärende skapat, och \"inga avvikelser\" som kopierar tryck och flöde men inte vädret."
+    ],
+    "filer": 15
+  },
+  {
+    "id": "a1f2f0d",
+    "datum": "2026-12-05",
+    "typ": "nyhet",
+    "omrade": "Snöläggning",
+    "rubrik": "Givarna säger vad backen mäter, och kartan säger var de står",
+    "stycken": [
+      "Sensorintaget går hela vägen fram: feeder- och vader-servrarnas givare läses live, räknas om till våttemperatur med appens egen formel och hamnar i snöläggningens vy bredvid prognosen.",
+      "Tre regler bär det, och alla tre finns för att en felaktig temperatur är farligare än ingen temperatur:",
+      "ROLL. En enhet blir backens temperatur först när en människa registrerat den som det. En nyupptäckt enhet är alltid `referens`, även om anroparen ber om annat. Utan den spärren hade givaren drygt en mil bort kunnat styra klartecknet bara genom att finnas i feeder.",
+      "ÅLDER. Mätvärdet har en egen färskhetsfrist, räknad på MÄTVÄRDET och inte på enhetens senaste livstecken. Skillnaden är verklig: en av klubbens enheter har hört av sig i sex veckor efter att dess temperaturgivare slutade svara.",
+      "REDOVISAD BORTSORTERING. Allt som inte räknas med kommer tillbaka med skäl. En sida som visar noll mätpunkter utan att säga varför får ingen att lita på systemet.",
+      "Klartecknet räknas på medelvärdet av de givare som räknas, inte på den kallaste — annars ser hela backen klar ut så fort toppen kryper under gränsen.",
+      "Kartan ritas själv, utan bibliotek, och brickorna går genom Backis egen server: en bricka hämtad direkt ur webbläsaren berättar för en tredje part vilken medlem som tittar på vad. Cachade på disk fungerar kartan också när nätet i backen är trögt, och lasten på OSM blir en hämtning per bricka. Gränserna på zoom och område är inte pynt — utan dem är adressen en öppen kartproxy på någon annans bekostnad.",
+      "Gradienten och marktemperaturen räknas numera på ETT ställe för båda källorna. De fanns i två kopior, och två kopior av en räkning som styr var man ska börja snölägga säger förr eller senare olika.",
+      "Två saker på vägen: anropen går till tjänsterna direkt i stället för ut genom Caddys grind och tillbaka, som gav 401 fast tjänsterna var friska. Och `data/` i .gitignore svalde även tests/data/, så testsviten gick inte att köra från en ren klon — fyra testfiler läser fixturer därifrån."
+    ],
+    "filer": 31
+  },
+  {
+    "id": "c5bcb0b",
+    "datum": "2026-11-23",
+    "typ": "nyhet",
+    "omrade": "Backis",
+    "rubrik": "Bort med en säkerhetskopia som bar en nyckel",
+    "stycken": [
+      "drift/hak.env.bak-20261025-1424 låg spårad i repot med LiteLLM-nyckeln i klartext. Den slank förbi .gitignore, som bara matchade det exakta namnet drift/hak.env – inte redigerarens säkerhetskopia av den.",
+      "Regeln täcker nu hela familjen: drift/*.env, drift/*.env.* och *.bak*.",
+      "Filen finns kvar i historiken tills den rensas separat."
+    ],
+    "filer": 1
+  },
+  {
+    "id": "8e653b6",
+    "datum": "2026-11-02",
+    "typ": "nyhet",
+    "omrade": "Backis",
+    "rubrik": "Filmen som visar kopian bredvid originalet",
+    "stycken": [
+      "Tio rutor, varje ruta två telefonbilder ur samma telefon, tagna direkt efter varandra: startskärm, plus Ny, arbetsställe, enhet, enhetsvyn, välj typ av kontroll, mellansidan, och ronden.",
+      "film/par.py komponerar paret till en färdig filmruta. Måtten är bygg.pys inre yta, så rutan hamnar i filmen utan att skalas om – en nedskalning kostar läsbarhet i just den film där två skärmar ska jämföras.",
+      "Det är inte en rundvandring utan ett bevis. Den som undrar om kopian verkligen är en kopia ska slippa ta det på någons ord."
+    ],
+    "filer": 1
+  },
+  {
+    "id": "0efb1b0",
+    "datum": "2026-11-02",
+    "typ": "nyhet",
+    "omrade": "Checklistor",
+    "rubrik": "Kontrollkortets namn bryts inte längre mitt i ordet",
+    "stycken": [
+      "`overflow-wrap: anywhere` lät flexboxen räkna minsta bredd som ett tecken, och då delades \"Månadskontroll\" mitt itu fast det fanns gott om plats. `break-word` bryter bara ett ord som faktiskt inte får plats.",
+      "Syntes först när kopian stod bredvid originalet i samma bild."
+    ],
+    "filer": 1
+  },
+  {
+    "id": "f332af9",
+    "datum": "2026-11-02",
+    "typ": "sakerhet",
+    "omrade": "Backis",
+    "rubrik": "Checklistorna avlästa, inte gissade",
+    "stycken": [
+      "Jag läste av tre av klubbens listor punkt för punkt i förlagan och rättade det jag haft fel om. Gissningarna var inte i närheten:",
+      "Veckokontroll    7 gissade punkter  →  15 riktiga Månadskontroll   6 gissade punkter  →  17 riktiga",
+      "Månadskontrollen handlar om master, fundament, linhjul, drivlina och bromsar – inte om det jag skrev. Veckokontrollen har ingen drifttimmarpunkt; den hade jag hittat på.",
+      "De fem listor jag aldrig hann läsa är borttagna ur klubblistor.mjs och avstängda i databasen: Kontroll av master, Medbringare, Smörj och kontrollschema vändhjul, Underhållsschema drivstation, Linklämmorflytt. Att öppna var och en betyder att starta och kasta en kontroll i klubbens skarpa system, och en checklista som påstår sig vara deras men inte är det är sämre än ingen alls. De läggs till när någon läst dem.",
+      "Min egen korta \"Lift – före öppning\" är också avstängd. Den dubblerade Daglig uppstartskontroll, och av de två är klubbens den riktiga.",
+      "Avstängda, inte raderade: en avstängd mall går att läsa i efterhand, en raderad tar historiken med sig. Punkter jag själv hittat på och som ingen svarat på är däremot borta helt."
+    ],
+    "filer": 1
+  },
+  {
+    "id": "a682899",
+    "datum": "2026-11-02",
+    "typ": "nyhet",
+    "omrade": "Checklistor",
+    "rubrik": "Klubbens egna checklistor, avlästa ur förlagan",
+    "stycken": [
+      "Ronderna var inte lika, och det var inte en layoutfråga. Backis hade mina korta listor; klubben har nio egna på liften, och den dagliga uppstartskontrollen frågar efter saker Backis inte kunde svara på.",
+      "Tre nya sorters punkt:",
+      "val    ett av några fasta alternativ – \"Väder\" öppnar en lista varde  med flagga: punktens värde ÄR maskinens mätarställning, och för drifttimmarna framåt när ronden sparas text   vem som är i tjänst, vem som signerar",
+      "En punkt som samlar in ett värde har ingen avvikelseknapp. Väder är varken godkänt eller underkänt, och förlagan visar bara den gröna knappen där.",
+      "Obligatoriska punkter bär röd asterisk. Foten heter Pausa och Slutför – \"Avbryt\" sa fel sak, den som blir avbruten mitt i vill inte slänga det som är gjort.",
+      "Varje punkt visar nu också vad som svarades förra gången. Den som anger drifttimmar vill veta vad som stod sist, och den som skriver väder vill se att det var mulet i går. Siffrorna följer med ned i ronden när den startas, så de finns kvar utan täckning.",
+      "Listorna står i server/klubblistor.mjs med punkterna ordagrant som de står i förlagan. Den som gjort ronden i tio år läser rubriken, inte meningen – skrivs den om börjar inlärningen om. scripts/klubblistor.mjs lägger in dem, fyller på det som saknas och rör aldrig en punkt någon lagt till själv."
+    ],
+    "filer": 9
+  },
+  {
+    "id": "8fe5128",
+    "datum": "2026-11-02",
+    "typ": "nyhet",
+    "omrade": "Checklistor",
+    "rubrik": "Kontrollkortet håller på 360 pixlar",
+    "stycken": [
+      "En OnePlus Nord 2 ger 360 CSS-pixlar i bredd mot Pixelns 384, och där tryckte en checklista med långt namn ut dubbelpilen utanför kortet. Namnkolumnen vägrade krympa: `flex: 1` räcker inte, en flexkolumn krymper inte under sitt längsta ord utan `min-width: 0`. Stjärn- och pilcellerna är också några pixlar smalare.",
+      "Resten av vyn kontrollerad på samma bredd – inget vågrätt spill någonstans."
+    ],
+    "filer": 1
+  },
+  {
+    "id": "0511696",
+    "datum": "2026-11-02",
+    "typ": "nyhet",
+    "omrade": "Checklistor",
+    "rubrik": "Ronden får förlagans form, i båda klienterna",
+    "stycken": [
+      "Alla punkter i en rullande lista med en utfälld, och två färgblock som svar: gult med utropstecken för avvikelse, grönt med bock för godkänt. Lägena heter Standard och Fullskärmsläge, och standard är listan.",
+      "Bytet gäller båda klienterna. Ronden är en och samma kod, och två former hade betytt två att hålla i takt.",
+      "Det Backis har och förlagan inte har står kvar, för det bär regler klubben beslutat: säkerhetskritiska punkter går inte att hoppa över, obesvarade obligatoriska kräver en motivering, framstegsraden räknar.",
+      "dragit på sig förut. Det kräver `arende.punkt_id` – körningen räckte inte. Siffrorna följer med ned i ronden när den startas, så de finns kvar utan täckning.",
+      "Avslutsfrågan är förlagans: \"Du lämnar nu kontrollen. Vill du lämna den som pågående?\" med Ta bort eller Ja. Att lämna en halvgjord rond är två olika saker och appen ska inte gissa vilket.",
+      "Temat sätts med appens eget data-tema='ljust' i kontrollvyn i stället för att skriva över variablerna utifrån. Utan det blev ronden mörk på en telefon i mörkt läge medan allt runt den var ljust – samma rond, två teman, i samma app."
+    ],
+    "filer": 10
+  },
+  {
+    "id": "b64774d",
+    "datum": "2026-11-01",
+    "typ": "nyhet",
+    "omrade": "Checklistor",
+    "rubrik": "Kopian jämförd skärm mot skärm med förlagan, sida för sida",
+    "stycken": [
+      "Originalet i telefonen och kopian i samma telefon, fotade i par och ställda bredvid varandra. Det som skilde är rättat:",
+      "Toppen är vit på startskärmen och grå på en sida, och bär klubbens hela logotyp med ordmärket. Statusraden är vit, inte grön – theme_color målade telefonens egen rad. Heron har djupare välvning och tätare mönster, korten är högre med normalviktig etikett och utan sifferbricka.",
+      "Enhetens piller har ikonen i en egen cirkel, rubriken har statusprick, avdelningarna är normalviktiga och en tom räknare är grå och inert. Kontrolleravdelningen är borttagen: förlagan har bara avvikelser och vätskor där, och kontrollerna nås via + Ny.",
+      "Avvikelselistans kort bär numret ensamt överst och kategori plus senast ändrat i foten – tidslinjens kort har datumet uppe och prioritet nere. Två kortformer för samma ärende, som i förlagan, och av skäl: i listan letar man vad och var, i tidslinjen när.",
+      "Väljarna har stjärnor, centrerade grå gruppband och ritade pilar.",
+      "Ny skärm: \"Utför kontroll\" mellan listan och ronden. Pilen startar inte längre direkt. Mellansidan säger hur många öppna avvikelser enheten har innan man börjar bocka av – den som ska kontrollera en lift bör veta att det redan finns tre fel anmälda på den.",
+      "En fjärde klassnamnskrock hittad och rättad: appens .sida är en flexspalt, och mitt `kv-topp sida` radade sidhuvudets tre knappar på höjden. Nu finns ett test som läser kontrollvyns klassnamn mot appens och faller när ett oprefixat namn krockar. Det fångade .svag direkt – en latent mörkerbugg av samma sort."
+    ],
+    "filer": 15
+  },
+  {
+    "id": "a8a96cb",
+    "datum": "2026-11-01",
+    "typ": "nyhet",
+    "omrade": "Checklistor",
+    "rubrik": "Checklistornas schema: dagar, drifttimmar och fönstret mellan dem",
+    "stycken": [
+      "Kontrollvyn jämförd skärm för skärm mot den riktiga appen i klubbens telefon, och de ställen där jag gissat är utbytta mot det som står där.",
+      "Störst var \"Välj typ av kontroll\". Den visar inte bara namn utan *när* kontrollen förfaller, och det kräver ett schema Backis inte hade. Nu finns tre sorter: rytmen som förr, N dagar efter senast utförd, och N drifttimmar efter mätaren vid senaste. `fonster_dagar` är fristen efter förfallodagen – skillnaden mellan *utför om* och *utför inom*.",
+      "Nollpunkten för ett timschema är `start_timmar`, inte maskinens timmar i dag: en gräns som flyttar med mätaren nås aldrig, och noll gör varje gammal lift sjutusen timmar försenad vid uppstart. Saknas nollpunkt står kontrollen som *ingen gjord* utan nedräkning. Körningen sparar mätarställningen vid avslut; det är den nästa intervall räknar från.",
+      "En bugg på vägen: `lage()` tittar 21 dagar bakåt, vilket gjorde att en kvartalskontroll utförd för hundra dagar sedan såg ut att aldrig ha gjorts. `kontrolltyper()` slår nu upp senaste körningen utan tidsgräns.",
+      "Jonas sätter schemat i checklisteditorn, och det slår igenom i både ronden och kontrollvyn. Ett test håller fast den kedjan.",
+      "Resten av jämförelsen: enhetsvyns \"+ Ny\" är ett ark och inte en sida, väljarna har stjärnor och centrerade grå gruppband, korten i kontrollistan har stjärna, namn och dubbelpil med ett grått fotfält, och en kontroll vars tid inte är inne är grå och saknar pil."
+    ],
+    "filer": 14
+  },
+  {
+    "id": "4ef8b6c",
+    "datum": "2026-11-01",
+    "typ": "rattning",
+    "omrade": "Checklistor",
+    "rubrik": "Backis: nytt namn, kontrollvyn, och klubblivet runt backen",
+    "stycken": [
+      "Ett helt arbetspass i ett svep. Det hänger ihop i registren – moduler.mjs, moduldata.mjs, schema.sql och index.mjs rörs av nästan varje del – så det går inte att dela utan att lämna commits som inte bygger. Trädet som helhet är verifierat: 221 tester och tre klienter.",
+      "HAK Backe heter nu **Backis** och svarar på fyra värdnamn.",
+      "**Kontrollvyn** (web/mobil/src/kontroll/, server/api/kontroll.mjs) är en andra navigation över samma data, formad som kontrollsystemet klubben kommer ifrån. Formen är avstämd sida för sida mot den riktiga appen på klubbens egen telefon – de ställen där jag gissade först blev fel och är utbytta mot det som faktiskt står på skärmen: ljust mönstrat hero i stället för grönt, enhetens två piller och utfällbara räknare, avvikelsekortens nummerrad och prioritetschip.",
+      "Vyn är installerbar som app. Manifestet skrivs per värdnamn, så den heter klubbens namn på hemskärmen och startar i rätt vy; servicearbetaren serveras i två scope och hämtar sidan från nätet men tillgångarna ur cachen. Inloggningen är telefonnummer och pinkod i ett maskerat textfält – inte ett type=password, för då varnar webbläsarens lösenordshanterare för koden varje gång. Sessionen är en säsong och glider framåt.",
+      "**Arbetsställen, påfyllningar och besiktningar** (server/api/arbetsstalle.mjs): tankningens mätarställning uppdaterar maskinens drifttimmar, och det är drifttimmarna serviceplanerna räknar på.",
+      "**Klubblivet**: utlägg, medlemsplånbok, läger och tävling, samåkning.",
+      "**Projektsidan** (server/api/projekt.mjs) för medlemmar som inte är insatta: en film per del, idéer som talas in, och pdf till styrelsen.",
+      "**Provinloggningar** så att någon kan öppna systemet utan konto, och en **hjälpsida** med genomgångsfilmerna.",
+      "Checklistorna är kortade till det som avgör om backen får öppna, och pistmaskinen har fått den startkontroll den saknade.",
+      "Tre buggar av samma sort är rättade och dokumenterade: kontrollvyn delar stilmall med mobilappen, och appen äger korta klassnamn som .post, .topp och .stor. Generiska namn i vyn måste vara kv-prefixade."
+    ],
+    "filer": 101
+  },
+  {
+    "id": "474a7c5",
+    "datum": "2026-10-31",
+    "typ": "nyhet",
+    "omrade": "Backis",
+    "rubrik": "Tillträden: grupperna som ger medlemmar åtkomst",
+    "stycken": [
+      "Rutterna heter /api/tilltrade, för /api/forening/grupper är redan träningsgrupperna. Koden håller två regler, inte bara dokumentationen: behörigheten behorighetsstyrning krävs, och ingen kan dela ut mer än hen själv har."
+    ],
+    "filer": 1
+  },
+  {
+    "id": "0369561",
+    "datum": "2026-10-31",
+    "typ": "nyhet",
+    "omrade": "Behörigheter",
+    "rubrik": "Tillträden: grupperna som ger medlemmar åtkomst",
+    "stycken": [
+      "Rutterna heter /api/tilltrade, för /api/forening/grupper är redan träningsgrupperna. Koden håller två regler, inte bara dokumentationen: behörigheten behorighetsstyrning krävs, och ingen kan dela ut mer än hen själv har."
+    ],
+    "filer": 14
+  },
+  {
+    "id": "cbf28bb",
+    "datum": "2026-10-27",
+    "typ": "nyhet",
+    "omrade": "Dokumentation",
+    "rubrik": "Klubbens riktiga logotyp, och färgerna mätta ur den",
+    "stycken": [
+      "Märket var en ritning på fri hand efter klubbemblemet, och grönan var tagen ur en skärmdump av hemsidan. Nu är båda hämtade ur källan.",
+      "- Logotypen spårad ur HAK-alpina.png till SVG-banor. En PNG hade blivit grynig i appikonen och låst vid en färg; banorna är skarpa i alla storlekar och går att färga om efter temat. Spårningen stämmer mot originalet med 5,9 % RMSE, vilket är kantutjämning och inte form. - Marke är skölden; Logotyp är skölden plus ordmärket \"HÄRNÖSANDS alpina\" och används på inloggningen, där det finns plats att visa vem föreningen är. - Källan och verktyget ligger i docs/logotyp/, så att spårningen går att göra om när klubbens vektorfil dyker upp.",
+      "Färgerna är mätta ur logotypen, inte gissade: #86bf58. De andra tonerna är härledda ur den – samma nyans och mättnad, bara olika ljushet – och sedan kontrastmätta. --klubb 5,03:1 mot vitt, --klubb-djup 7,00:1, och i mörkt läge bär logotypgrönan sig själv mot ytan med 7,9:1. Temafärg, appikoner och föreningsprofilens standardvärden följer med.",
+      "Tre saker som följde av att logotypen är enfärgad: - --marke-fond finns inte längre. Den gamla ritningen hade en sköld att fylla och en figur att färga; den riktiga har en färg. Varje användning har fått rätt ton mot sin bakgrund – vitt på grön list, grönt på ljus. - Listerna låste både bredd och höjd på ett märke som är högre än brett, så skölden pressades ihop. Nu låses höjden och bredden följer. - Servicearbetarens cache höjdes till v2, annars sitter telefonerna kvar på de gamla ikonerna.",
+      "168 tester."
+    ],
+    "filer": 22
+  },
+  {
+    "id": "69aeeda",
+    "datum": "2026-10-26",
+    "typ": "rattning",
+    "omrade": "Provning",
+    "rubrik": "Medlemmens vy: en sak i taget",
+    "stycken": [
+      "Appen öppnade i en lista över alla checklistor. För den som bara ska gå sitt pass var det fel sak först, och fem flikar till vid sidan av.",
+      "Nu avgör läget vad som står överst:",
+      "på pass → strax före → obesvarad fråga → saknade timmar → nästa pass → lugnt",
+      "Står man på pass är det ronderna som gäller, inte en uppmaning att boka fler pass. Ronderna är de vars checklista pekar ut passets position, så en snöläggare slipper fikets öppningslista. Sju ronder med sextiotre objekt radas inte upp – varje rond är en rad med antalet kvar, och tryck leder till valet.",
+      "Har man en obesvarad fråga är det den; saknas timmar är det bokningen, med de fem närmaste passen som faktiskt saknar folk. Resten ligger under, tyst: kommande pass och egna ärenden.",
+      "Ordningen ligger i server/mitt.mjs som ren funktion med egna tester, inte i klienten. Hela sidan hämtas i ett anrop – en telefon i en skidbacke ska inte behöva fem rundturer för att veta vad användaren ska göra – och rondlistan och lediga pass räknas bara fram i de lägen där de visas.",
+      "Flikraden: fyra för en medlem, sju för den som har ansvar för backen.",
+      "Tre fel på vägen: - rondlage() skickade inte med vems rond mallen är, så kopplingen till passets position föll tyst och listan blev tom. - Pass som kräver backansvarig föreslogs åt vanliga medlemmar. Ett förslag som ger ett nej är sämre än inget förslag. - Det gröna kortet hade --pa-klubb på --klubb, vilket är fel par: den färgen hör till den ljusa logotypgrönan. 3,33:1 blev 5,03:1 med en ny token --pa-klubb-fyll, som vänder åt rätt håll i båda temana. Samma felpar fanns på mikrofonknappen och genvägen.",
+      "168 tester."
+    ],
+    "filer": 16
+  },
+  {
+    "id": "38080e0",
+    "datum": "2026-10-26",
+    "typ": "rattning",
+    "omrade": "Underhåll",
+    "rubrik": "Innehållskarta per sida, och artikelnummer som läses ordagrant",
+    "stycken": [
+      "Ett dokument är sällan en enda sak. En servicemanual har tekniska data på sidan 2, underhåll på 5, serviceintervall på 6, reservdelslista på 8, sprängskiss på 9 och elschema på 10. Att veta det gör den användbar – man slår upp rätt sida i stället för att bläddra.",
+      "- innehallskarta() klassar varje sida och slår ihop angränsande sidor av samma sort. Regler och inte modell: rubriker är förutsägbara, och en karta som stämmer varje gång är mer värd än en som är kvick ibland. Kartan visas som klickbara sidhänvisningar in i dokumentet. - Dokumentets eget slag utökat: servicemanual, reservdelslista, sprängskiss, elschema, datablad, säkerhetsdatablad och garanti vid sidan av de gamla. Dominerar en sorts avsnitt sidorna avgör kartan vad dokumentet är – utan att någon modell behöver svara. - reservdelarUrText() läser artikelnumren ordagrant ur reservdelslistans och sprängskissens sidor. Modellen får inte återge dem alls: ett nummer som blivit en siffra fel ger fel del i lådan, och det märks först när paketet kommer. Dubbletter mot registret filtreras bort. - Allt som läses med regler finns kvar även när modellen är nere. Det var inte så förut – ett misslyckat klassificeringsanrop tog med sig både kartan och numren, fast ingetdera behöver AI.",
+      "Två fel på vägen: - \"driftstimmar\" matchade inte mönstret för serviceintervall; genitiv-s:et saknades. Sidan räknades som allmänt underhåll. - Vid lika många träffar på en sida vann det mer allmänna avsnittet. Nu vinner det mer bestämda: en sida med rubriken Serviceintervall är ett intervallschema, inte allmänt underhåll, även om båda orden står där. - Klassificeringssvaret klipptes mitt i när schemat blev för långt. Artikelnumren togs bort ur modellens uppgift, vilket både kortade svaret och gjorde numren pålitliga.",
+      "Fröets exempelmanual är nu tio sidor med alla avsnitten, så att kartan och sökningen går att prova direkt.",
+      "157 tester."
+    ],
+    "filer": 9
+  },
+  {
+    "id": "ea4eec3",
+    "datum": "2026-10-25",
+    "typ": "rattning",
+    "omrade": "Underhåll",
+    "rubrik": "Årshjul som ett hjul, stora filer, och dokument som analyserar sig själva",
+    "stycken": [
+      "Årshjulet - Ritat som ett hjul i SVG: tolv månader i en ring, varje arbete som en prick där det förfaller, färgat efter hur bråttom det är. Kritiskt underhåll får en ring om sig, högbelastningsperioder ligger som band på en egen bana ytterst, och en nål pekar på i dag. Mitten visar årets summa, eller det man pekar på. Klick på en månad filtrerar listan under. - Inget diagrambibliotek. Geometrin är tolv sektorer och en vinkel per datum, och då slipper vi ett beroende som ska underhållas i tio år.",
+      "Stora filer - Dokumentuppladdningen strömmas till disk i stället för att skickas som base64 i JSON. Base64 svällde filen med en tredjedel och hela manualen hamnade i minnet; nu passerar ingenting minnet och taket sitter i disken. Caddy släpper 300 MiB på dokumentvägen, 16 MiB på allt annat. - En för stor fil kraschade hela servern: den förstörda strömmen avgav ett fel utan lyssnare. Nu svarar den 413 och appen står kvar. - Permissions-Policy i Caddy stängde av mikrofonen – den som talrapporterna och idélådan bygger på. Mikrofon och kamera släpps nu för egen origin.",
+      "Förlopp - Uppladdningen är tre steg som alla är riktiga anrop: filen in, läsa vad dokumentet är, läsa ut servicepunkterna. Stapeln räknar uppladdningen i byte via XHR och tolkningsstegen i avklarade steg. En fil som strular rapporteras för sig och tar inte med sig de andra.",
+      "Alla dokument analyseras, och olika sorter ger olika saker - Klassificeringen ger slag, titel, tillverkare, modell, serienummer, utgåva och en sammanfattning. - utvinn() plockar sedan ut det som hör till sorten: manualer ger serviceintervall, komponenter och reservdelsnummer; protokoll ger utfört arbete, datum och anmärkningar som kan bli ärenden eller kvittera en serviceplan; intyg ger ett sista giltighetsdatum. - Uppgifter fylls i på maskinen, men bara i tomma fält. Resten föreslås och läggs in med ett tryck – registret ska spegla backen, inte en manual.",
+      "Två fel på vägen: - Kontextfönstret tog slut på den lokala modellen. Textbudgeten är krympt, och tolka() halverar texten och försöker igen i stället för att ge upp. - Gatewayens fel visades råa för användaren. begripligt() översätter dem; ingen ska behöva läsa \"cooldown_list\" för att förstå att fälten får fyllas i för hand.",
+      "Dessutom: med systemets mörka läge och appen satt på ljust blandades temablocken – ytorna blev mörka medan tokens som bara stod i mediefrågan förblev ljusa, och text försvann mot sin bakgrund. Mediefrågan är nu gardad mot ett uttryckligt ljusval.",
+      "151 tester."
+    ],
+    "filer": 15
+  },
+  {
+    "id": "e2bf10b",
+    "datum": "2026-10-25",
+    "typ": "nyhet",
+    "omrade": "Underhåll",
+    "rubrik": "Dokumentet säger själv vad det är, och bygger serviceplanen",
+    "stycken": [
+      "Uppladdningen krävde att man skrev namn, valde slag och pekade ut maskinen, och sedan tryckte på en knapp till för att läsa ut servicepunkterna. Nu gör filen det själv, i ett steg.",
+      "- klassificera() läser de första sidorna och säger vad dokumentet är: slag, titel, tillverkare, modell, utrustningstyp och en mening om innehållet. Namnfältet lämnas tomt – titeln ur dokumentets egen framsida är nästan alltid bättre än filnamnet. Faller båda bort används filnamnet. - matchaDokument() kopplar till rätt maskin, men bara när det är entydigt. Modell går före tillverkare. Tio kanoner av samma modell ger ingen koppling alls; de räknas upp i stället, för manualen gäller dem alla och kan bara hängas på en. - Servicepunkterna läses ut i samma steg, med sidnummer och citat. En punkt utan källa sparas inte – går den inte att slå upp duger den inte som underlag. Dubbletter ur samma dokument hoppas över, så att en omläsning inte fyller listan.",
+      "Allt som kommer ur läsningen är ifyllt, inte bestämt. Tolkningen sparas rå i dokument.tolkning så att det syns vad modellen faktiskt sa även efter att någon rättat uppgifterna, och punkterna ligger kvar som förslag tills de godkänts. Är AI:n avstängd fungerar uppladdningen som förut.",
+      "Efter uppladdningen visas vad läsningen kom fram till: tolkat som, kopplat till, antal sidor, och punkterna som väntar på granskning.",
+      "149 tester."
+    ],
+    "filer": 6
+  },
+  {
+    "id": "42b31c3",
+    "datum": "2026-10-25",
+    "typ": "sakerhet",
+    "omrade": "Checklistor",
+    "rubrik": "Skilj positionen i backen från maskinen som står där",
+    "stycken": [
+      "Registret blandade ihop två saker. \"Lans 4\" är en plats: vattenuttag V4, elanslutning E4, 480 meter från toppen – den flyttar sig inte. V3-lansen är en maskin som står där just nu och kan flyttas till lans 7 i morgon.",
+      "Det spelar roll för felrapporteringen, som var hela poängen. Under snöläggning är det positionen man har fel på: kopplingen läcker, slangen är trasig, elen är blöt. Men en kanon kan också gå sönder, och då följer felet kanonen.",
+      "- snoplats är platsen, utrustning är maskinen, uppstallning binder ihop dem över tid. En plats håller en maskin i taget och en maskin står på ett ställe; byten skrivs i historiken åt båda hållen. - Ärendet har både snoplats_id och utrustning_id, och formuläret tvingar fram ett val. Bara det ena sparas. Vilken maskin som stod på platsen vid tillfället räknas fram ur uppställningen och visas som sammanhang – inte som skuld. - aterkommandeFel() räknar per maskin, aterkommandePlatsfel() per position, och flaggar när samma fel återkommit med olika maskiner uppställda. Då pekar det på platsen. - Snöläggningsronden går på positionen: checklistmall.omfattning 'snoplats' med platsslag. Man går lansrad fyra; vad som står där är en annan fråga. Maskinen noteras på körningen, och mobilens kö bär positionen hela vägen. - Mätningen görs på en position och hämtar maskinen ur uppställningen, så att den som rapporterar inte behöver veta den utantill.",
+      "Fröet speglar det: tolv lanspositioner och sex fläktplatser, med fyra V3-lansar, tre Nessy, två Innosnow Cobra, tio Lenkor och de gamla fläktarna som maskiner. Nio positioner besatta, sju maskiner i reserv, och lans 4 har bytt kanon en gång så att historiken har något att visa.",
+      "Två fel på vägen: - moduler.mjs importerade checklistor.mjs som importerade moduler.mjs. Den cirkeln sprack så fort en modulfil lästes fristående. Metadatan ligger nu i moduldata.mjs, rutterna kopplas på i moduler.mjs. - Historiken gick inte att öppna: ett klick i en redigerbar cell sätter markören i fältet, inte öppnar rutan. Den fick en egen knapp. Tabellen klarar nu också val vars värde inte är det som visas – maskinkolumnen visar namn men väljer på id.",
+      "146 tester."
+    ],
+    "filer": 21
+  },
+  {
+    "id": "c2164f8",
+    "datum": "2026-10-25",
+    "typ": "nyhet",
+    "omrade": "Behörigheter",
+    "rubrik": "Teknikliften, Lilla liften, tio Lenkor och tre lansar till",
+    "stycken": [
+      "Anläggningsregistret speglar backen bättre:",
+      "- Teknikliften och Lilla liften som egna liftar med egna områden. Båda får liftronden automatiskt, eftersom checklistan hänger på utrustningstypen och inte på enskilda objekt – det var hela poängen med att binda mallar till typ. Årlig besiktning och månadskontroll av lina och block är kritiska på alla tre liftarna. - Lenko 1–10, sex i stora backen och fyra i lilla. Inlagda som fläktkanoner, med Lenko som tillverkare. - V3-lansen, Nessy Land och Innosnow Cobra som lansar, med modell och tillverkare på objektet.",
+      "Alla nya objekt har komponenter, så fel kan sättas på backventilen och inte bara på kanonen. Vattenfiltret passar nu alla tio Lenkor och brytpinnarna alla tre liftar.",
+      "Dessutom: tillverkare, modell, serienummer och drifttimmar fanns i databasen sedan driftjournalen men syntes inte i registret. Nu går de att redigera direkt i tabellen. Drifttimmar får alla rapportera – det är en avläsning, inte stamdata – men tillverkare och modell kräver backansvarig.",
+      "138 tester."
+    ],
+    "filer": 4
+  },
+  {
+    "id": "0d03b16",
+    "datum": "2026-10-25",
+    "typ": "nyhet",
+    "omrade": "Underhåll",
+    "rubrik": "Flera manualer i taget, och sökning i dem",
+    "stycken": [
+      "Uppladdningen tog en fil åt gången. Nu väljs flera på en gång och varje fil blir ett eget dokument, med namnet hämtat ur filnamnet och egen koppling till utrustning och eventuell föregångare.",
+      "Filerna skickas en och en från klienten. En bunt på tjugo megabyte i samma anrop är inget att göra en mobiluppkoppling till, och en fil som strular ska inte sänka de andra – den som misslyckas rapporteras för sig och de övriga går igenom.",
+      "Poängen med många manualer är inte att ha dem, utan att kunna slå upp saker i dem. Sökningen går igenom den utlästa texten och svarar med sidnummer och omgivande stycke, så att träffen går att hitta i pappersexemplaret också. Kortare än två tecken avvisas – en bokstav ger hela manualen som träff.",
+      "Fröet lägger in den påhittade FK-200-manualen som testerna använder, så att sökningen och tolkningen går att prova direkt. Riktiga manualer laddar Jonas upp själv.",
+      "Dessutom: filväljaren nollställs efter inläsning så att fler filer kan väljas, och då påstod webbläsarens egen text att ingen fil var vald medan tre låg i kön. Raden under säger nu vad som faktiskt ligger där.",
+      "137 tester."
+    ],
+    "filer": 7
+  },
+  {
+    "id": "21aefcf",
+    "datum": "2026-10-25",
+    "typ": "nyhet",
+    "omrade": "Underhåll",
+    "rubrik": "Etapp 2 och 3: underhåll, årshjul och snöläggningsbemanning",
+    "stycken": [
+      "Etapp 4 är utelämnad – IoT och väderstationer är ett eget projekt.",
+      "Underhåll - Serviceplaner med intervall i dagar, veckor, månader, säsong, drifttimmar eller händelse. Månader räknas som kalendermånader: var sjätte månad från 10 maj är 10 november, inte 183 dagar senare. - Timbaserade planer ger ett datum framskrivet ur drifttimmarna, märkt som uppskattat. Utan avläsning finns inget datum – inget hittas på. - Årshjulet lägger tolv månader framåt. Högbelastningsperioder flyttar ingenting av sig självt; de ger ett förslag vid sidan av. Kritiskt underhåll flyttas aldrig, och krocken visas i stället för att tystas. - Arbeten nära varandra på samma enhet föreslås samordnas. - Manualer laddas upp, texten dras ut med pdftotext sida för sida, och modellen föreslår servicepunkter – med sidnummer och citat. En punkt utan källa sparas inte. Förslag räknas inte i årshjulet, och ett osäkert intervall måste få ett värde innan planen går att godkänna: systemet räknar i dagar och kan inte arbeta med \"regelbundet\". - En ny version av en manual ersätter den gamla men raderar den aldrig, och pekar ut vilka godkända punkter som bör granskas om. - Reservdelar med artikelnummer, leverantör, lager, minnivå och åtgång. Kostnadsuppföljning per utrustning: service, delar och reparationer.",
+      "Snöläggningsbemanning - Prognosfönster → fönster någon tagit ställning till → pass → förfrågan → svar → bokning. Stegen är åtskilda med flit. - En skickad förfrågan är inte bemanning. forfragan är en egen tabell, och läget räknar \"oadresserat\" – underskott ingen ens fått frågan om. Det är den siffran som larmar. - Medlemmar anger nivå för säsongen, och om de tar natt och helg. Men önskemål går aldrig före krav: kompetens, roll, otillgänglighet och krockande pass utesluter. - Dagens bemanning hämtas ur schemat, inte ur ett eget register. Telefonnumret visas för den som ska kunna ringa. - Ser prognosen inget fönster står det varför, med kallaste wetbulb i veckan, och ett fönster går att lägga för hand.",
+      "Åldersgräns, och ett fel den avslöjade - 16 år för arbetspass, 18 för nattpass. Kandidatlistan föreslog annars elvaåringar för snöläggning klockan tre på natten – och automatplaneringen bokade in dem utan att fråga. Samma regel gäller nu båda vägarna.",
+      "Uthyrningen - Gästen kan lämna storlekar, längd, vikt och vana före besöket, så utrustningen kan plockas fram. Ingen bindningsinställning räknas fram någonstans: utprovningen görs av personal i luckan.",
+      "Mobilappen fick \"Passet\": frågor att svara ja eller nej på, och vem som jobbar i dag med ett ringnummer bredvid.",
+      "136 tester."
+    ],
+    "filer": 29
+  },
+  {
+    "id": "e674662",
+    "datum": "2026-10-25",
+    "typ": "nyhet",
+    "omrade": "Driften",
+    "rubrik": "Etapp 1: driftjournal, talrapportering och säkerhetskritiska kontroller",
+    "stycken": [
+      "Underlaget från samtalet med Jonas beskriver en anläggningsapp. Mycket fanns redan – ronder, ärenden, offlinekö, STT, produktionsfönster – så det här är det som saknades, inte ett nytt system vid sidan av.",
+      "Driftjournal - driftpost håller ihop ronder, mätningar, fel och incidenter till en läsbar historik. Den äger ingen sanning utan pekar på raden där uppgiften bor, så \"vad hände i backen i tisdags\" går att svara på. - En avslutad rond journalförs av sig själv. - Utrustningen fick tillverkare, modell, serienummer, drifttimmar, ansvarig och leverantör. Komponenter är nytt: fel sätts på backventilen, inte bara på kanonen, och först då går återkommande fel att räkna. - Mönstervyn visar antal, dagar mellan fel, tid till åtgärd och kostnad. Den räknar; varför det händer får utredningen svara på.",
+      "Talrapportering - Ljud → transkript → AI-förslag → människa bekräftar → journal. Steget i mitten skapar ingenting: posten ligger som utkast tills någon läst den, och det som sparas är människans text, inte modellens. - server/ai.mjs är hela sömmen. Standardmodellen körs på maskinen, och kanslig: true tvingar dit även om föreningen valt något annat – en olycksrapport ska inte till en leverantör. - Mätvärden filtreras i kod. \"Trycket var okej\" ger inget tryck. - Utrustning kopplas bara när det är entydigt, och transkriptet söks igenom när modellen missar fältet. Talade siffror ingår: \"lans fyra\" hittar Lans 4, men två nämnda objekt blir en fråga, inte en gissning. - Mikrofonen delas nu med idélådan i stället för att finnas i två kopior.",
+      "Säkerhet - Punkter kan märkas sakerhetskritisk. De går inte att markera ej tillämpliga, och en rond som saknar svar på en sådan går inte att avsluta. Det finns ingen flagga för att tvinga förbi, med flit – och mobilappens offlinekö vägrar likadant, så svaret kommer i backen. - Övriga obligatoriska punkter får lämnas, men då blir ronden klar_med_brist med motivering. tvinga: true utan motivering avslutade tidigare ronden som godkänd; det gör den inte längre. - Avvikelse på en säkerhetspunkt ger ett säkerhetsärende som bara backansvarig eller högre kan stänga, och bara med dokumenterad åtgärd. - Kvittens är ett eget steg: appen avgör inte om liften får öppna, den skriver ner vem som bestämde, när och på vilket underlag.",
+      "Incidenter - Egen modul, egen behörighet. incident räcker för att arbeta med händelsen; incident_person krävs för att se vem det gällde, övriga ser [skyddad uppgift]. - Varje läsning loggas. Gallring nollar personfälten och lämnar händelsebeskrivningen kvar. - Personuppgifter följer aldrig med vidare till journal eller ärendekö.",
+      "Dessutom: arket i mobilappen klippte listor till en halv rad – barnen i flexkolumnen krympte i stället för att rulla.",
+      "110 tester. Reglerna ovan har egna, så de är svåra att råka mjuka upp."
+    ],
+    "filer": 32
+  },
+  {
+    "id": "1c55dbc",
+    "datum": "2026-10-18",
+    "typ": "nyhet",
+    "omrade": "Driften",
+    "rubrik": "Plattform: flera föreningar och moduler som går att stänga av",
+    "stycken": [
+      "Systemet var byggt för en klubb: en databas som öppnades vid import, en handskriven ruttabell och konfiguration i miljövariabler. Tre inlåsningar, alla borta nu.",
+      "Förening - En förening är en rad i data/foreningar.json och en egen SQLite-fil. Värdnamnet avgör vilken, och hela anropet körs i föreningens skal – en AsyncLocalStorage som bär databasen och inställningarna. Modulerna fortsätter anropa alla()/en()/spara() utan att veta om saken, och ingen fråga kan nå fel förenings medlemmar. - En databas per förening, inte forening_id i varje tabell: en läcka ska inte kunna konstrueras, och en förening ska gå att lämna ut eller radera som en fil. - Saknas registret byggs en förening av miljövariablerna mot data/hak.db. Den körande klubben märker ingen skillnad.",
+      "Moduler - server/moduler.mjs beskriver de fjorton delarna: nyckel, beroenden, rutter och sidor. Kärnan går inte att stänga av, resten slås på per förening, och beroenden dras in automatiskt. - Dispatchern svarar 404 för en avstängd modul. Klienten bygger menyn ur /api/plattform, och startsidornas kort frågar efter modulen innan de hämtar något – en klubb utan snöläggning ser inget om wetbulb.",
+      "Konfiguration - Swishnummer, koordinater, avsändare och namn i SIE-filen läses med instans() ur föreningen i stället för process.env. - Vädercachen nycklas på plats, så två föreningar inte delar prognos. - npm run ny-forening skapar förening, databas, kontoplan, standardpositioner, säsong och ett administratörskonto. Ingen demodata. npm run foreningar visar läget. Fröet tar --forening.",
+      "docs/ARKITEKTUR.md beskriver sömmarna, hur man lägger till en modul eller en förening, och var gränserna går – en process för alla, gemensamt schema, ingen plattformsadministratör ännu.",
+      "95 tester, varav sju som provar två föreningar mot varandra."
+    ],
+    "filer": 21
+  },
+  {
+    "id": "14808f0",
+    "datum": "2026-10-16",
+    "typ": "nyhet",
+    "omrade": "Kiosk",
+    "rubrik": "En grafisk profil för alla tre klienterna",
+    "stycken": [
+      "Webben, mobilappen och kiosken hade glidit isär. Samma färg hette olika saker, och --gron betydde varumärke i apparna men godkänt på webben. Nu finns en källa: web/delad/profil.css och web/delad/marke.jsx.",
+      "- Neutralerna är varma med ett stänk grönt i alla tre. Webben bar kvar ett blågrått arv som inte hörde ihop med resten. - Grönt är varumärket. Status har egna namn: --ok, --varning, --fara, --info, --natt, --lila. Brickor som sa \"Normal\" och \"Ny\" i klubbgrönt lästes som beröm; de är neutrala respektive info nu. - Färgparen är mätta. Varje textfärg når minst 4,6:1 mot både vit yta och sin mjuka bottenton; --klubb, --varning och --info mörknades för att klara det. Vit text på klubbgrönt ger 2,0:1 och är förbjuden i profilen. - Märket finns i en ritning i stället för tre kopior, och i tre nivåer efter storlek. Under 30 px gick det inte att se att det var en åkare – listen visar nu en luftigare mellanvariant i 32–34 px. - Knapparna på den gröna listen är vita med grön text i stället för blekt gröna på grönt.",
+      "docs/GRAFISK-PROFIL.md beskriver färgerna, betydelserna, märkets nivåer och tätheten per klient.",
+      "88 tester gröna."
+    ],
+    "filer": 36
+  },
+  {
+    "id": "38294b4",
+    "datum": "2026-10-16",
+    "typ": "sakerhet",
+    "omrade": "Driften",
+    "rubrik": "Arbetsytor per roll, swish på riktigt och medlemmarnas plånbok",
+    "stycken": [
+      "Swish - Klubbens nummer ligger i tjänsten, och gästen får en riktig förifylld Swish-QR med belopp och meddelande. Verifierat skarpt mot Swish QR-tjänst.",
+      "Arbetsytor - Varje inloggning får egen startsida och egen meny. Kiosken ser beställningar och försäljning – ingenting om snöläggning. Kassören ser bokföringen, ordföranden ser vad som behöver beslutas, anläggningsansvarig ser wetbulb, utrustning och ronder, tränaren sina grupper, medlemmen sina pass och sina check-slingor. Den som bär flera uppdrag byter yta i listen. - Kassabehörigheten är skärpt: den som står i fik- eller uthyrningspasset, en volontär eller en ansvarig. Inte varje medlem.",
+      "Plånboken - Medlemmen fyller på en gång och handlar många gånger, i stället för en swishavgift per korv. Påfyllningen bokförs som skuld till medlemmen (2420), och flyttas till intäkt först när hen handlar. - Medlemsrabatt dras på fika och mat men inte på liftkort. Satsen ändras av kassören i en inställningstabell, inte i koden. - Saldo och historik syns i medlemsappen. Transaktionerna är lika orörbara som verifikationerna. - Transaktioner kan nu ligga i varandra, så en försäljning som inte går att betala rullas tillbaka i sin helhet – ingen spökorder blir kvar som betald.",
+      "88 tester gröna."
+    ],
+    "filer": 18
+  },
+  {
+    "id": "d897f17",
+    "datum": "2026-10-16",
+    "typ": "nyhet",
+    "omrade": "Kiosk",
+    "rubrik": "Kiosk, uthyrning, bokföring, förening, träning och idélåda",
+    "stycken": [
+      "Den största påbyggnaden hittills. Allt hänger ihop med samma inloggning och samma bokföring.",
+      "Kiosken och uthyrningen (/fik/, öppen utan konto) - QR-koderna i fiket går till en egen klient där gästen plockar varor, får ett ordernummer att visa i luckan och betalar med förifylld Swish-QR. Utan uppsatt swishnummer hänvisas gästen till att betala i luckan i stället för att få en halv instruktion. - Priserna sätts alltid av servern; beställningen skickar bara artikel och antal. Slutsålt, okänd artikel och tom order avvisas. - Uthyrningen har klubbens egen prislista från harnosandsalpina.se. Personalen blippar in utrustningens märkning vid utlämning, kunden får ett sms med en länk och anmäler återlämningen själv.",
+      "Bokföring som följer lagen - Varje betalning blir en verifikation med dubbel bokföring i obruten nummerserie. Verifikationer, rader och behandlingshistorik har triggrar som vägrar UPDATE och DELETE – fel rättas med en motbokning som pekar på originalet. - Kiosk, liftkort, uthyrning och medlemsavgifter går mot var sitt BAS-konto. Moms bryts ut när klubben är momsregistrerad, annars noll. - Hela perioden hämtas som SIE4-fil i teckentabell PC8, redo för revisorn.",
+      "Föreningen - Roller och uppdrag skilda åt: kassören kommer åt ekonomin utan att vara administratör för backen, tränaren åt sin grupp, volontären åt kassan. - Matrikel med målsman, nödkontakt, licens och samtycken bakom behörighet. - Sektioner, träningsgrupper och förtroendeposter.",
+      "Träning och bidrag - Tränaren lägger upp terminens träningsfönster på en gång och prickar av närvaron. En medlem kan gå i flera grupper, och ett tillfälle kan ha andra deltagare än gruppens. - Underlag för LOK-stöd och kommunalt aktivitetsstöd räknas fram enligt varje bidragsgivares villkor, med de underkända tillfällena och orsaken till dem.",
+      "Idélådan - Skriv eller prata in. Ljudet skrivs av av husets egen tal-till-text; råinspelning och ordagrant transkript sparas var för sig och ändras aldrig. Styrelsen läser och skickar vidare till Backlog – inget går dit av sig självt.",
+      "Dessutom: wetbulb i stället för våtkula rakt igenom, åtta funktionskonton för de olika uppdragen, och 82 tester."
+    ],
+    "filer": 55
+  },
+  {
+    "id": "e7af991",
+    "datum": "2026-10-16",
+    "typ": "nyhet",
+    "omrade": "Checklistor",
+    "rubrik": "Klubbens färger på webben, väderprognos och ronder som ska göras",
+    "stycken": [
+      "Tre saker:",
+      "- Webbklienten bär samma klubbgröna som mobilen. Blått accentsystem utbytt mot --klubb/--klubb-ren, grön list upptill och klubbmärket i hörnet. \"Min bokning\" i rutnätet markeras nu med bläckfärg i stället för accenten, så den inte drunknar bland de gröna cellerna. - Väderprognos för Vårdkasbacken från YR (met.no) och SMHI, hopslagen timme för timme med våtkula på varje. 4, 12 och 48 timmar samt veckan, med produktionsfönster (våtkula under −2,5 °C) och produktionstimmar per dygn. SMHI:s pmp3g lades ner i mars 2026 – appen använder efterföljaren snow1g. Tiderna räknas om till svensk lokaltid, annars hamnar nattens fönster på fel dygn. - \"Att göra i dag\": checklistornas intervall jämförs med senaste avslutade körning per objekt, så backen ser vilka ronder som är kvar. Snöläggningens checklistor vilar tills ett snöpass är igång.",
+      "Linjegrafen ritar nu skalan som HTML utanför svg:n – text i en utdragen viewBox blev olika stor beroende på kortets bredd.",
+      "49 tester gröna."
+    ],
+    "filer": 19
+  },
+  {
+    "id": "4eb67e2",
+    "datum": "2026-10-16",
+    "typ": "nyhet",
+    "omrade": "Driften",
+    "rubrik": "Riktigt klubbmärke i stället för den tillfälliga ikonen",
+    "stycken": [
+      "Den gamla ikonen var en sköld med en svepning och en bock – den hade inget med klubben att göra. Det nya märket är ritat efter emblemet på harnosandsalpina.se: sköld, vårdkasen på berget och en åkare i tuck.",
+      "- En SVG är källan (web/mobil/public/ikon.svg), PNG-ikonerna rasteriseras ur den för hemskärm och maskable-ytan. - Marke-komponenten i båda klienterna ritar samma märke, med färgerna styrda av --marke-fond och --marke-motiv så att det fungerar både på grön list och på vit yta. - Under 36 px ritas en förenklad variant: stegpinnarna i vårdkasen försvinner ändå, så där bär skölden och åkaren märket. - Webbklienten byter skidemojin mot samma märke i listen och som favicon."
+    ],
+    "filer": 16
+  },
+  {
+    "id": "e2da550",
+    "datum": "2026-10-16",
+    "typ": "nyhet",
+    "omrade": "Driften",
+    "rubrik": "HAK Rond: mobilapp för checklistor i klubbens färger",
+    "stycken": [
+      "En egen klient på /mobil/ som bara gör checklistor, i Härnösands Alpinas gröna (#8cc63f ur logotypen). Installerbar PWA med egen ikon, manifest och servicearbetare.",
+      "- Ronden lever i telefonen: hela ronden sparas lokalt och spelas upp mot API:et när täckningen är tillbaka, så ett nattpass i backen aldrig tappar en ifylld checklista. - En punkt i taget med stora OK- och Avvikelse-knappar, siffertangentbord för värden, listläge för överblick, och en avslutsvy som visar vilka ärenden avvikelserna blev. - Kamerabild på avvikelser. Bilden krymps i telefonen, sparas som fil under data/bilder och länkas från ärendet. - Backansvarig och uppåt bygger checklistor direkt i mobilen: punkter, svarstyp, ordning, kopiera och ta bort. En mall som använts inaktiveras i stället för att raderas, så historiken står kvar.",
+      "Servern: bild-API, kalla på körningar, kopiera/ta bort mall, migrering av nya kolumner, och /mobil/ som egen klientrot. Lådorna i båda klienterna ritas nu i body – inuti den rullande ytan var position:fixed opålitligt.",
+      "36 tester gröna."
+    ],
+    "filer": 34
+  },
+  {
+    "id": "e45b4c8",
+    "datum": "2026-10-16",
+    "typ": "rattning",
+    "omrade": "Bemanning",
+    "rubrik": "Rätta sifferformat, grafens serier och visa pass som kräver roll",
+    "stycken": [
+      "Genomgång i webbläsaren av båda perspektiven (anläggningsansvarig och medlem) hittade tre saker:",
+      "- tal() tappade siffror: \"0,06\" blev \"06\" eftersom \",0\" byttes ut var den än fanns. Nu tas bara avslutande nollor bort. - Nulägesgrafen på snöläggningssidan ritade våtkula och vattenflöde på samma y-axel, så våtkulan såg platt ut. Andra serien är nu lufttemp. - Pass vars position kräver en högre roll gick inte att boka, men såg bokningsbara ut. De är nu nedtonade med hänglås och förklarande text."
+    ],
+    "filer": 5
+  },
+  {
+    "id": "a5c52fc",
+    "datum": "2026-10-16",
+    "typ": "nyhet",
+    "omrade": "Driften",
+    "rubrik": "HAK Backe: snöläggning, checklistor, ärenden, bemanning och rapporter",
+    "stycken": [
+      "Ett system för hela backen i en Node-process med SQLite och React-klient.",
+      "- Snöläggning: mätningar med framräknad våtkula ur psykrometerekvationen, klartecken med rekommenderad vattenmängd, snöpass och mätningslogg. - Checklistor: mallar per utrustningstyp, område eller allmänt; avvikelser blir ärenden vid avslut. - Ärenden: prioritet, allvarlighet, tilldelning, deadline, händelselogg. - Bemanning: rutnät med tangentnavigering, kvoter per säsong, rättvis automatplanering med tak mot kvoten, e-postutskick. - Rapporter för anläggningsansvarig med CSV-export. - 32 tester (snöteknik, tid, autoplanering, API över HTTP)."
+    ],
+    "filer": 49
+  }
+]

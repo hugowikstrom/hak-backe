@@ -34,7 +34,12 @@ export const MODULDATA = [
     namn: 'Hjälp',
     beskrivning: 'Genomgångsfilmer, en per roll i klubben',
     karna: true,
-    sidor: [{ nyckel: 'hjalp', grupp: 'mitt', text: 'Hjälp', stig: '/hjalp' }],
+    sidor: [
+      { nyckel: 'hjalp', grupp: 'mitt', text: 'Hjälp', stig: '/hjalp' },
+      // Ändringsloggen hör till hjälpen: "vad är nytt?" är en fråga man
+      // ställer när något ser annorlunda ut än i går.
+      { nyckel: 'nytt', grupp: 'mitt', text: 'Nytt i Backis', stig: '/nytt' },
+    ],
   },
   {
     nyckel: 'oversikt',

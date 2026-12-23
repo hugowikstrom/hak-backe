@@ -1273,3 +1273,65 @@ table.data tr.sakerhetsrad { background: color-mix(in srgb, var(--fara) 5%, tran
 .jourdeltagare label { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .jourdeltagare label.svag { opacity: .55; }
 .jourdeltagare input { width: 17px; height: 17px; flex: none; }
+
+/* ---- Nytt i Backis -------------------------------------------------------
+   Loggen läses som en tidslinje: dagen är rubriken, posten är hopfälld
+   tills någon vill veta mer. Rubrikerna ensamma ska gå att skumma. */
+.nyttdag { margin: 22px 0; }
+.nyttdag > h2 {
+  font-size: 15px; margin: 0 0 8px; color: var(--text-svag);
+  text-transform: uppercase; letter-spacing: .06em;
+}
+.nyttpost {
+  background: var(--yta); border: 1px solid var(--kant);
+  border-radius: 10px; margin-bottom: 8px; overflow: hidden;
+}
+.nyttpost.oppen { border-color: var(--accent); }
+.nytttopp {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  background: none; border: 0; padding: 11px 14px; cursor: pointer;
+  text-align: left; font: inherit; color: inherit;
+}
+.nytttopp:hover { background: var(--yta-hover, rgba(0,0,0,.03)); }
+.nyttrubrik { flex: 1; font-weight: 600; }
+.nyttpil { color: var(--text-svag); }
+.nyttkropp { padding: 2px 14px 14px; border-top: 1px solid var(--kant); }
+.nyttkropp p { margin: 10px 0; max-width: 72ch; line-height: 1.55; }
+.nyttkropp h4 {
+  margin: 16px 0 4px; font-size: 12px; letter-spacing: .08em;
+  color: var(--text-svag); text-transform: uppercase;
+}
+@media (max-width: 640px) {
+  .nytttopp { flex-wrap: wrap; }
+  .nyttrubrik { flex: 1 1 100%; order: 2; }
+}
+
+/* ---- Apprutorna ---------------------------------------------------------
+   Menyträdet är bra när man vet vart man ska. Rutorna är för den som
+   inte vet: en volontär som loggar in för tredje gången i år och letar
+   efter "det där med ronderna". Ett träd kräver att man gissar rätt gren
+   först; rutorna visar allt på en gång. */
+.apprutor {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 26px 0 40px;
+}
+.appruta {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 16px; min-height: 60px;
+  background: var(--yta); border: 1px solid var(--kant);
+  border-radius: 12px; text-decoration: none; color: inherit;
+  transition: border-color .12s, transform .12s;
+}
+.appruta:hover { border-color: var(--accent); transform: translateY(-1px); }
+.appruta:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Ingen markering av ytans egna sidor: de står först, och det räcker.
+   En markering på 17 av 28 rutor är inte en signal utan en bakgrund. */
+.appikon { font-size: 22px; line-height: 1; }
+.appnamn { font-weight: 600; font-size: 14px; }
+@media (max-width: 640px) {
+  .apprutor { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .appruta { padding: 12px; min-height: 54px; }
+  .appnamn { font-size: 13px; }
+}
