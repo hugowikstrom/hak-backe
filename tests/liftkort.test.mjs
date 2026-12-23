@@ -895,3 +895,104 @@ test('en vanlig medlem kopplar inga chip', async () => {
   assert.equal((await anrop('POST', '/api/skipass/nfc', { kod: 'NFCKORT-02', nfc_id: 'EEEE444444' })).status, 403);
   await loggaIn('kim');
 });
+
+// --- Pengarna ska finnas i böckerna --------------------------------------
+//
+// Tre hål som alla hade samma form: pengar bytte ägare utan att någon
+// verifikation skrevs. De upptäcktes av en parallell granskning av
+// ekonomin, och de ser oskyldiga ut i koden - ingen av dem kastar fel,
+// ingen av dem syns i gränssnittet. De syns först när kassören stämmer
+// av och saknar trettiotusen.
+
+/** Liftkortet som ligger på ett skipass med den här koden. */
+const kortetPa = (kod) => db.en(
+  `SELECT k.* FROM liftkort k JOIN skipass s ON s.id=k.skipass_id
+    WHERE s.kod=? ORDER BY k.id DESC LIMIT 1`, kod);
+
+const verifikationForOrder = (order_id) =>
+  db.en("SELECT * FROM verifikation WHERE referens_slag='order' AND referens_id=?", order_id);
+
+const radbelopp = (v, konto) =>
+  db.alla('SELECT * FROM verifikationsrad WHERE verifikation_id=?', v.id)
+    .filter((r) => String(r.konto) === String(konto))
+    .reduce((s, r) => s + (r.debet_ore || 0) - (r.kredit_ore || 0), 0);
+
+test('ett sålt liftkort hamnar i bokföringen', async () => {
+  // Hålet: saljLiftkort() skapade ordern med status betald men anropade
+  // aldrig bokforOrder(). Hundra dagkort gav noll kronor i bokförd intäkt.
+  const pass = await ok('POST', '/api/skipass', { kod: 'BOK-0001' });
+  const { order } = await ok('POST', `/api/skipass/${pass.id}/liftkort`, {
+    artikel_id: DAGKORT, betalsatt: 'swish',
+  });
+  const v = verifikationForOrder(order.id);
+  assert.ok(v, 'försäljningen ska ha en verifikation');
+  // 270 kr in på betalkontot, 270 kr ut som intäkt.
+  assert.equal(order.belopp_ore, 27000);
+  const summa = db.alla('SELECT * FROM verifikationsrad WHERE verifikation_id=?', v.id)
+    .reduce((s, r) => s + (r.debet_ore || 0), 0);
+  assert.equal(summa, 27000);
+});
+
+test('en gästs uppgivna betalning bokförs inte förrän kassan sett pengarna', async () => {
+  // Det omvända hålet vore lika illa: att bokföra en Swish ingen sett.
+  // Gästrutten lämnar med flit ut så lite som möjligt till en anropare
+  // utan inloggning: ingen order-id, inget liftkort. Provet slår upp dem.
+  const kop = await ok('POST', '/api/liftkort/kop', {
+    artikel_id: DAGKORT, mobil: '0701234567',
+  }, { utanInloggning: true });
+  const k = kortetPa(kop.kod);
+  assert.equal(k.betalning, 'uppgiven');
+  assert.equal(verifikationForOrder(k.order_id), null,
+    'en uppgiven betalning är inte sedd och ska inte bokföras');
+
+  // Kassan kvitterar: nu finns pengarna, och nu ska de in i böckerna.
+  await ok('PATCH', `/api/liftkort/${k.id}`, { betalning: 'bekraftad' });
+  assert.ok(verifikationForOrder(k.order_id), 'kvitteringen ska bokföra ordern');
+  const order = db.en('SELECT * FROM kundorder WHERE id=?', k.order_id);
+  assert.equal(order.status, 'betald');
+  assert.ok(order.betald_tid, 'en betald order ska bära sin tid');
+});
+
+test('kvittering två gånger bokför inte två gånger', async () => {
+  const kop = await ok('POST', '/api/liftkort/kop', {
+    artikel_id: DAGKORT, mobil: '0701234568',
+  }, { utanInloggning: true });
+  const k = kortetPa(kop.kod);
+  await ok('PATCH', `/api/liftkort/${k.id}`, { betalning: 'bekraftad' });
+  await ok('PATCH', `/api/liftkort/${k.id}`, { betalning: 'bekraftad' });
+  const antal = db.alla(
+    "SELECT * FROM verifikation WHERE referens_slag='order' AND referens_id=?", k.order_id);
+  assert.equal(antal.length, 1, 'en order, en verifikation');
+});
+
+test('ett återköp backar försäljningen i bokföringen', async () => {
+  // Hålet: återköpet var en statusändring. Rapporten räknade bort kortet,
+  // men intäkten låg kvar bokförd. Femhundra kronor för hög intäkt per
+  // återköp, och ingenting som avslöjade det.
+  const pass = await ok('POST', '/api/skipass', { kod: 'BOK-0002' });
+  const { liftkort, order } = await ok('POST', `/api/skipass/${pass.id}/liftkort`, {
+    artikel_id: DAGKORT, betalsatt: 'kort',
+  });
+  const v = verifikationForOrder(order.id);
+  assert.ok(v);
+
+  await ok('PATCH', `/api/liftkort/${liftkort.id}`, { status: 'aterkopt' });
+  const rattelse = db.en('SELECT * FROM verifikation WHERE rattar_id=?', v.id);
+  assert.ok(rattelse, 'återköpet ska skriva en motverifikation');
+
+  // Nettot på intäktskontot ska vara noll efter återköpet.
+  const konto = db.en('SELECT konto FROM verifikationsrad WHERE verifikation_id=? AND kredit_ore>0', v.id).konto;
+  assert.equal(radbelopp(v, konto) + radbelopp(rattelse, konto), 0,
+    'intäkten ska vara helt backad');
+});
+
+test('ett återköp två gånger backar bara en gång', async () => {
+  const pass = await ok('POST', '/api/skipass', { kod: 'BOK-0003' });
+  const { liftkort, order } = await ok('POST', `/api/skipass/${pass.id}/liftkort`, {
+    artikel_id: DAGKORT, betalsatt: 'kontant',
+  });
+  const v = verifikationForOrder(order.id);
+  await ok('PATCH', `/api/liftkort/${liftkort.id}`, { status: 'aterkopt' });
+  await ok('PATCH', `/api/liftkort/${liftkort.id}`, { status: 'aterkopt' });
+  assert.equal(db.alla('SELECT * FROM verifikation WHERE rattar_id=?', v.id).length, 1);
+});

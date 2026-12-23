@@ -1,5 +1,57 @@
 [
   {
+    "id": "f6e5616",
+    "datum": "2026-12-23",
+    "typ": "nyhet",
+    "omrade": "Liftkort",
+    "rubrik": "Tre gånger bytte pengar ägare utan att synas i böckerna",
+    "stycken": [
+      "En parallell granskning av ekonomin hittade femton fel. De tre som rör liftkortskedjan har alla samma form, och det är den formen som är det farliga: ingen av dem kastar ett fel, ingen av dem syns i gränssnittet. De syns först när kassören stämmer av och saknar trettiotusen.",
+      "FÖRSÄLJNINGEN BOKFÖRDES ALDRIG",
+      "skapaOrder() sätter status 'betald' men bokför inte. Det gör bokforOrder(), och den anropades bara från kioskens två kassarutter. saljLiftkort() gick direkt på skapaOrder().",
+      "Ett dagkort för 300 kr gav alltså 0 kr i bokförd intäkt. Hundra kort är 30 000 kr som låg i kassan men inte i böckerna.",
+      "Bokföringen sker nu i samma transaktion som ordern och giltigheten - av samma skäl som de två redan delade transaktion. Bara när pengarna faktiskt bytt ägare: en gästs uppgivna Swish är inte sedd än.",
+      "KVITTERINGEN BOKFÖRDE INTE HELLER",
+      "Gästköpet lägger ordern som 'ej_betald' med flit. Pengarna är uppgivna, inte sedda. När kassan kvitterar att de syns ÄR de sedda - men kvitteringen ändrade bara liftkortets eget fält. Kortet blev bekräftat, ordern förblev obetald, och 300 kr saknades.",
+      "Nu blir ordern betald och bokförs i samma steg. bokforOrder() är idempotent, så en dubbelklickad kvittering ger en verifikation.",
+      "ÅTERKÖPET BACKADE INGENTING",
+      "Ett återköp var en statusändring. Rapporten räknade bort kortet, men intäkten och betalkontot låg kvar bokförda - 500 kr för hög intäkt per återköp, och ingenting som avslöjade det.",
+      "Nu skrivs en motverifikation med bokforRattelse(), som fanns och gjorde precis det här för andra affärer. Spärrad mot att köras två gånger på samma kort.",
+      "INVARIANTEN SOM HADE FÅNGAT DET",
+      "Simuleringen fick två nya kontroller: varje betald order har en verifikation, och ingen obetald order är bokförd. Båda prövas mot betald_tid och inte mot status - status säger var ordern är i sin livscykel ('hamtad' är betald och uthämtad), inte om pengarna kommit in. Första versionen prövade status och flaggade 28 fullt korrekta ordrar.",
+      "VERIFIERAT",
+      "Fem nya prov i tests/liftkort.test.mjs. De kördes mot den GAMLA koden först: fem fall faller. Mot den lagade: 81/81. Hela sviten 492. Simuleringen 4 dagar, 26/26 invarianter.",
+      "Kvar av granskningens femton: tolv, bland annat att ett utlägg kan betalas ut två gånger, att en negativ återbetalning skapar pengar i plånboken, och att dagsrapporten dubbelräknar kort och Swish."
+    ],
+    "filer": 3
+  },
+  {
+    "id": "50323e0",
+    "datum": "2026-12-23",
+    "typ": "nyhet",
+    "omrade": "Behörigheter",
+    "rubrik": "Apparna i rutor, och en logg över vad som byggts",
+    "stycken": [
+      "Två saker som hör ihop: det går att se allt man kan öppna, och det går att se vad som hänt.",
+      "RUTORNA",
+      "Menyträdet är bra när man vet vart man ska. Det är sämre för en volontär som loggar in för tredje gången i år och letar efter \"det där med ronderna\" - ett träd kräver att man gissar rätt gren först.",
+      "Startsidan får därför en rutnätsrad överst, en ruta per sida man faktiskt får öppna. Ovanför instrumentpanelen med flit: en startruta man måste skrolla till är ingen startruta.",
+      "Listan kommer ur samma ställe som menyn, en ny kontext useSidor() som exponerar tillatna/synliga/aktivYta. Räknades den ut på nytt i startsidan skulle de två glida isär, och rutorna lova något menyn inte håller.",
+      "Ytans egna sidor sorteras först. Ingen färgmarkering av dem: 17 av 28 markerade rutor är inte en signal utan en bakgrund.",
+      "NYTT I BACKIS",
+      "En sida som visar vad som byggts, dag för dag, med hela loggen.",
+      "Den genereras ur git-historiken av scripts/nytt.mjs. Commit-meddelandena i det här repot är redan skrivna som berättelser - vad som var fel, varför det spelade roll, och vad som gjordes. Det var en ändringslogg som bara aldrig visats för någon som inte läser git.",
+      "Genererad och inte handskriven, för en lista vid sidan av historiken slutar stämma första veckan någon har bråttom.",
+      "Slaget (nytt/rättat/säkerhet) gissas ur texten. Första försöket klassade 35 av 50 som säkerhet, för orden \"behörighet\" och \"spärr\" står i varannan commit här - behörigheter är en del av vad systemet gör. Nu krävs att någon KUNDE göra något hen inte skulle. 36/7/7. En commit kan säga sitt eget slag med raden \"Nytt: sakerhet\", för heuristiken är bra men inte exakt och kan inte bli det.",
+      "Sök, filter på slag och område, poster hopfällda tills någon vill veta mer. Rubrikerna ensamma ska gå att skumma.",
+      "SIDOR SOM FANNS MEN INTE SYNTES",
+      "Nytt och Projektet lades till i alla tio arbetsytor, och Jour i medlemsytan. En sida utan arbetsyta blir osynlig i menyn trots att servern släpper in - den tystaste sortens fel, för den drabbade får ingen felkod att fråga om. Jouransvarig hade behörigheten men ingen väg till sidan utom att skriva adressen för hand.",
+      "VERIFIERAT",
+      "487 tester, tre klientbyggen, simuleringen 5 dagar med 24/24 invarianter. Playwright: 28 rutor på startsidan, 50 poster över 15 dagar, utfällning, filter (7 säkerhet), sök (\"plånbok\" ger 3). Inga konsolfel."
+    ],
+    "filer": 8
+  },
+  {
     "id": "86222d3",
     "datum": "2026-12-23",
     "typ": "nyhet",

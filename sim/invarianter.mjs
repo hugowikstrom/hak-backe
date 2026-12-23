@@ -74,6 +74,32 @@ export function kontrollera(db) {
       q("SELECT id, nummer, belopp_ore, status FROM kundorder WHERE status='betald' AND belopp_ore <= 0")
     ));
 
+    // Den här hade fångat tre hål som en granskning av ekonomin fann i
+    // efterhand: liftkortsförsäljningen, gästens kvitterade betalning och
+    // återköpet bokfördes aldrig. Inget av dem kastade fel, inget syntes i
+    // gränssnittet. De syns först när kassören stämmer av och saknar
+    // trettiotusen - eller här, direkt.
+    ut.push(kontroll(
+      'varje betald order har en verifikation',
+      'En betald order utan verifikation är pengar som bytt ägare utan att synas i böckerna.',
+      q(`SELECT o.id, o.nummer, o.belopp_ore, o.betalsatt
+           FROM kundorder o
+           LEFT JOIN verifikation v ON v.referens_slag='order' AND v.referens_id=o.id
+          WHERE o.betald_tid IS NOT NULL AND o.belopp_ore > 0 AND v.id IS NULL`)
+    ));
+
+    ut.push(kontroll(
+      'ingen obetald order är bokförd',
+      'Det omvända felet: en verifikation för pengar ingen tagit emot.',
+      // Prövas mot betald_tid och inte mot status: status säger var
+      // ordern är i sin livscykel ('hamtad' är betald och uthämtad),
+      // inte om pengarna kommit in.
+      q(`SELECT o.id, o.nummer, o.status
+           FROM kundorder o
+           JOIN verifikation v ON v.referens_slag='order' AND v.referens_id=o.id
+          WHERE o.betald_tid IS NULL`)
+    ));
+
     ut.push(kontroll(
       'inga dubbletter på ordernummer',
       'Två ordrar med samma nummer gör kvitton och Swish-meddelanden tvetydiga.',

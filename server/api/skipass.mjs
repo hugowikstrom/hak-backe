@@ -25,7 +25,8 @@ import { idag, nu, plusDagar } from '../tid.mjs';
 import {
   garAtt, giltighetFor, normaliseraKod, provaBlipp, RESULTATNAMN, skaKlippa,
 } from '../liftkort.mjs';
-import { skapaOrder, tak } from './fik.mjs';
+import { bokforOrder, hamtaOrder, skapaOrder, tak } from './fik.mjs';
+import { bokforRattelse, verifikationFor } from '../bokforing.mjs';
 import { qrkod, swishPa, swishnummer } from '../swish.mjs';
 
 const STATUSAR = ['aktivt', 'sparrat', 'forlorat'];
@@ -126,6 +127,17 @@ export function saljLiftkort({ skipass_id, artikel_id, fran, betalsatt, mobil, a
       betalsatt,
       av,
     });
+    // Bokföringen hörde hit från början och saknades. skapaOrder() sätter
+    // status 'betald' men bokför inte - det gör bokforOrder(), och den
+    // anropades bara från kioskens två kassarutter. Ett liftkort sålt
+    // härifrån gav därför 0 kr i bokförd intäkt. Hundra kort à 300 kr är
+    // 30 000 kr som fanns i kassan men inte i böckerna.
+    //
+    // Bara när pengarna faktiskt bytt ägare: en gästs uppgivna Swish är
+    // inte sedd än, och den bokförs när kassan kvitterar den.
+    if (betalsatt && betalsatt !== 'ej_betald' && betalning !== 'uppgiven')
+      bokforOrder(order, { betalmedel: betalsatt, av, medlem_id: null });
+
     const id = spara('liftkort', {
       skipass_id: pass.id,
       artikel_id: artikel.id,
@@ -830,7 +842,7 @@ export const rutter = [
   // Ett sålt liftkort tas inte bort, det spärras. Raden är underlag till en
   // order som finns i bokföringen, och underlag som försvinner är ingen
   // rättelse utan ett hål.
-  rutt('PATCH', '/api/liftkort/:id', '@kassa', ({ res, param, kropp }) => {
+  rutt('PATCH', '/api/liftkort/:id', '@kassa', ({ res, param, kropp, medlem }) => {
     const id = heltal(param.id);
     const k = en('SELECT * FROM liftkort WHERE id=?', id);
     if (!k) throw fel(404, 'Liftkortet finns inte');
@@ -841,7 +853,36 @@ export const rutter = [
       data.betalning = ettAv(kropp.betalning, ['bekraftad', 'uppgiven'], 'Betalning');
     if (kropp.anteckning !== undefined) data.anteckning = txt(kropp.anteckning, 300);
     if (!Object.keys(data).length) throw fel(400, 'Inget att ändra');
-    uppdatera('liftkort', id, data);
+
+    transaktion(() => {
+      uppdatera('liftkort', id, data);
+
+      // Hål 2: kvitteringen ändrade bara liftkortets fält. Gästköpets
+      // order står som 'ej_betald' med flit - pengarna är uppgivna, inte
+      // sedda. När kassan säger att de syns ÄR de sedda, och då ska
+      // ordern bli betald och bokföras. Förut blev kortet bekräftat,
+      // ordern förblev obetald och 300 kr saknades i böckerna.
+      if (data.betalning === 'bekraftad' && k.betalning === 'uppgiven' && k.order_id) {
+        const order = hamtaOrder(k.order_id);
+        if (order && !verifikationFor('order', order.id)) {
+          // Gästköpet går via Swish; det är det enda betalsätt flödet
+          // erbjuder utan kassapersonal.
+          uppdatera('kundorder', order.id, { status: 'betald', betalsatt: 'swish', betald_tid: nu() });
+          bokforOrder(hamtaOrder(order.id), { betalmedel: 'swish', av: medlem, medlem_id: null });
+        }
+      }
+
+      // Hål 3: ett återköp var bara en statusändring. Rapporten räknade
+      // bort kortet, men intäkten och betalkontot låg kvar bokförda.
+      // Ett återköp på 500 kr lämnade 500 kr för hög intäkt. Nu backas
+      // affären med en motverifikation, som är det bokföringen har för
+      // just det här.
+      if (data.status === 'aterkopt' && k.status !== 'aterkopt' && k.order_id) {
+        const v = verifikationFor('order', k.order_id);
+        if (v) bokforRattelse({ verifikation_id: v.id, anledning: `Återköp av liftkort ${k.namn}`, av: medlem });
+      }
+    });
+
     svar(res, 200, en('SELECT * FROM liftkort WHERE id=?', id));
   }),
 
