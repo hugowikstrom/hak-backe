@@ -383,6 +383,86 @@ export function kontrollera(db) {
     ));
   }
 
+  // --- Budgeten ------------------------------------------------------------
+
+  if (finns('budgetpost')) {
+    ut.push(kontroll(
+      'inga negativa belopp i budgeten',
+      'Ett minustecken i en budget är den vanligaste orsaken till att summan inte stämmer med '
+        + 'protokollet. Kontots slag avgör om posten är intäkt eller kostnad – aldrig tecknet.',
+      q('SELECT id, budget_id, konto, belopp_ore FROM budgetpost WHERE belopp_ore < 0')
+    ));
+
+    ut.push(kontroll(
+      'ingen budget är lagd på ett balanskonto',
+      'En budget läggs på intäkter och kostnader. En post på bankkontot jämförs mot ett saldo '
+        + 'och inte mot en omsättning, och differensen blir meningslös.',
+      q(`SELECT p.id, p.budget_id, p.konto, k.slag FROM budgetpost p
+           LEFT JOIN konto k ON k.nummer = p.konto
+          WHERE k.slag IS NULL OR k.slag NOT IN ('intakt','kostnad')`)
+    ));
+
+    ut.push(kontroll(
+      'ingen fastställd budget är tom',
+      'En budget utan poster är ingen budget. Att den ändå gått att fastställa betyder att '
+        + 'årsmötet beslutat om ett tomt dokument.',
+      q(`SELECT b.id, b.beteckning FROM budget b
+          WHERE b.status='faststalld'
+            AND NOT EXISTS (SELECT 1 FROM budgetpost p WHERE p.budget_id=b.id)`)
+    ));
+
+    ut.push(kontroll(
+      'ingen budget slutar innan den börjar',
+      'En omvänd period ger ett utfall som alltid är noll, och en differens som ser ut som ett '
+        + 'katastrofår.',
+      q('SELECT id, beteckning, fran, till FROM budget WHERE till <= fran')
+    ));
+  }
+
+  // --- Möten och beslut ----------------------------------------------------
+
+  if (finns('mote')) {
+    ut.push(kontroll(
+      'ingen justerar sitt eget protokoll',
+      'Justeringens hela mening är att någon ANNAN än den som skrev intygar att det står rätt. '
+        + 'Ett protokoll justerat av sekreteraren är inte justerat.',
+      q(`SELECT id, datum, sekreterare_id, justerare_id, justerare2_id FROM mote
+          WHERE status='justerat'
+            AND (justerare_id = sekreterare_id OR justerare2_id = sekreterare_id)`)
+    ));
+
+    ut.push(kontroll(
+      'inget justerat protokoll saknar justerare',
+      'Ett protokoll utan justerare är ett utkast, hur det än är märkt.',
+      q("SELECT id, datum FROM mote WHERE status='justerat' AND justerare_id IS NULL")
+    ));
+
+    ut.push(kontroll(
+      'ingen beslutspunkt i ett justerat protokoll saknar beslut',
+      'Punkten skulle mynna i ett beslut och gjorde det inte. Då föll den tyst ur protokollet, '
+        + 'och det som sades på mötet finns ingenstans.',
+      q(`SELECT p.id, p.rubrik, p.mote_id FROM motespunkt p
+           JOIN mote m ON m.id = p.mote_id
+          WHERE p.slag='beslut' AND m.status='justerat'
+            AND NOT EXISTS (SELECT 1 FROM beslut b WHERE b.punkt_id = p.id)`)
+    ));
+
+    ut.push(kontroll(
+      'inget beslut pekar på ett annat mötes punkt',
+      'Ett beslut vars punkt hör till ett annat möte läses under fel paragraf, och protokollet '
+        + 'säger då något som inte hände på det mötet.',
+      q(`SELECT b.id, b.rubrik, b.mote_id, p.mote_id AS punktens_mote FROM beslut b
+           JOIN motespunkt p ON p.id = b.punkt_id
+          WHERE b.mote_id IS NOT NULL AND p.mote_id <> b.mote_id`)
+    ));
+
+    ut.push(kontroll(
+      'inget avslutat beslut saknar tidpunkt',
+      '"Klart" utan när är ingen uppföljning. Revisorn frågar efter datumet, inte efter bocken.',
+      q("SELECT id, rubrik FROM beslut WHERE status='klart' AND klart_tid IS NULL")
+    ));
+  }
+
   return ut;
 }
 

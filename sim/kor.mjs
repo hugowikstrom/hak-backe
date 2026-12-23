@@ -168,6 +168,7 @@ async function enDag(v, d) {
   await arendena(v, p);
   await pengarna(v, d);
   await styrelsen(v, d, idag);
+  await kassoren(v, d, idag);
 }
 
 // ---------------------------------------------------------------------------
@@ -637,6 +638,86 @@ async function rollgolvetAdministrerar(v, d) {
   if (alla.ok && (alla.data || []).length <= 1)
     v.notera('rollgolvet räckte inte',
       'Hela kvotlistan var stängd för en medlem med rollgolvet backansvarig', { medlem: hon.id });
+}
+
+// ---------------------------------------------------------------------------
+// Kassören och budgeten
+// ---------------------------------------------------------------------------
+
+/**
+ * Kassörens eget arbete: lägga budget, läsa utfallet, fastställa.
+ *
+ * Det som provas är att jämförelsen håller ihop över en säsong av
+ * verklig försäljning. Summorna i budgeten räknas ur budgetposterna och
+ * utfallet ur verifikationsraderna, och de två vägarna ska aldrig glida
+ * isär — en budget vars utfall inte stämmer med bokföringen är värre än
+ * ingen budget, för då tror någon på fel siffra.
+ */
+async function kassoren(v, d, idag) {
+  // Dag 3: budgeten läggs, efter föregående periods utfall.
+  if (d === 3) {
+    v.somm('kassor');
+    const ar = Number(idag.slice(0, 4));
+    const b = await v.gor('POST', '/api/budget', {
+      beteckning: `${ar} (sim)`,
+      fran: dag(-10), till: dag(350),
+      efter: 'utfall',
+    }, { fårMisslyckas: true });
+    if (!b.ok) {
+      v.notera('kassören fick inte lägga budget', `${b.status}: ${b.data?.fel ?? ''}`, {});
+      return;
+    }
+    // En tom budget duger inte som provunderlag: lägg poster på de konton
+    // simuleringen faktiskt omsätter något på.
+    const konton = v.db.prepare(
+      "SELECT nummer FROM konto WHERE slag IN ('intakt','kostnad') ORDER BY nummer").all();
+    for (const k of konton) {
+      if (b.data.poster.some((p) => p.konto === k.nummer)) continue;
+      await v.gor('POST', `/api/budget/${b.data.id}/poster`, {
+        konto: k.nummer, belopp_ore: 5000000,
+      }, { fårMisslyckas: true });
+    }
+    const klar = await v.gor('POST', `/api/budget/${b.data.id}/faststall`, {}, { fårMisslyckas: true });
+    if (!klar.ok)
+      v.notera('budgeten gick inte att fastställa', `${klar.status}: ${klar.data?.fel ?? ''}`, {});
+  }
+
+  // Varje vecka: kassören läser utfallet. Summorna ska stämma mot
+  // bokföringen, räknat på det andra hållet.
+  if (d % 7 === 5 && d > 3) {
+    v.somm('kassor');
+    const lista = await v.gor('GET', '/api/budget', undefined, { fårMisslyckas: true });
+    const vald = (lista.data?.budgetar || [])[0];
+    if (!vald) return;
+    const b = await v.gor('GET', `/api/budget/${vald.id}`, undefined, { fårMisslyckas: true });
+    if (!b.ok) return;
+
+    // Samma tal, läst direkt ur verifikationsraderna. Glider de isär är
+    // det budgetens utfallsberäkning som har fel.
+    const bok = v.db.prepare(
+      `SELECT k.slag,
+              sum(CASE WHEN k.slag='intakt' THEN r.kredit_ore - r.debet_ore
+                       ELSE r.debet_ore - r.kredit_ore END) AS ore
+         FROM verifikationsrad r
+         JOIN verifikation vf ON vf.id = r.verifikation_id
+         JOIN konto k ON k.nummer = r.konto
+        WHERE vf.datum BETWEEN ? AND ? AND k.slag IN ('intakt','kostnad')
+        GROUP BY k.slag`).all(b.data.fran, b.data.till);
+    const ur = (slag) => bok.find((x) => x.slag === slag)?.ore ?? 0;
+    if (b.data.summa.utfall_intakter_ore !== ur('intakt'))
+      v.notera('budgetens intäkter stämmer inte med bokföringen',
+        `budget säger ${b.data.summa.utfall_intakter_ore}, verifikationerna ${ur('intakt')}`, {});
+    if (b.data.summa.utfall_kostnader_ore !== ur('kostnad'))
+      v.notera('budgetens kostnader stämmer inte med bokföringen',
+        `budget säger ${b.data.summa.utfall_kostnader_ore}, verifikationerna ${ur('kostnad')}`, {});
+
+    // Och en fastställd budget ska inte gå att skriva om.
+    const om = await v.gor('PUT', `/api/budget/${b.data.id}`, { beteckning: 'ändrad' },
+      { fårMisslyckas: true });
+    if (om.ok)
+      v.notera('fastställd budget gick att ändra',
+        'En fastställd budget är årsmötets beslut och ska inte skrivas om', { budget: b.data.id });
+  }
 }
 
 // ---------------------------------------------------------------------------

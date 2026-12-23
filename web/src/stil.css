@@ -1394,3 +1394,29 @@ table.data tr.sakerhetsrad { background: color-mix(in srgb, var(--fara) 5%, tran
 
 /* Rött datum på det som passerat sitt slutdatum. */
 .farotext { color: var(--fara); font-weight: 600; }
+
+/* ---- Budget mot utfall ---- */
+/*
+ * Mätaren med två märken: var man ligger (det fyllda) och var man borde
+ * ligga (strecket). En ensam procentsiffra kräver att läsaren själv
+ * kommer ihåg hur långt året gått, och det gör ingen mitt i ett möte.
+ * Skalan går till 140 %, så att en rejäl överskridning syns som
+ * överskriden i stället för att slå i taket.
+ */
+.fasmatare { display: flex; align-items: center; gap: 8px; min-width: 130px; }
+.fasmatare .spar {
+  position: relative;
+  flex: 1;
+  height: 8px;
+  background: var(--hover);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.fasmatare .fyllt { position: absolute; inset: 0 auto 0 0; border-radius: 4px; }
+.fasmatare .fyllt.ok { background: var(--ok); }
+.fasmatare .fyllt.under { background: var(--varning); }
+.fasmatare .marke {
+  position: absolute; top: -2px; bottom: -2px; width: 2px;
+  background: var(--text); opacity: .7;
+}
+.beloppsfalt { width: 90px; text-align: right; }

@@ -1625,6 +1625,48 @@ iForeningen(() => transaktion(() => {
   );
 }));
 
+// ---- Budgeten ----
+//
+// En fastställd budget för säsongen, så att ekonomisidorna har något att
+// jämföra med. Utan den är bokföringen bara en lista över vad som hänt –
+// och det är inte vad en styrelse frågar om.
+iForeningen(() => transaktion(() => {
+  const ar = Number(IDAG.slice(0, 4));
+  // Verksamhetsåret löper juli–juni: en skidklubbs år går inte vid
+  // nyår, för då ligger den mitt i säsongen.
+  const start = IDAG.slice(5) >= '07-01' ? ar : ar - 1;
+  const fran = `${start}-07-01`;
+  const till = `${start + 1}-06-30`;
+  if (en('SELECT id FROM budget WHERE fran=?', fran)) return;
+
+  const kassorsId = en("SELECT medlem_id FROM uppdrag WHERE slag='kassor' ORDER BY medlem_id LIMIT 1")?.medlem_id ?? null;
+  const id = spara('budget', {
+    beteckning: `${start}/${String(start + 1).slice(2)}`,
+    fran, till, status: 'faststalld',
+    faststalld_tid: `${fran} 20:45:00`,
+    faststalld_av_id: kassorsId,
+    skapad_av_id: kassorsId,
+    anteckning: 'Fastställd av årsmötet. Liftintäkterna bygger på 45 driftdagar.',
+  });
+  const poster = [
+    ['3030', 'Liftkort', 24000000],
+    ['3010', 'Kiosken', 9000000],
+    ['3110', 'Medlemsavgifter', 11000000],
+    ['3020', 'Uthyrning', 3500000],
+    ['3120', 'Läger och tävling', 4000000],
+    ['3990', 'Bidrag och övrigt', 6000000],
+    ['4010', 'Varor till kiosken', 4500000],
+    ['5410', 'Förbrukning och material', 9000000],
+    ['5800', 'Resor', 2500000],
+    ['6110', 'Kontor och administration', 800000],
+    ['6590', 'Tävlingar och läger', 3500000],
+    ['6990', 'Övrigt', 2000000],
+  ];
+  for (const [i, [konto, benamning, belopp_ore]] of poster.entries())
+    if (en('SELECT nummer FROM konto WHERE nummer=?', konto))
+      spara('budgetpost', { budget_id: id, konto, benamning, belopp_ore, ordning: (i + 1) * 10 });
+}));
+
 console.log('Frö klart:');
 iForeningen(() => {
   for (const t of ['medlem', 'omrade', 'utrustning', 'checklistmall', 'checklistpunkt', 'position',
@@ -1634,7 +1676,7 @@ iForeningen(() => {
     'serviceplan', 'serviceatgard', 'reservdel', 'reservdelsuttag', 'hogbelastning', 'tillganglighet',
     'dokument', 'snoplats', 'uppstallning',
     'behorighetsgrupp', 'gruppbehorighet', 'gruppyta', 'grupptillhorighet',
-    'mote', 'motespunkt', 'motesnarvaro', 'beslut',
+    'mote', 'motespunkt', 'motesnarvaro', 'beslut', 'budget', 'budgetpost',
     'utlagg', 'evenemang', 'evenemangsanmalan', 'samakning', 'samakningsplats', 'planbokstransaktion'])
     console.log(`  ${t}: ${en(`SELECT count(*) AS n FROM ${t}`).n}`);
 });

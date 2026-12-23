@@ -746,6 +746,44 @@ som ändrar sig själv på natten är svår att lita på i en revision.
 justerade protokoll. Ett ojusterat protokoll är ett utkast, och ett utkast
 som läses som ett beslut ställer till mer än det hjälper.
 
+## Budget och utfall
+
+`server/api/budget.mjs`, tabellerna `budget` och `budgetpost`.
+
+Två saker gör jämförelsen användbar, och båda är med flit:
+
+**Posten hänger på ett BAS-konto, inte på en text.** Samma konto i
+budgeten och i verifikationsraden, så räknar differensen sig själv.
+Matchning på rubriker hade krävt att någon stavade likadant i mars och i
+november.
+
+**Utfallet jämförs mot årets gång.** Att liftintäkterna ligger på 31 % av
+budget säger ingenting i november; att de ligger på 31 % när 58 % av året
+gått säger allt. `andelGangen()` är en rak linje genom perioden – rått,
+och avsiktligt: en förening som vet bättre lägger in sin egen fördelning
+den dagen den behöver den, och till dess är en rak linje mycket bättre än
+ingen referens.
+
+**Beloppet är alltid positivt.** Kontots slag avgör om posten är intäkt
+eller kostnad. Ett minustecken i en budget är den vanligaste orsaken till
+att summan inte stämmer med protokollet.
+
+**Tecknet på differensen är enhetligt: plus är alltid bra för
+föreningen** – mer intäkt än budgeterat, eller mindre kostnad. En vy där
+ett plus ibland är bra och ibland dåligt tvingar läsaren att räkna om i
+huvudet varje rad, och då läser ingen den.
+
+Som protokollet skiljer modulen på **utkast och fastställt**. En
+fastställd budget skrivs inte om; en revidering läggs som en ny budget med
+`ersatter_id`, och den gamla markeras `ersatt` men står kvar. Frågan "vad
+lovade vi medlemmarna i mars" ska gå att svara på. `beslut_id` pekar
+tillbaka till protokollet, så "årsmötet fastställde budgeten" är en länk
+och inte en vana.
+
+Konton med utfall men utan budgetpost tas med som egna rader
+(`obudgeterat`). Det är ofta där den intressanta avvikelsen finns: en
+kostnad ingen räknade med syns inte om man bara listar det man budgeterat.
+
 ## Kontrollvyn
 
 `web/mobil/src/kontroll/` är en **andra navigation över samma data**. Den

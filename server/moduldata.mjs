@@ -149,6 +149,10 @@ export const MODULDATA = [
       // och ska se sitt saldo utan att be någon. Sidan visar klubbens
       // samtliga plånböcker bara för den som får se dem.
       { nyckel: 'planbok', grupp: 'pengar', text: 'Plånbok', stig: '/planbok' },
+      // Budgeten hör ihop med bokföringen men är en egen sida: den läses
+      // inför varje styrelsemöte av folk som aldrig öppnar en
+      // verifikation.
+      { nyckel: 'budget', grupp: 'pengar', text: 'Budget', stig: '/budget', behorighet: 'ekonomi_las' },
     ],
   },
   {

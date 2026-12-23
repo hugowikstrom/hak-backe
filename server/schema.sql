@@ -1628,3 +1628,62 @@ CREATE TABLE IF NOT EXISTS beslut (
 );
 CREATE INDEX IF NOT EXISTS idx_beslut_mote ON beslut(mote_id);
 CREATE INDEX IF NOT EXISTS idx_beslut_status ON beslut(status, deadline);
+
+-- ---------- Budget och utfall ----------
+--
+-- Den fråga en kassör får på varje styrelsemöte, och som ingen kunde
+-- svara på: ligger vi i fas? Bokföringen visste vad som hänt, men inte
+-- vad som var tänkt. Utan det är "vi har 180 000 kr på kontot" en siffra
+-- utan innebörd — den kan betyda att året går strålande eller att
+-- liftbesiktningen inte är betald ännu.
+--
+-- Budgeten bär sin egen period och inte bara ett räkenskapsår. En
+-- förening som lägger budget på verksamhetsår (maj–april) och bokför på
+-- kalenderår ska inte behöva välja, och kopplingen till `rakenskapsar`
+-- får vara frivillig.
+--
+-- `status` är samma uppdelning som protokollets: ett utkast är styrelsens
+-- arbetsmaterial, en FASTSTÄLLD budget är årsmötets beslut och skrivs
+-- inte om. Vill man ändra lägger man en reviderad budget — då syns båda,
+-- och frågan "vad lovade vi medlemmarna i mars" går att svara på.
+CREATE TABLE IF NOT EXISTS budget (
+  id              INTEGER PRIMARY KEY,
+  beteckning      TEXT NOT NULL,                  -- "2027" eller "2026/27"
+  fran            TEXT NOT NULL,
+  till            TEXT NOT NULL,
+  rakenskapsar_id INTEGER REFERENCES rakenskapsar(id) ON DELETE SET NULL,
+  status          TEXT NOT NULL DEFAULT 'utkast', -- utkast | faststalld | ersatt
+  -- Vem som fastställde, och var. Beslutet pekar tillbaka till
+  -- protokollet, så att "årsmötet fastställde budgeten" är en länk och
+  -- inte en vana.
+  faststalld_tid  TEXT,
+  faststalld_av_id INTEGER REFERENCES medlem(id) ON DELETE SET NULL,
+  beslut_id       INTEGER REFERENCES beslut(id) ON DELETE SET NULL,
+  -- En reviderad budget pekar på den den ersätter.
+  ersatter_id     INTEGER REFERENCES budget(id) ON DELETE SET NULL,
+  anteckning      TEXT,
+  skapad_av_id    INTEGER REFERENCES medlem(id) ON DELETE SET NULL,
+  skapad          TEXT NOT NULL DEFAULT (datetime('now')),
+  uppdaterad      TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_budget_period ON budget(fran, till);
+
+CREATE TABLE IF NOT EXISTS budgetpost (
+  id         INTEGER PRIMARY KEY,
+  budget_id  INTEGER NOT NULL REFERENCES budget(id) ON DELETE CASCADE,
+  -- Posten hänger på ett BAS-konto. Det är vad som gör utfallet
+  -- jämförbart utan att någon matchar texter för hand: samma konto i
+  -- budgeten och i verifikationsraden, och differensen räknar sig själv.
+  konto      TEXT NOT NULL REFERENCES konto(nummer) ON DELETE CASCADE,
+  -- Egen rubrik när kontots namn inte säger nog: "Liftkort" är tydligare
+  -- för en styrelse än "3001 Försäljning varor".
+  benamning  TEXT,
+  -- Alltid positivt. Om posten är en intäkt eller en kostnad avgörs av
+  -- kontots slag, inte av tecknet — ett minustecken i en budget är den
+  -- vanligaste orsaken till att summan inte stämmer med protokollet.
+  belopp_ore INTEGER NOT NULL DEFAULT 0,
+  anteckning TEXT,
+  ordning    INTEGER NOT NULL DEFAULT 0,
+  UNIQUE(budget_id, konto)
+);
+CREATE INDEX IF NOT EXISTS idx_budgetpost_budget ON budgetpost(budget_id, ordning);

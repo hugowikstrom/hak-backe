@@ -37,6 +37,7 @@ import { Planbok } from './sidor/planbok.jsx';
 import { Evenemang } from './sidor/evenemang.jsx';
 import { Moten } from './sidor/moten.jsx';
 import { Beslut } from './sidor/beslut.jsx';
+import { Budget } from './sidor/budget.jsx';
 import { Samakning } from './sidor/samakning.jsx';
 
 // Menyn visar bara det inloggningen faktiskt får använda, och bara det som
@@ -64,6 +65,7 @@ const SIDOR = [
   { nyckel: 'evenemang', stig: '/evenemang', text: 'Läger och tävling', komp: Evenemang },
   { nyckel: 'moten', stig: '/moten', text: 'Möten', komp: Moten },
   { nyckel: 'beslut', stig: '/beslut', text: 'Beslut', komp: Beslut },
+  { nyckel: 'budget', stig: '/budget', text: 'Budget', komp: Budget },
   { nyckel: 'samakning', stig: '/samakning', text: 'Samåkning', komp: Samakning },
   { nyckel: 'forening', stig: '/forening', text: 'Föreningen', komp: Forening },
   { nyckel: 'ekonomi', stig: '/ekonomi', text: 'Ekonomi', komp: Ekonomi, behorighet: 'ekonomi_las' },

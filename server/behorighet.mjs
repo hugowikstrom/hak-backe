@@ -282,7 +282,7 @@ export const ARBETSYTOR = {
     beskrivning: 'Bokföring, utlägg, plånböcker och avgifter',
     // Kassören sitter i styrelsen: beslut som kostar pengar är hens att
     // känna till innan fakturan kommer.
-    sidor: ['ekonomi', 'utlagg', 'planbok', 'kassa', 'luckan', 'moten', 'beslut', 'forening',
+    sidor: ['ekonomi', 'budget', 'utlagg', 'planbok', 'kassa', 'luckan', 'moten', 'beslut', 'forening',
       'rapporter', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   // Ordförande, sekreterare och övriga ledamöter har samma behörighet att
@@ -295,8 +295,8 @@ export const ARBETSYTOR = {
     // `moten` och `beslut` först efter översikten: ordförandens arbete är
     // att veta vad som väntar på beslut och vad som beslutats men inte
     // gjorts. Före den här modulen gick den frågan inte att ställa.
-    sidor: ['oversikt', 'moten', 'beslut', 'forening', 'ekonomi', 'utlagg', 'rapporter', 'arenden',
-      'incidenter', 'bemanning', 'traning', 'evenemang', 'ideer', 'nytt', 'projekt', 'mina'],
+    sidor: ['oversikt', 'moten', 'beslut', 'budget', 'forening', 'ekonomi', 'utlagg', 'rapporter',
+      'arenden', 'incidenter', 'bemanning', 'traning', 'evenemang', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   sekreterare: {
     namn: 'Sekreteraren',
@@ -309,7 +309,7 @@ export const ARBETSYTOR = {
   styrelse: {
     namn: 'Styrelsen',
     beskrivning: 'Överblick över hela föreningen',
-    sidor: ['oversikt', 'moten', 'beslut', 'forening', 'ekonomi', 'arenden', 'incidenter',
+    sidor: ['oversikt', 'moten', 'beslut', 'budget', 'forening', 'ekonomi', 'arenden', 'incidenter',
       'bemanning', 'traning', 'evenemang', 'rapporter', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   traning: {
