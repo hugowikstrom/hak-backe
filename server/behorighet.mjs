@@ -280,7 +280,10 @@ export const ARBETSYTOR = {
   ekonomi: {
     namn: 'Kassören',
     beskrivning: 'Bokföring, utlägg, plånböcker och avgifter',
-    sidor: ['ekonomi', 'utlagg', 'planbok', 'kassa', 'luckan', 'forening', 'rapporter', 'ideer', 'nytt', 'projekt', 'mina'],
+    // Kassören sitter i styrelsen: beslut som kostar pengar är hens att
+    // känna till innan fakturan kommer.
+    sidor: ['ekonomi', 'utlagg', 'planbok', 'kassa', 'luckan', 'moten', 'beslut', 'forening',
+      'rapporter', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   // Ordförande, sekreterare och övriga ledamöter har samma behörighet att
   // läsa, men inte samma arbete. Ordföranden styr tillträden och svarar
@@ -289,19 +292,25 @@ export const ARBETSYTOR = {
   ordforande: {
     namn: 'Ordföranden',
     beskrivning: 'Hela föreningen: ekonomi, tillträden och uppföljning',
-    sidor: ['oversikt', 'forening', 'ekonomi', 'utlagg', 'rapporter', 'arenden', 'incidenter',
-      'bemanning', 'traning', 'evenemang', 'ideer', 'nytt', 'projekt', 'mina'],
+    // `moten` och `beslut` först efter översikten: ordförandens arbete är
+    // att veta vad som väntar på beslut och vad som beslutats men inte
+    // gjorts. Före den här modulen gick den frågan inte att ställa.
+    sidor: ['oversikt', 'moten', 'beslut', 'forening', 'ekonomi', 'utlagg', 'rapporter', 'arenden',
+      'incidenter', 'bemanning', 'traning', 'evenemang', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   sekreterare: {
     namn: 'Sekreteraren',
-    beskrivning: 'Matrikel, möten, kallelser och evenemang',
-    sidor: ['forening', 'evenemang', 'samakning', 'rapporter', 'arenden', 'incidenter', 'ideer', 'nytt', 'projekt', 'mina'],
+    beskrivning: 'Möten, kallelser, protokoll och matrikel',
+    // Mötena är sekreterarens landningssida. Beskrivningen lovade "möten,
+    // kallelser" långt innan modulen fanns, och ytan öppnade matrikeln.
+    sidor: ['moten', 'beslut', 'forening', 'evenemang', 'samakning', 'rapporter', 'arenden',
+      'incidenter', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   styrelse: {
     namn: 'Styrelsen',
     beskrivning: 'Överblick över hela föreningen',
-    sidor: ['oversikt', 'forening', 'ekonomi', 'arenden', 'incidenter', 'bemanning', 'traning',
-      'evenemang', 'rapporter', 'ideer', 'nytt', 'projekt', 'mina'],
+    sidor: ['oversikt', 'moten', 'beslut', 'forening', 'ekonomi', 'arenden', 'incidenter',
+      'bemanning', 'traning', 'evenemang', 'rapporter', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   traning: {
     namn: 'Tränaren',

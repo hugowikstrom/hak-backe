@@ -1335,3 +1335,62 @@ table.data tr.sakerhetsrad { background: color-mix(in srgb, var(--fara) 5%, tran
   .appruta { padding: 12px; min-height: 54px; }
   .appnamn { font-size: 13px; }
 }
+
+/* ---- Möten, dagordning och protokoll ---- */
+/*
+ * Dagordningen är en lista man arbetar i under ett möte, inte en tabell
+ * man läser. Därför luft mellan punkterna och en tydlig vänsterkant: när
+ * sekreteraren skriver i fältet under punkt sju ska det synas vilken punkt
+ * det gäller utan att man läser rubriken igen.
+ */
+.dagordning { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.dagordningspunkt {
+  border-left: 3px solid var(--kant);
+  padding: 8px 0 10px 12px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+/* En beslutspunkt är den enda sorten som MÅSTE mynna i något. Den får
+   därför en egen kant, så att man ser vad som återstår innan justering. */
+.dagordningspunkt.slag-beslut { border-left-color: var(--varning); }
+.dagordningspunkt.slag-rapport,
+.dagordningspunkt.slag-information { border-left-color: var(--kant-svag, var(--kant)); }
+.dagordningspunkt .underlag { margin: 0; }
+.dagordningspunkt .anteckning { margin: 0; white-space: pre-wrap; }
+.dagordningspunkt textarea { width: 100%; }
+
+.beslutsrad {
+  background: var(--yta-2, var(--hover));
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: flex; flex-direction: column; gap: 3px;
+}
+.beslutsform {
+  border: 1px dashed var(--kant);
+  border-radius: 6px;
+  padding: 10px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.beslutsform textarea { width: 100%; }
+
+/* Protokollet visas som den text det är. Monospace för att radbrytningarna
+   och understrykningarna för signaturerna ska stå där de hamnar i utskriften. */
+.protokoll {
+  white-space: pre-wrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+  background: var(--yta-2, var(--hover));
+  border: 1px solid var(--kant);
+  border-radius: 6px;
+  padding: 14px;
+  max-height: 60vh;
+  overflow: auto;
+}
+
+/* Hopfällda fält i dagordningen: öppna bara det man skriver i just nu. */
+.punktmer > summary { cursor: pointer; padding: 2px 0; }
+.punktmer[open] > summary { margin-bottom: 4px; }
+.punktmer textarea { width: 100%; }
+
+/* Rött datum på det som passerat sitt slutdatum. */
+.farotext { color: var(--fara); font-weight: 600; }

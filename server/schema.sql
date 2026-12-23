@@ -1508,3 +1508,123 @@ CREATE INDEX IF NOT EXISTS idx_blipp_svep ON blipp(svep_id, tid);
 CREATE INDEX IF NOT EXISTS idx_blipp_pass ON blipp(skipass_id, tid);
 -- Klippet räknas per liftkort och dag, en gång per blipp.
 CREATE INDEX IF NOT EXISTS idx_blipp_kort ON blipp(liftkort_id, tid);
+
+-- ---------- Möten, dagordning, protokoll och beslut ----------
+--
+-- En styrelse möts åtta gånger om året. Varje gång: en kallelse, en
+-- dagordning, ett protokoll, två justerare, och en rad beslut som ingen
+-- följer upp förrän någon frågar efter dem i mars. Det var det enda
+-- stället där föreningens mikroadministration inte hade något hem alls –
+-- sekreterarens arbetsyta lovade "möten, kallelser" och ledde till
+-- matrikeln.
+--
+-- Fyra tabeller, och gränsen mellan dem är avsiktlig:
+--
+--   mote          — tillfället. Vem som leder, vem som skriver, vem som
+--                   justerar, och hur långt det har kommit.
+--   motespunkt    — dagordningen. En rad per punkt, i ordning. Samma rad
+--                   bär både vad som skulle tas upp och vad som sades, för
+--                   det är så ett protokoll faktiskt skrivs: man fyller i
+--                   dagordningen under mötets gång.
+--   motesnarvaro  — röstlängden. Vem som var där. Heter inte `narvaro`,
+--                   för den tabellen är träningens.
+--   beslut        — det som ska hända sedan. Lever vidare efter mötet med
+--                   en ansvarig och ett datum, och är det enda i
+--                   protokollet som har ett liv utanför dokumentet.
+--
+-- Protokollet är alltså inte en fil som laddas upp. Det är tabellerna, och
+-- filen faller ut ur dem. Ett uppladdat protokoll går inte att fråga
+-- "vilka beslut är inte gjorda" – och det är den frågan som avgör om
+-- styrelsearbetet fungerar.
+CREATE TABLE IF NOT EXISTS mote (
+  id             INTEGER PRIMARY KEY,
+  slag           TEXT NOT NULL DEFAULT 'styrelse',  -- styrelse | arsmote | extra_arsmote | sektion | arbetsgrupp
+  titel          TEXT,                              -- "Styrelsemöte 3/2027"; byggs om det saknas
+  datum          TEXT NOT NULL,
+  start          TEXT,                              -- HH:MM
+  slut           TEXT,
+  plats          TEXT,
+  lank           TEXT,                              -- för mötet som hålls på distans
+  -- planerat: datum satt, inget utskickat. kallat: kallelsen har gått ut.
+  -- genomfort: mötet är hållet och protokollet skrivs. justerat: klart.
+  -- installt: blev inget möte, men raden står kvar så att historiken stämmer.
+  status         TEXT NOT NULL DEFAULT 'planerat',
+  kallelse_tid   TEXT,                              -- när kallelsen gick ut
+  ordforande_id  INTEGER REFERENCES medlem(id) ON DELETE SET NULL,
+  sekreterare_id INTEGER REFERENCES medlem(id) ON DELETE SET NULL,
+  justerare_id   INTEGER REFERENCES medlem(id) ON DELETE SET NULL,
+  justerare2_id  INTEGER REFERENCES medlem(id) ON DELETE SET NULL,
+  -- Justeringen är det som gör protokollet giltigt. Tidpunkten och vem som
+  -- tryckte sparas, för "är protokollet justerat" är en revisionsfråga.
+  justerat_tid   TEXT,
+  justerat_av_id INTEGER REFERENCES medlem(id) ON DELETE SET NULL,
+  sammanfattning TEXT,                              -- ingressen i protokollet
+  anteckning     TEXT,                              -- internt, följer inte med i protokollet
+  skapad_av_id   INTEGER REFERENCES medlem(id) ON DELETE SET NULL,
+  skapad         TEXT NOT NULL DEFAULT (datetime('now')),
+  uppdaterad     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_mote_datum ON mote(datum DESC);
+
+CREATE TABLE IF NOT EXISTS motespunkt (
+  id            INTEGER PRIMARY KEY,
+  mote_id       INTEGER NOT NULL REFERENCES mote(id) ON DELETE CASCADE,
+  ordning       INTEGER NOT NULL DEFAULT 0,
+  rubrik        TEXT NOT NULL,
+  -- beslutspunkt: ska mynna i ett beslut. Rapport och information gör det
+  -- inte, och ska inte larma för att de saknar beslut.
+  slag          TEXT NOT NULL DEFAULT 'punkt',      -- punkt | beslut | rapport | information
+  underlag      TEXT,                               -- vad som skickades med kallelsen
+  anteckning    TEXT,                               -- vad som sades; blir protokollets brödtext
+  foredragande_id INTEGER REFERENCES medlem(id) ON DELETE SET NULL,
+  -- Punkten kan komma ur ett ärende eller en idé. Då pekar den dit, och
+  -- ärendet slipper tas upp två gånger för att ingen kom ihåg att det var
+  -- uppe i november.
+  arende_id     INTEGER REFERENCES arende(id) ON DELETE SET NULL,
+  ide_id        INTEGER REFERENCES ide(id) ON DELETE SET NULL,
+  skapad        TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_motespunkt_mote ON motespunkt(mote_id, ordning);
+
+CREATE TABLE IF NOT EXISTS motesnarvaro (
+  id        INTEGER PRIMARY KEY,
+  mote_id   INTEGER NOT NULL REFERENCES mote(id) ON DELETE CASCADE,
+  medlem_id INTEGER NOT NULL REFERENCES medlem(id) ON DELETE CASCADE,
+  -- anmalt_forhinder skiljs från franvarande med flit: den som hört av sig
+  -- har gjort vad man ska, och en styrelse som läser "frånvarande" om den
+  -- personen får fel bild av vem som sköter sitt uppdrag.
+  lage      TEXT NOT NULL DEFAULT 'narvarande',  -- narvarande | anmalt_forhinder | franvarande
+  -- Rösträtt finns för årsmötet: en adjungerad eller en suppleant som inte
+  -- tjänstgör sitter med men röstar inte.
+  rostratt  INTEGER NOT NULL DEFAULT 1,
+  roll      TEXT,                                -- "adjungerad", "revisor", "gäst"
+  UNIQUE(mote_id, medlem_id)
+);
+CREATE INDEX IF NOT EXISTS idx_motesnarvaro_mote ON motesnarvaro(mote_id);
+
+CREATE TABLE IF NOT EXISTS beslut (
+  id          INTEGER PRIMARY KEY,
+  mote_id     INTEGER REFERENCES mote(id) ON DELETE SET NULL,
+  punkt_id    INTEGER REFERENCES motespunkt(id) ON DELETE SET NULL,
+  -- Paragrafen i protokollet. Text och inte tal: "§ 12 b" förekommer.
+  paragraf    TEXT,
+  rubrik      TEXT NOT NULL,
+  text        TEXT,                               -- beslutets lydelse, ordagrant
+  utfall      TEXT NOT NULL DEFAULT 'bifall',     -- bifall | avslag | bordlagt | aterremiss
+  rostning    TEXT,                               -- "enhälligt", "5-2", "ordförandens utslagsröst"
+  -- Det som skiljer ett beslut från en anteckning: någon ska göra något,
+  -- och någon dag ska det vara gjort.
+  ansvarig_id INTEGER REFERENCES medlem(id) ON DELETE SET NULL,
+  deadline    TEXT,
+  status      TEXT NOT NULL DEFAULT 'oppet',      -- oppet | pagar | klart | avskrivet
+  klart_tid   TEXT,
+  uppfoljning TEXT,                               -- vad som faktiskt gjordes
+  -- Beslutet kan verkställas som ett ärende. Då syns det i backens lista
+  -- och behöver inte bevakas två gånger.
+  arende_id   INTEGER REFERENCES arende(id) ON DELETE SET NULL,
+  belopp_ore  INTEGER,                            -- beslut som kostar pengar
+  skapad      TEXT NOT NULL DEFAULT (datetime('now')),
+  uppdaterad  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_beslut_mote ON beslut(mote_id);
+CREATE INDEX IF NOT EXISTS idx_beslut_status ON beslut(status, deadline);

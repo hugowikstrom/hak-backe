@@ -687,6 +687,65 @@ inte hör till ytan man står i (`tillatna` mot `synliga` i `web/src/app.jsx`).
 Det som styr åtkomst är behörigheten på servern; ytan styr bara hur kort
 menyn är.
 
+### Rollgolvet gäller också inuti handlarna
+
+`minstRoll()` och `rollNiva()` väger in rollgolvet en tillträdesgrupp ger.
+Routerns egen kontroll (`rutt(..., 'backansvarig', ...)`) har alltid gjort
+det. **Kontrollerna inuti handlarna gjorde det inte** – tolv ställen läste
+`RANG[medlem.roll]` rakt av, och en klubb som lade tre personer i
+"Liftansvariga" med golvet backansvarig fick en arbetsyta som öppnades, en
+meny som visades och varje knapp i den som svarade 403.
+
+Regeln: **läs aldrig `medlem.roll` för att avgöra om något får göras.**
+`minstRoll(medlem, 'backansvarig')` är svaret, i routern och i handlaren.
+Klienterna gör samma sak via `web/delad/roller.js`, som är ensam ägare av
+rangtabellen – de tre klienterna hade annars var sin avskrift, och mobilens
+hade glidit.
+
+## Möten, protokoll och beslut
+
+`server/api/moten.mjs` med fyra tabeller: `mote`, `motespunkt`,
+`motesnarvaro` (heter inte `narvaro` – den är träningens) och `beslut`.
+
+**Protokollet är rader, inte en fil.** Det är hela skälet till att modulen
+finns. Ett uppladdat protokoll går inte att fråga "vilka beslut är inte
+gjorda", och det är den enda fråga som avgör om styrelsearbetet fungerar.
+`/api/moten/beslut` svarar på den; `/api/moten/:id/protokoll.txt` faller ut
+ur raderna när någon vill ha dokumentet.
+
+Dagordningen och anteckningarna är **samma rader**. Sekreteraren fyller i
+dagordningen medan mötet pågår, och ett protokoll som skrivs i ett annat
+fönster efteråt blir skrivet veckan efter eller inte alls.
+
+Tre regler som koden håller:
+
+1. **Ett justerat protokoll ändras inte.** `kravOjusterat()` vägrar varje
+   skrivning mot mötet, dagordningen, närvaron och beslutens lydelse med
+   409. Beslutens **uppföljning** är undantagen: att pumpen är köpt ändrar
+   inte vad styrelsen beslutade, och ett protokoll som låser uppföljningen
+   gör beslutslistan oanvändbar den dag den behövs.
+2. **Justeraren får inte vara den som förde protokollet.** Justeringens
+   hela mening är att någon annan intygar att det står rätt. En
+   beslutspunkt utan beslut stoppar också justeringen – annars faller
+   punkten tyst ur protokollet.
+3. **Kallelsefristen prövas före utskicket.** `FRISTER` är de gängse (RF:s
+   stadgemall: årsmöte 21 dagar, styrelsemöte 7). Ett årsmöte som kallats
+   för sent kan upphävas, och det är värt ett varningsord dagen innan
+   snarare än på mötet. `{ anda: true }` skickar ändå – fristen är
+   klubbens stadgar, inte vår.
+
+**Den ansvarige får följa upp sitt eget beslut** utan att gå via
+sekreteraren (`egen` i `PUT /api/moten/beslut/:id`). Att behöva be någon
+annan bocka av sin egen uppgift är precis den omväg som gör att
+beslutslistan slutar stämma.
+
+`forsenat` räknas fram ur `deadline` vid läsning och lagras inte. En status
+som ändrar sig själv på natten är svår att lita på i en revision.
+
+**Insynen:** den med förtroendeuppdrag ser utkast, övriga medlemmar ser
+justerade protokoll. Ett ojusterat protokoll är ett utkast, och ett utkast
+som läses som ett beslut ställer till mer än det hjälper.
+
 ## Kontrollvyn
 
 `web/mobil/src/kontroll/` är en **andra navigation över samma data**. Den

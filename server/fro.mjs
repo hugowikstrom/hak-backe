@@ -1480,6 +1480,151 @@ await iForeningen(async () => {
   }
 }
 
+// ---- Styrelsens möten ----
+//
+// Tre möten: ett justerat protokoll från i höstas med beslut som delvis är
+// gjorda, ett hållet möte vars protokoll väntar på justering, och ett
+// kommande med kallelsen inte utskickad. Tillsammans visar de alla fyra
+// lägena en sekreterare arbetar i – och beslutslistan blir inte tom, vilket
+// är det enda sättet att se om uppföljningen alls fungerar.
+iForeningen(() => transaktion(() => {
+  const m = (anv) => en('SELECT id FROM medlem WHERE anvandarnamn=?', anv)?.id ?? null;
+  // Styrelsen läses ur uppdragen och inte ur gissade användarnamn: en av
+  // varje slag, den som har lägst id. Fröet har också funktionskonton
+  // ("Ordförande", "Kassör") med samma uppdrag, och en röstlängd där både
+  // Annika Sund och "Ordförande" står ser ut som ett fel – för det är ett.
+  const styrelsen = alla(
+    `SELECT slag, min(medlem_id) AS medlem_id FROM uppdrag
+      WHERE slag IN ('ordforande','vice_ordforande','kassor','sekreterare','ledamot','suppleant')
+      GROUP BY slag`);
+  const innehavare = Object.fromEntries(styrelsen.map((u) => [u.slag, u.medlem_id]));
+  const ordf = innehavare.ordforande ?? m('jonas');
+  const sekr = innehavare.sekreterare ?? ordf;
+  const kassor = innehavare.kassor ?? ordf;
+  const back = m('jonas') ?? innehavare.ledamot ?? ordf;
+  // Justeraren får inte vara den som förde protokollet – det är hela
+  // justeringens mening, och servern vägrar justera om de är samma.
+  const justerare = [back, innehavare.ledamot, kassor, ordf].find((x) => x && x !== sekr);
+  if (!ordf) return;
+
+  const motet = (falt, punkter, beslut = []) => {
+    const id = spara('mote', { ordforande_id: ordf, sekreterare_id: sekr, ...falt });
+    const pid = {};
+    for (const [i, [rubrik, slag, anteckning]] of punkter.entries())
+      pid[rubrik] = spara('motespunkt', {
+        mote_id: id, ordning: (i + 1) * 10, rubrik, slag: slag || 'punkt', anteckning: anteckning || null,
+      });
+    // Röstlängden: en per uppdrag, ur `styrelsen` ovan.
+    for (const u of styrelsen)
+      spara('motesnarvaro', {
+        mote_id: id, medlem_id: u.medlem_id,
+        lage: 'narvarande',
+        rostratt: u.slag === 'suppleant' ? 0 : 1,
+        roll: u.slag === 'suppleant' ? 'suppleant' : null,
+      });
+    for (const [i, b] of beslut.entries())
+      spara('beslut', { mote_id: id, paragraf: `§ ${i + 1}`, punkt_id: pid[b.punkt] ?? null, ...b, punkt: undefined });
+    return id;
+  };
+
+  motet(
+    {
+      slag: 'styrelse', datum: plusDagar(IDAG, -62), start: '18:30',
+      plats: 'Klubbstugan', status: 'justerat',
+      kallelse_tid: `${plusDagar(IDAG, -72)} 20:14:00`,
+      justerare_id: justerare, justerat_tid: `${plusDagar(IDAG, -55)} 21:02:00`,
+      justerat_av_id: sekr,
+      sammanfattning: 'Säsongsstarten, snöläggningen och avgifterna för kommande år.',
+    },
+    [
+      ['Mötets öppnande', 'punkt', 'Ordföranden förklarade mötet öppnat.'],
+      ['Val av justerare', 'punkt', 'Till justerare valdes Jonas.'],
+      ['Ekonomisk rapport', 'rapport',
+        'Kassören redogjorde för läget. Likviditeten är god inför säsongsstarten.'],
+      ['Snöläggningen', 'beslut',
+        'Genomgång av pumpkapacitet och köldprognos. Behov av ett nytt munstycke till fläkt 2.'],
+      ['Medlemsavgifter nästa år', 'beslut',
+        'Diskussion om en höjning med 50 kr för familjemedlemskap.'],
+      ['Övriga frågor', 'punkt', 'Inga.'],
+      ['Mötets avslutande', 'punkt', null],
+    ],
+    [
+      {
+        punkt: 'Snöläggningen',
+        rubrik: 'Inköp av munstycke till fläkt 2',
+        text: 'Styrelsen beslutar att köpa in ett nytt munstycke till fläkt 2 för högst 8 000 kr.',
+        rostning: 'enhälligt', ansvarig_id: back, belopp_ore: 800000,
+        deadline: plusDagar(IDAG, -40),
+        status: 'klart', klart_tid: `${plusDagar(IDAG, -44)} 16:30:00`,
+        uppfoljning: 'Beställt och monterat. Fakturan bokförd.',
+      },
+      {
+        punkt: 'Medlemsavgifter nästa år',
+        rubrik: 'Förslag om höjd familjeavgift till årsmötet',
+        text: 'Styrelsen beslutar att föreslå årsmötet en höjning av familjeavgiften med 50 kr.',
+        rostning: '6-1', ansvarig_id: kassor,
+        deadline: plusDagar(IDAG, -10),
+        status: 'oppet',
+      },
+    ]
+  );
+
+  motet(
+    {
+      slag: 'styrelse', datum: plusDagar(IDAG, -9), start: '18:30',
+      plats: 'Klubbstugan', status: 'genomfort',
+      kallelse_tid: `${plusDagar(IDAG, -18)} 19:40:00`,
+      justerare_id: justerare,
+    },
+    [
+      ['Mötets öppnande', 'punkt', 'Mötet öppnades.'],
+      ['Val av justerare', 'punkt', 'Till justerare valdes Karin.'],
+      ['Föregående protokoll', 'punkt', 'Lades till handlingarna.'],
+      ['Uppföljning av tidigare beslut', 'punkt',
+        'Munstycket är monterat. Avgiftsförslaget är inte formulerat ännu.'],
+      ['Liftens besiktning', 'beslut', 'Besiktningen är bokad till januari. Offert på reparation av bärlina.'],
+      ['Övriga frågor', 'punkt', 'Önskemål om bättre belysning vid nedfarten.'],
+      ['Nästa möte', 'punkt', null],
+      ['Mötets avslutande', 'punkt', null],
+    ],
+    [
+      {
+        punkt: 'Liftens besiktning',
+        rubrik: 'Reparation av bärlina före besiktning',
+        text: 'Styrelsen beslutar att låta utföra reparationen enligt offert, högst 24 000 kr.',
+        rostning: 'enhälligt', ansvarig_id: back, belopp_ore: 2400000,
+        deadline: plusDagar(IDAG, 20),
+        status: 'pagar', uppfoljning: 'Beställt. Leverans vecka 3.',
+      },
+      {
+        rubrik: 'Belysning vid nedfarten utreds',
+        text: 'Styrelsen uppdrar åt anläggningsansvarig att ta in pris på belysning vid nedfarten.',
+        rostning: 'enhälligt', ansvarig_id: back,
+        deadline: plusDagar(IDAG, -2),
+        status: 'oppet',
+      },
+    ]
+  );
+
+  motet(
+    {
+      slag: 'styrelse', datum: plusDagar(IDAG, 18), start: '18:30',
+      plats: 'Klubbstugan', status: 'planerat',
+    },
+    [
+      ['Mötets öppnande', 'punkt', null],
+      ['Val av justerare', 'punkt', null],
+      ['Föregående protokoll', 'punkt', null],
+      ['Ekonomisk rapport', 'rapport', null],
+      ['Uppföljning av tidigare beslut', 'punkt', null],
+      ['Förberedelse inför årsmötet', 'beslut', null],
+      ['Övriga frågor', 'punkt', null],
+      ['Nästa möte', 'punkt', null],
+      ['Mötets avslutande', 'punkt', null],
+    ]
+  );
+}));
+
 console.log('Frö klart:');
 iForeningen(() => {
   for (const t of ['medlem', 'omrade', 'utrustning', 'checklistmall', 'checklistpunkt', 'position',
@@ -1489,6 +1634,7 @@ iForeningen(() => {
     'serviceplan', 'serviceatgard', 'reservdel', 'reservdelsuttag', 'hogbelastning', 'tillganglighet',
     'dokument', 'snoplats', 'uppstallning',
     'behorighetsgrupp', 'gruppbehorighet', 'gruppyta', 'grupptillhorighet',
+    'mote', 'motespunkt', 'motesnarvaro', 'beslut',
     'utlagg', 'evenemang', 'evenemangsanmalan', 'samakning', 'samakningsplats', 'planbokstransaktion'])
     console.log(`  ${t}: ${en(`SELECT count(*) AS n FROM ${t}`).n}`);
 });

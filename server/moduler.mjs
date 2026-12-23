@@ -37,6 +37,7 @@ import { rutter as snoplan } from './api/snoplan.mjs';
 import { rutter as platser } from './api/platser.mjs';
 import { rutter as utlagg } from './api/utlagg.mjs';
 import { rutter as evenemang } from './api/evenemang.mjs';
+import { rutter as moten } from './api/moten.mjs';
 import { rutter as samakning } from './api/samakning.mjs';
 import { rutter as projekt } from './api/projekt.mjs';
 import { rutter as arbetsstalle } from './api/arbetsstalle.mjs';
@@ -72,6 +73,7 @@ const RUTTER = {
   traning: traning,
   utlagg: utlagg,
   evenemang: evenemang,
+  moten: moten,
   samakning: samakning,
   projekt: projekt,
   ideer: ide,

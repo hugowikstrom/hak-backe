@@ -27,6 +27,10 @@ const FOLK = {
   karin: 'fik+uthyrning', kassor: 'kassör', kiosk: 'kiosken',
   medlem: 'vanlig medlem', sara: 'vanlig medlem', ingrid: 'vanlig medlem',
   tobias: 'snöläggare', emma: 'fik', helena: 'fik+uthyrning',
+  // Styrelsens eget arbete: lotta för protokollet, mikael är ledamot och
+  // får beslut att följa upp. Utan dem simulerades aldrig den halva av
+  // föreningen som sitter i klubbstugan på tisdagskvällen.
+  lotta: 'sekreterare', mikael: 'ledamot',
 };
 
 async function main() {
@@ -163,6 +167,7 @@ async function enDag(v, d) {
   await utlaggen(v, idag, p);
   await arendena(v, p);
   await pengarna(v, d);
+  await styrelsen(v, d, idag);
 }
 
 // ---------------------------------------------------------------------------
@@ -633,6 +638,169 @@ async function rollgolvetAdministrerar(v, d) {
     v.notera('rollgolvet räckte inte',
       'Hela kvotlistan var stängd för en medlem med rollgolvet backansvarig', { medlem: hon.id });
 }
+
+// ---------------------------------------------------------------------------
+// Styrelsen
+// ---------------------------------------------------------------------------
+
+/**
+ * En månadscykel av styrelsearbete.
+ *
+ * Mötet läggs upp, dagordningen fylls på med det som kommit upp i
+ * ärendelistan, kallelsen går ut i tid, mötet hålls, besluten skrivs in,
+ * protokollet justeras, och de ansvariga bockar av det de gjort. Det är
+ * samma runda varje månad i varje förening som finns, och den är helt
+ * manuell överallt.
+ *
+ * Vad som provas, utöver att inget kastar:
+ *
+ *   - att kallelsefristen larmar innan den passerat och inte efter
+ *   - att ett justerat protokoll inte går att skriva om
+ *   - att ett beslut utan ansvarig inte tyst försvinner
+ *   - att den ansvarige själv kan följa upp, utan att gå via sekreteraren
+ */
+async function styrelsen(v, d, idag) {
+  const cykel = d % 30;
+
+  // Dag 1 i cykeln: mötet läggs upp, 21 dagar fram. Då är fristen god.
+  if (cykel === 1) {
+    v.somm('lotta');
+    const m = await v.gor('POST', '/api/moten', {
+      datum: dag(d + 21), start: '18:30', plats: 'Klubbstugan',
+    }, { fårMisslyckas: true });
+    if (!m.ok) {
+      v.notera('sekreteraren fick inte lägga upp ett möte',
+        `${m.status}: ${m.data?.fel ?? ''}`, {});
+      return;
+    }
+    if (!(m.data.punkter || []).length)
+      v.notera('tom dagordning', 'Ett nytt styrelsemöte fick ingen standarddagordning', { mote: m.data.id });
+
+    // Det som är öppet i backen hör hemma på dagordningen. Ett ärende som
+    // ligger kvar i tre månader är precis vad styrelsen ska se.
+    const gamla = v.db.prepare(
+      `SELECT id, titel FROM arende WHERE status IN ('ny','bekraftad','pagar')
+        ORDER BY prioritet, id LIMIT 2`).all();
+    for (const a of gamla)
+      await v.gor('POST', `/api/moten/${m.data.id}/punkter`, {
+        rubrik: a.titel, slag: 'beslut', arende_id: a.id,
+        underlag: 'Ur ärendelistan.',
+      }, { fårMisslyckas: true });
+
+    await v.gor('POST', `/api/moten/${m.data.id}/kalla-styrelsen`, {}, { fårMisslyckas: true });
+  }
+
+  // Dag 8: kallelsen går ut. 14 dagar kvar, fristen är 7 – ska gå igenom.
+  if (cykel === 8) {
+    v.somm('lotta');
+    const m = kommandeMote(v, idag);
+    if (m) {
+      const ut = await v.gor('POST', `/api/moten/${m.id}/kallelse`, {}, { fårMisslyckas: true });
+      if (!ut.ok)
+        v.notera('kallelsen gick inte ut',
+          `Med 14 dagar kvar och 7 dagars frist: ${ut.status} ${ut.data?.fel ?? ''}`, { mote: m.id });
+      else if (ut.data.sen)
+        v.notera('fristen räknas fel',
+          'Kallelsen märktes som sen trots fjorton dagars framförhållning', { mote: m.id });
+    }
+  }
+
+  // Dag 22: mötet hålls. Anteckningar, beslut, och så justeras det.
+  if (cykel === 22) {
+    v.somm('lotta');
+    const m = v.db.prepare(
+      "SELECT id FROM mote WHERE status IN ('planerat','kallat') AND datum <= ? ORDER BY datum LIMIT 1")
+      .all(idag)[0];
+    if (!m) return;
+    const helt = await v.gor('GET', `/api/moten/${m.id}`, undefined, { fårMisslyckas: true });
+    if (!helt.ok) return;
+
+    await v.gor('PUT', `/api/moten/${m.id}`, { status: 'genomfort' }, { fårMisslyckas: true });
+
+    // Anteckning under varje punkt, och ett beslut under varje
+    // beslutspunkt – annars vägras justeringen, med flit.
+    const ansvariga = v.db.prepare(
+      "SELECT id FROM medlem WHERE anvandarnamn IN ('jonas','annika','karin','mikael')").all();
+    for (const punkt of helt.data.punkter) {
+      await v.gor('PUT', `/api/moten/punkter/${punkt.id}`, {
+        anteckning: `Punkten föredrogs och diskuterades (dag ${d}).`,
+      }, { fårMisslyckas: true });
+      if (punkt.slag !== 'beslut') continue;
+      await v.gor('POST', `/api/moten/${m.id}/beslut`, {
+        // Punkten måste med: ett beslut som inte hänger på sin punkt
+        // lämnar beslutspunkten tom, och då vägras justeringen. Den
+        // första körningen missade det här och fick precis det felet.
+        punkt_id: punkt.id,
+        rubrik: punkt.rubrik,
+        text: `Styrelsen beslutar att gå vidare med ${punkt.rubrik.toLowerCase()}.`,
+        rostning: 'enhälligt',
+        ansvarig_id: valj(ansvariga).id,
+        deadline: dag(d + 25),
+      }, { fårMisslyckas: true });
+    }
+
+    // Justeraren får inte vara sekreteraren. Hela poängen med justeringen.
+    const annan = v.db.prepare(
+      "SELECT id FROM medlem WHERE anvandarnamn='mikael'").all()[0];
+    if (annan) await v.gor('PUT', `/api/moten/${m.id}`, { justerare_id: annan.id }, { fårMisslyckas: true });
+
+    const just = await v.gor('POST', `/api/moten/${m.id}/justera`, {}, { fårMisslyckas: true });
+    if (!just.ok)
+      v.notera('protokollet gick inte att justera', `${just.status}: ${just.data?.fel ?? ''}`, { mote: m.id });
+    else {
+      // Och nu ska det vara omöjligt att skriva om.
+      const om = await v.gor('PUT', `/api/moten/${m.id}`, { plats: 'Någon annanstans' }, { fårMisslyckas: true });
+      if (om.ok)
+        v.notera('justerat protokoll gick att ändra',
+          'Ett justerat protokoll ska inte gå att skriva om', { mote: m.id });
+    }
+  }
+
+  // Varje vecka: de ansvariga bockar av det de gjort. Det är den enda
+  // mekanism som gör beslutslistan sann, och den som oftast glöms.
+  if (d % 7 === 3) {
+    for (const vem of ['jonas', 'annika', 'karin', 'mikael']) {
+      v.somm(vem);
+      const lista = await v.gor('GET', '/api/moten/beslut', undefined, { fårMisslyckas: true });
+      if (!lista.ok) continue;
+      const mina = (lista.data.beslut || []).filter((b) => b.ansvarig === namnFor(v, vem));
+      for (const b of mina) {
+        if (!ibland(0.4)) continue;
+        const r = await v.gor('PUT', `/api/moten/beslut/${b.id}`, {
+          status: ibland(0.6) ? 'klart' : 'pagar',
+          uppfoljning: 'Åtgärdat.',
+        }, { fårMisslyckas: true });
+        if (!r.ok)
+          v.notera('den ansvarige fick inte följa upp sitt beslut',
+            `${vem}: ${r.status} ${r.data?.fel ?? ''}`, { beslut: b.id });
+      }
+    }
+  }
+
+  // Ordföranden läser listan inför varje möte. Ett beslut utan ansvarig
+  // står inte i någons lista, och det ska synas i hennes siffror.
+  if (d % 30 === 20) {
+    v.somm('annika');
+    const lista = await v.gor('GET', '/api/moten/beslut', undefined, { fårMisslyckas: true });
+    if (lista.ok) {
+      const utan = (lista.data.beslut || []).filter((b) => !b.ansvarig_id);
+      if (utan.length)
+        v.notera('beslut utan ansvarig',
+          `${utan.length} beslut ligger öppna utan att någon äger dem`,
+          { exempel: utan.slice(0, 3).map((b) => b.rubrik) });
+    }
+  }
+}
+
+/** Nästa möte som ännu inte hållits. */
+const kommandeMote = (v, idag) =>
+  v.db.prepare(
+    "SELECT id, datum FROM mote WHERE status IN ('planerat','kallat') AND datum >= ? ORDER BY datum LIMIT 1")
+    .all(idag)[0];
+
+/** Namnet bakom ett användarnamn, för att matcha beslutslistans `ansvarig`. */
+const namnFor = (v, anvandarnamn) =>
+  v.db.prepare('SELECT namn FROM medlem WHERE anvandarnamn=?').all(anvandarnamn)[0]?.namn;
 
 // ---------------------------------------------------------------------------
 // Fiket, gästerna och backen

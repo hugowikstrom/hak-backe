@@ -210,6 +210,20 @@ export const MODULDATA = [
     sidor: [{ nyckel: 'evenemang', grupp: 'foreningen', text: 'Läger och tävling', stig: '/evenemang' }],
   },
   {
+    // Möten är styrelsens arbetsrum: kallelse, dagordning, protokoll,
+    // justering och de beslut som ska följas upp. Egen modul, för en liten
+    // sektionsförening utan egen styrelse behöver den inte – men den som
+    // har en styrelse har den här pappersrutinen varje månad.
+    nyckel: 'moten',
+    namn: 'Möten och protokoll',
+    beskrivning: 'Kallelse, dagordning, protokoll, justering och beslutsuppföljning',
+    beroenden: ['forening'],
+    sidor: [
+      { nyckel: 'moten', grupp: 'foreningen', text: 'Möten', stig: '/moten' },
+      { nyckel: 'beslut', grupp: 'foreningen', text: 'Beslut', stig: '/beslut' },
+    ],
+  },
+  {
     // Egen modul, för samåkning är inte självklar i varje klubb – och den
     // behöver evenemangen att hänga resorna på.
     nyckel: 'samakning',
