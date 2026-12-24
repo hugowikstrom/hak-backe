@@ -804,6 +804,86 @@ export function kontrollera(db) {
     ));
   }
 
+  // --- Samåkningen ---------------------------------------------------------
+
+  if (finns('samakningsplats')) {
+    ut.push(kontroll(
+      'ingen bil är överfull',
+      'Fler bokade platser än bilen har betyder att någon står kvar på parkeringen klockan sex '
+        + 'på morgonen med packade skidor. Spärren sitter i rutten; den här kontrollen ser om '
+        + 'något annat skrivit förbi den.',
+      q(`SELECT s.id, s.fran, s.avresa, s.platser,
+                count(p.id) AS bokade
+           FROM samakning s JOIN samakningsplats p ON p.samakning_id=s.id AND p.status='bokad'
+          GROUP BY s.id HAVING count(p.id) > s.platser`)
+    ));
+
+    ut.push(kontroll(
+      'föraren sitter inte som passagerare i sin egen bil',
+      'En förare som också är bokad passagerare tar en av sina egna platser, och antalet lediga '
+        + 'blir fel för alla andra.',
+      q(`SELECT p.id, p.samakning_id, p.medlem_id FROM samakningsplats p
+           JOIN samakning s ON s.id=p.samakning_id
+          WHERE p.status='bokad' AND p.medlem_id = s.forare_id`)
+    ));
+
+    ut.push(kontroll(
+      'varje samåkning har en förare som finns',
+      'En resa utan förare går inte att ringa, och numret är hela poängen med att uppgiften finns.',
+      q(`SELECT s.id, s.forare_id FROM samakning s
+          WHERE NOT EXISTS (SELECT 1 FROM medlem m WHERE m.id=s.forare_id)`)
+    ));
+  }
+
+  // --- Incidenterna --------------------------------------------------------
+
+  if (finns('incident')) {
+    ut.push(kontroll(
+      'varje incident står också i driftjournalen',
+      'Incidenten är händelsen, journalen är dagboken. Saknas raden syns olyckan inte för den '
+        + 'som läser vad som hänt i anläggningen, bara för den som söker i incidentregistret.',
+      q(`SELECT i.id, i.tid, i.slag FROM incident i
+          WHERE i.skapad >= date('now','localtime')
+            AND NOT EXISTS (SELECT 1 FROM driftpost d WHERE d.incident_id=i.id)`)
+    ));
+
+    ut.push(kontroll(
+      'ingen gallrad incident bär kvar personuppgifter',
+      'Gallringen är ett löfte till den som skadade sig. Står namnet kvar efter den är löftet '
+        + 'brutet, och ingen upptäcker det – fältet syns ju bara för en snäv krets.',
+      q(`SELECT id, tid, slag FROM incident
+          WHERE gallrad IS NOT NULL
+            AND (person_namn IS NOT NULL OR person_kontakt IS NOT NULL
+                 OR person_alder IS NOT NULL OR skada IS NOT NULL OR vittnen IS NOT NULL)`)
+    ));
+
+    ut.push(kontroll(
+      'varje incident med personuppgifter har ett gallringsdatum',
+      'En uppgift om en skadad människa utan slutdatum sparas för alltid. Det är precis vad '
+        + 'dataminimering inte är.',
+      q(`SELECT id, tid, slag FROM incident
+          WHERE gallrad IS NULL AND gallras IS NULL
+            AND (person_namn IS NOT NULL OR skada IS NOT NULL)`)
+    ));
+
+    if (finns('incidentatkomst'))
+      ut.push(kontroll(
+        'varje åtkomstrad pekar på en incident som finns',
+        'Åtkomstloggen är beviset för vem som sett vad. En rad utan incident bakom sig gör '
+          + 'beviskedjan oläsbar.',
+        q(`SELECT a.id, a.incident_id FROM incidentatkomst a
+            WHERE NOT EXISTS (SELECT 1 FROM incident i WHERE i.id=a.incident_id)`)
+      ));
+
+    ut.push(kontroll(
+      'inga två incidenter delar samma ärende',
+      'Ett ärende som två olyckor pekar på blir stängt av den ena och ligger kvar som ogjort för '
+        + 'den andra. Varje incident ska bära sin egen åtgärd.',
+      q(`SELECT arende_id, count(*) AS antal FROM incident
+          WHERE arende_id IS NOT NULL GROUP BY arende_id HAVING count(*) > 1`)
+    ));
+  }
+
   return ut;
 }
 

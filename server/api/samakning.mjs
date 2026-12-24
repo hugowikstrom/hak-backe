@@ -11,7 +11,7 @@
 // föraren och för dem som faktiskt sitter i bilen, inte för alla som
 // råkar titta på listan.
 import { alla, en, spara, uppdatera } from '../db.mjs';
-import { far } from '../behorighet.mjs';
+import { far, minstRoll } from '../behorighet.mjs';
 import { revidera } from '../bokforing.mjs';
 import { ettAv, fel, heltal, kravTxt, rutt, svar, tidpunkt, txt } from '../http.mjs';
 

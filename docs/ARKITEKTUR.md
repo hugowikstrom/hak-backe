@@ -1855,3 +1855,93 @@ uppdaterar raden direkt i stället för att gå genom
 fick tillgodoräknat ett pass hon inte gick — och kvoten är det som avgör
 vem som får frågan först nästa gång, både i rutnätet och i snöplaneringens
 kandidatordning. Simuleringen hittade det på dag 19.
+
+## Simuleringen får inte gissa behörigheter
+
+Behörighet kommer från fyra håll — roll, uppdrag, kompetens och grupp — och
+den enda som vet summan är `far()` på servern. Simuleringen gissade den
+länge ur personens rollnamn, och gissade fel: `sara` står som "vanlig
+medlem" i persongalleriet men är med i gruppen **Liftansvariga**, som bär
+behörigheten `incident` och rollgolvet `backansvarig`. `annika` heter
+backansvarig men bär uppdraget ordförande, som ger `incident_person`.
+
+Resultatet blev trettiosex rapporterade "behörighetshål" på fyrtio dagar
+där systemet i själva verket gjorde precis rätt. Falska fynd i den
+mängden är värre än inga fynd alls — de dränker de äkta.
+
+Därför frågar simuleringen numera servern. `Varld.kartlaggBehorigheter()`
+hämtar `GET /api/jag` för varje inloggad person och fyller en karta, och
+trådarna väljer personer med `v.med('incident', […])` och
+`v.utan('incident_person', […])` i stället för att skriva ett namn.
+
+Kartan läses om i början av **varje** simulerad dag, inte en gång vid
+starten. Det är nödvändigt: dag 2 delar `rollgolvetAdministrerar()` ut
+gruppen Liftansvariga till Sara, och en karta från dag 0 hade pekat ut
+henne som obehörig resten av säsongen.
+
+## Listan som visade namn utan att lämna spår
+
+`server/api/incident.mjs` inleder med tre löften: händelsen ska gå att
+följa upp, personuppgifterna ska bara synas för en snäv krets, och **varje
+läsning ska lämna ett spår**. Det tredje gällde inte listan.
+
+`logga()` anropas i `GET /api/incidenter/:id`, i `PATCH` och i gallringen —
+men inte i `GET /api/incidenter`. Listan körde ändå varje rad genom
+`filtrera()`, som lämnar personfälten orörda för den som har
+`incident_person`. Alltså gick hela säsongens skadade — namn, kontakt,
+ålder, skada — att läsa i ett enda anrop utan att synas i åtkomstloggen,
+medan den som öppnade en enda incident lämnade ett spår.
+
+Lagningen är dataminimering, inte mer loggning. Listan behöver tid, slag,
+plats, status och händelsebeskrivning; den behöver inte namnet på ett barn
+som slog i huvudet. `doljPerson()` döljer personfälten för **alla** i
+listan och behåller `personuppgifter: 1` som besked till klienten att det
+finns något bakom. Den som vill veta vem öppnar incidenten, och då finns
+spåret.
+
+Att det inte märktes i gränssnittet är ingen slump: `web/src/sidor/incidenter.jsx`
+visade aldrig personfälten i tabellen, och `Detalj` hämtar
+`/api/incidenter/:id` separat. Uppgifterna låg i svaret utan att någon bad
+om dem — vilket är hela poängen med att minimera i rutten och inte i vyn.
+
+## Hjälparen som aldrig importerades
+
+`POST /api/samakning` hade spärren
+
+```js
+if (forare_id !== medlem.id && !minstRoll(medlem, 'backansvarig'))
+  throw fel(403, 'Du kan bara lägga upp en resa som du själv kör');
+```
+
+men importraden ovanför hämtade bara `far`. Spärren var alltså inte en
+spärr utan ett `ReferenceError`: den som försökte lägga upp en resa i
+någon annans namn fick **500** med texten `minstRoll is not defined` i
+klartext, och den backansvariga som hade rätt att göra det kom aldrig
+igenom. Varken bygget eller testsviten sade ett ord, för en fri variabel i
+en modul är fullt giltig JavaScript ända fram till den rad som kör den.
+
+Samma klass av fel som `<Hyrstatus />` i klienterna, och den fångas nu på
+samma sätt: `tests/servernamn.test.mjs` läser exporterna ur de delade
+modulerna (`db.mjs`, `http.mjs`, `behorighet.mjs`, `tid.mjs`,
+`bokforing.mjs`, `notiser.mjs`) och kräver att varje serverfil som
+**anropar** ett sådant namn också har importerat eller deklarerat det.
+Kommentarer räknas inte — huset dokumenterar flitigt, och `uppdragFor()`
+nämnd i en mening om routern är ingen körning.
+
+## Samåkningen och incidenterna i simuleringen
+
+- **Samåkningen.** En förälder erbjuder plats inför veckoslutet, andra
+  bokar, någon hoppar av, och ibland ställs resan in. Integriteten prövas
+  vid varje läsning: den som varken kör eller åker med ska inte se ett
+  telefonnummer, och den som sitter i bilen ska se förarens — en lista
+  över vem som åker vart med vem är känsligare än den ser ut.
+- **Incidenterna.** En olycka rapporteras, personuppgifterna skrivs av den
+  som var på plats, journalraden kontrolleras vara fri från namn, ett
+  åtgärdsärende skapas och ärendekön granskas på personnamn, uppföljningen
+  går rapporterad → granskad → uppföljd → avslutad, och gallringen prövas
+  skarpt: uppgifterna bort, händelsen kvar, och ingen ändring efteråt.
+
+Båda vägarna bär nya invarianter: ingen bil är överfull, föraren sitter
+inte som passagerare i sin egen bil, varje incident står också i
+driftjournalen, ingen gallrad incident bär kvar personuppgifter, och varje
+incident med personuppgifter har ett gallringsdatum.

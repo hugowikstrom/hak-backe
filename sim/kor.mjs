@@ -170,6 +170,12 @@ async function enDag(v, d) {
   const idag = dag(d);
   const p = profilFor(d);
 
+  // Behörigheterna läses om varje dag, inte en gång vid starten. Dag 2 får
+  // Sara gruppen Liftansvariga och därmed behörigheten `incident` – en karta
+  // från dag 0 hade utpekat henne som obehörig resten av säsongen, och
+  // rapporterat varje läsning hon gjorde som ett behörighetshål.
+  await v.kartlaggBehorigheter();
+
   await ronderna(v, d, idag, p);
   await kioskenSaljer(v, p);
   await gasterKoper(v, d, p);
@@ -188,6 +194,8 @@ async function enDag(v, d) {
   await underhallet(v, d, idag, p);
   await traningen(v, d, idag, p);
   await evenemangen(v, d, idag, p);
+  await samakningen(v, d, idag, p);
+  await incidenterna(v, d, idag, p);
 }
 
 // ---------------------------------------------------------------------------
@@ -1499,6 +1507,382 @@ async function evenemangen(v, d, idag, p) {
             `${oppna.namn}: ${reserv} reserver före avbokningen, ${kvar} efter`,
             { evenemang: oppna.id, fore: reserv, efter: kvar });
       }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Samåkningen
+// ---------------------------------------------------------------------------
+
+/**
+ * Vem kör och vem åker med.
+ *
+ * Fyra mil enkel väg till Kläppen och ett tjugotal familjer: samåkningen
+ * är den modul som sparar mest pengar per rad kod i hela Backis. Den har
+ * också den känsligaste listan i systemet – vem som åker vart med vem –
+ * och därför prövas integriteten varje gång en resa läses:
+ *
+ *   1. Numret syns för föraren och för dem som sitter i bilen. Inte för
+ *      den som råkar titta på listan.
+ *   2. Bilen ska inte gå att fylla över.
+ *   3. En inställd resa tar inte emot fler passagerare.
+ */
+async function samakningen(v, d, idag, p) {
+  const forare = ['sara', 'ingrid', 'helena', 'per', 'mikael'];
+  const akande = ['medlem', 'johan', 'emma', 'tobias', 'annika', 'lotta'];
+
+  // En resa läggs upp inför veckoslutet, oftast knuten till ett evenemang.
+  if (d % 7 === 4 || ibland(0.08)) {
+    const vem = valj(forare);
+    v.somm(vem);
+    const lage = await v.gor('GET', '/api/samakning');
+    if (!lage.ok) return;
+    const evenemang = (lage.data.evenemang || [])[0] ?? null;
+
+    const skapad = await v.gor('POST', '/api/samakning', {
+      evenemang_id: evenemang?.id ?? null,
+      fran: valj(['Härnösand, Coop Maxi', 'Älandsbro, macken', 'Centrum, busstationen']),
+      avresa: `${dag(d + 2)} 06:30`,
+      platser: 2 + Math.floor(slump() * 3),
+      bil: valj(['Volvo V70, takbox', 'Passat kombi', 'Transit, nio platser']),
+      anteckning: ibland(0.3) ? 'Plats för skidor i boxen, pulka får inte plats.' : null,
+    }, { fårMisslyckas: true });
+    if (!skapad.ok) {
+      v.notera('samåkning: gick inte att erbjuda plats', skapad.data?.fel ?? '', skapad.data);
+      return;
+    }
+
+    // Resan ska stå på den som faktiskt kör, och hen ska se sitt eget nummer.
+    if (skapad.data.jag_kor !== true)
+      v.notera('samåkning: föraren känns inte igen',
+        `${vem} lade upp resan men jag_kor var ${skapad.data.jag_kor}`, skapad.data);
+    return;
+  }
+
+  // Slumpa vilken resa som rörs. Att alltid ta den nyaste lät de äldre ligga
+  // orörda, och det är i en resa som legat uppe en vecka som platserna tar
+  // slut och någon hoppar av.
+  const oppna = v.db.prepare(
+    `SELECT s.id, s.platser, s.fran, m.anvandarnamn AS forare
+       FROM samakning s JOIN medlem m ON m.id=s.forare_id
+      WHERE s.status='oppen' AND date(s.avresa) >= date(?) ORDER BY s.id`
+  ).all(idag);
+  if (!oppna.length) return;
+  const resa = valj(oppna);
+
+  // Regel 1: den som varken kör eller åker med ser inget telefonnummer.
+  // Prövas varje gång, för det är den regel som tyst slutar gälla när
+  // någon lägger till ett fält i berika().
+  const utomstaende = akande.find((a) => a !== resa.forare) ?? 'medlem';
+  v.somm(utomstaende);
+  const sedd = await v.gor('GET', `/api/samakning/${resa.id}`);
+  const akerMed = sedd.ok && Boolean(sedd.data.min_plats);
+  if (sedd.ok && !akerMed && sedd.data.forare_telefon)
+    v.notera('samåkning: telefonnumret läcker',
+      `${utomstaende} åker inte med men såg förarens nummer`,
+      { samakning: resa.id, som: utomstaende });
+  if (sedd.ok && !akerMed && (sedd.data.passagerare || []).some((q) => q.telefon))
+    v.notera('samåkning: passagerarnas nummer läcker',
+      `${utomstaende} såg numren till dem som sitter i bilen`, { samakning: resa.id });
+
+  // Någon bokar plats.
+  if (ibland(0.7)) {
+    const vem = valj(akande.filter((a) => a !== resa.forare));
+    v.somm(vem);
+    const fore = await v.gor('GET', `/api/samakning/${resa.id}`);
+    if (!fore.ok) return;
+    const bokning = await v.gor('POST', `/api/samakning/${resa.id}/plats`,
+      { pastigning: ibland(0.4) ? valj(['Älandsbro', 'Kattastrand', 'vid macken']) : null },
+      { fårMisslyckas: true });
+
+    // Regel 2: bilen tar inte fler än den har platser.
+    if (bokning.ok && fore.data.fullt)
+      v.notera('samåkning: bilen fylldes över',
+        `${vem} fick plats i en bil som redan var full`, { samakning: resa.id });
+    if (!bokning.ok && !fore.data.fullt && bokning.status !== 409)
+      v.notera('samåkning: avslag utan skäl',
+        `${vem} nekades plats i en bil med ${fore.data.platser_kvar} lediga: ${bokning.status} ${bokning.data?.fel ?? ''}`,
+        { samakning: resa.id });
+
+    // Och den som nu sitter i bilen ska ha fått numret att ringa om bussen
+    // blir sen. Det är hela poängen med att uppgiften finns.
+    if (bokning.ok && !bokning.data.forare_telefon) {
+      const harNummer = v.db.prepare(
+        'SELECT telefon FROM medlem WHERE anvandarnamn=?').get(resa.forare)?.telefon;
+      if (harNummer)
+        v.notera('samåkning: passageraren fick inget nummer',
+          `${vem} sitter i ${resa.forare}s bil men ser inte numret`, { samakning: resa.id });
+    }
+  }
+
+  // Någon hoppar av. Platsen ska bli ledig igen.
+  if (ibland(0.15)) {
+    const plats = v.db.prepare(
+      `SELECT sp.id, m.anvandarnamn FROM samakningsplats sp JOIN medlem m ON m.id=sp.medlem_id
+        WHERE sp.samakning_id=? AND sp.status='bokad' ORDER BY sp.id DESC LIMIT 1`).get(resa.id);
+    if (plats) {
+      v.somm(plats.anvandarnamn);
+      const bort = await v.gor('DELETE', `/api/samakning/${resa.id}/plats/${plats.id}`,
+        undefined, { fårMisslyckas: true });
+      if (bort.ok && bort.data.min_plats)
+        v.notera('samåkning: platsen blev kvar',
+          `${plats.anvandarnamn} avbokade men står kvar i bilen`, { samakning: resa.id });
+    }
+  }
+
+  // Och ibland ställs resan in. Då ska de som bokat gå att nå, och ingen
+  // ny ska kunna kliva på.
+  if (ibland(0.12)) {
+    const bokade = v.db.prepare(
+      "SELECT count(*) n FROM samakningsplats WHERE samakning_id=? AND status='bokad'").get(resa.id).n;
+    v.somm(resa.forare);
+    const installd = await v.gor('DELETE', `/api/samakning/${resa.id}`, undefined,
+      { fårMisslyckas: true });
+    if (installd.ok) {
+      if (installd.data.passagerare_att_meddela !== bokade)
+        v.notera('samåkning: fel antal att meddela',
+          `${bokade} satt i bilen, svaret sade ${installd.data.passagerare_att_meddela}`,
+          { samakning: resa.id });
+      v.somm(valj(akande.filter((a) => a !== resa.forare)));
+      const sent = await v.gor('POST', `/api/samakning/${resa.id}/plats`, {}, { fårMisslyckas: true });
+      if (sent.ok)
+        v.notera('samåkning: plats i en inställd resa',
+          'Resan var inställd men tog emot en ny passagerare', { samakning: resa.id });
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Incidenterna
+// ---------------------------------------------------------------------------
+
+/**
+ * Olyckor och tillbud.
+ *
+ * Modulen med systemets hårdaste krav: händelsen ska gå att följa upp i
+ * efterhand, personuppgifterna ska bara synas för en snäv krets, och varje
+ * läsning ska lämna ett spår. Tre löften som prövas här varje gång en
+ * incident öppnas, för de är lätta att bryta av misstag i en kodrad som
+ * handlar om något annat.
+ *
+ * Vem som har vilken behörighet frågas servern om, aldrig rollnamnet.
+ * `annika` heter backansvarig men bär uppdraget ordförande, och `sara` heter
+ * vanlig medlem men är med i Liftansvariga – båda kommer åt incidenter på
+ * vägar som inte syns i persongalleriet. Se `Varld.kartlaggBehorigheter()`.
+ */
+async function incidenterna(v, d, idag, p) {
+  // Den som inte har behörigheten ska inte komma in alls. Prövas en gång i
+  // veckan, med någon som faktiskt saknar den.
+  const obehorig = v.utan('incident', ['sara', 'medlem', 'ingrid', 'johan', 'emma', 'tobias', 'kiosk'])[0];
+  if (d % 7 === 3 && obehorig) {
+    v.somm(obehorig);
+    const smyg = await v.gor('GET', '/api/incidenter', undefined, { fårMisslyckas: true });
+    if (smyg.ok)
+      v.notera('behörighetshål', `${obehorig} läste incidentlistan utan behörigheten incident`, smyg.data);
+    else if (smyg.status !== 403)
+      v.notera('fel avslag', `${obehorig}s incidentlista gav ${smyg.status}, väntade 403`, smyg.data);
+  }
+
+  // Något händer i backen. Oftast i helgen när folk åker, men en
+  // arbetsskada på en snöläggare kommer mitt i veckan.
+  if (ibland(p.oppet ? 0.25 : 0.06)) {
+    const vem = valj(v.med('incident', ['annika', 'per', 'jonas', 'sara']));
+    if (!vem) return;
+    v.somm(vem);
+    // Personuppgifterna är det som gör incidentmodulen svår, så händelser med
+    // en skadad människa ska vara vanliga i simuleringen – annars prövas
+    // gallringen och den snäva kretsen aldrig.
+    const gast = ibland(p.oppet ? 0.8 : 0.4);
+    const skapad = await v.gor('POST', '/api/incidenter', {
+      slag: gast ? valj(['gastincident', 'tillbud']) : valj(['arbetsskada', 'driftavvikelse', 'tillbud']),
+      tid: `${idag} ${10 + Math.floor(slump() * 6)}:${valj(['05', '20', '40'])}`,
+      plats: valj(['Nedfarten vid mellanstationen', 'Avstigningen', 'Barnbacken', 'Lansgatan']),
+      beskrivning: valj([
+        'Åkare tappade kontrollen i det ojämna partiet och föll omkull.',
+        'Lampa lossnade från stolpen och föll ner på pisten.',
+        'Snöläggare halkade på isen vid lans 4 vid påkoppling.',
+        'Barn klev av liften för tidigt och fastnade med jackan.',
+      ]),
+      forhallanden: valj(['Hård pist, −8 grader', 'Nysnö, dimma', 'Blidväder, blöt snö']),
+      insatser: valj(['Första hjälpen på plats, åkte hem själv', 'Ambulans tillkallad', 'Pisten spärrades av']),
+      // Personuppgifterna skrivs av den som var på plats, också när hen
+      // inte får läsa tillbaka dem. Det är avsiktligt: den som bär båren
+      // vet namnet, den som för registret behöver inte vara samma person.
+      ...(gast ? {
+        person_namn: valj(['Lisa Andersson', 'Ove Nyström', 'Hanna Berg']),
+        person_kontakt: '070-0000000',
+        person_alder: 8 + Math.floor(slump() * 40),
+        skada: valj(['Stukad handled', 'Skrubbsår på knät', 'Slog i huvudet, hjälm på']),
+        vittnen: 'Liftvärden vid avstigningen',
+      } : {}),
+    }, { fårMisslyckas: true });
+
+    if (!skapad.ok) {
+      v.notera('incident: gick inte att rapportera', skapad.data?.fel ?? '', skapad.data);
+      return;
+    }
+    const id = skapad.data.incident?.id;
+
+    // Händelsen ska också stå i driftjournalen – utan personuppgifter, för
+    // den läser fler än de som får se namnet.
+    const journal = v.db.prepare(
+      'SELECT text FROM driftpost WHERE incident_id=?').all(id);
+    if (!journal.length)
+      v.notera('incident: ingen journalrad',
+        `Incident ${id} rapporterades men står inte i driftjournalen`, { incident: id });
+    else if (gast && journal.some((r) => /Lisa|Ove|Hanna/.test(r.text || '')))
+      v.notera('incident: personnamn i driftjournalen',
+        `Incident ${id} skrev den skadades namn i journalen`, { incident: id, journal });
+    return;
+  }
+
+  // Den med personuppgifter är den intressanta: det är kring den alla regler
+  // sitter. Finns ingen sådan duger vilken ogallrad som helst.
+  const ogallrade = v.db.prepare(
+    `SELECT id, slag, status, arende_id, person_namn, beskrivning FROM incident
+      WHERE gallrad IS NULL ORDER BY id DESC LIMIT 12`).all();
+  if (!ogallrade.length) return;
+  const medPerson = ogallrade.filter((i) => i.person_namn);
+  const senaste = valj(medPerson.length && ibland(0.75) ? medPerson : ogallrade);
+
+  // Regel: personuppgifterna är dolda för den som inte har behörigheten,
+  // och varje läsning lämnar ett spår. Båda prövas i samma anrop.
+  const trangSyn = v.utan('incident_person', v.med('incident', ['per', 'sara', 'annika', 'jonas']))[0];
+  const atkomstFore = v.db.prepare(
+    'SELECT count(*) n FROM incidentatkomst WHERE incident_id=?').get(senaste.id).n;
+  let trang = { ok: false };
+  if (trangSyn) {
+    v.somm(trangSyn);
+    trang = await v.gor('GET', `/api/incidenter/${senaste.id}`, undefined, { fårMisslyckas: true });
+    if (trang.ok && senaste.person_namn && trang.data.incident?.person_namn === senaste.person_namn)
+      v.notera('incident: personuppgift läckte',
+        `${trangSyn} har incident men inte incident_person och läste ändå namnet i incident ${senaste.id}`,
+        { incident: senaste.id });
+    if (trang.ok && trang.data.atkomst)
+      v.notera('incident: åtkomstloggen läckte',
+        `${trangSyn} saknar incident_person men fick se vem som läst incident ${senaste.id}`,
+        { incident: senaste.id });
+    const atkomstEfter = v.db.prepare(
+      'SELECT count(*) n FROM incidentatkomst WHERE incident_id=?').get(senaste.id).n;
+    if (trang.ok && atkomstEfter <= atkomstFore)
+      v.notera('incident: läsningen lämnade inget spår',
+        `Incident ${senaste.id} lästes men åtkomstloggen stod still på ${atkomstFore}`,
+        { incident: senaste.id });
+  }
+
+  // Och den som har behörigheten ser uppgifterna – annars går
+  // uppföljningen inte att göra alls.
+  const vidSyn = v.med('incident_person', ['jonas', 'annika', 'ordforande'])[0];
+  if (senaste.person_namn && vidSyn) {
+    v.somm(vidSyn);
+    const vid = await v.gor('GET', `/api/incidenter/${senaste.id}`);
+    if (vid.ok && vid.data.incident?.person_namn !== senaste.person_namn)
+      v.notera('incident: uppgiften syns inte för den som ska följa upp',
+        `Anläggningsansvarig såg "${vid.data.incident?.person_namn}" i incident ${senaste.id}`,
+        { incident: senaste.id });
+    if (vid.ok && !vid.data.atkomst)
+      v.notera('incident: åtkomstloggen syns inte',
+        'Den som ansvarar för uppgifterna ska se vem som läst dem', { incident: senaste.id });
+  }
+
+  // Listvägen. Den som har behörigheten läser hela listan – om namnen följer
+  // med dit lämnar läsningen inget spår, och löftet om spårbar åtkomst är
+  // brutet för den väg som visar flest uppgifter på en gång.
+  if (d % 5 === 2) {
+    const sparFore = v.db.prepare('SELECT count(*) n FROM incidentatkomst').get().n;
+    v.somm(vidSyn ?? 'jonas');
+    const lista = await v.gor('GET', '/api/incidenter');
+    const sparEfter = v.db.prepare('SELECT count(*) n FROM incidentatkomst').get().n;
+    const medNamn = lista.ok
+      ? (lista.data.incidenter || []).filter((i) => i.person_namn && i.person_namn !== '[skyddad uppgift]')
+      : [];
+    if (medNamn.length && sparEfter <= sparFore)
+      v.notera('incident: listan visar namn utan spår',
+        `${medNamn.length} personnamn lästes via listan utan att åtkomstloggen växte`,
+        { antal: medNamn.length });
+  }
+
+  // Ett åtgärdsärende ur incidenten. Personuppgifter får aldrig följa med
+  // in i ärendekön, som halva föreningen läser.
+  if (!senaste.arende_id && ibland(0.4)) {
+    v.somm(valj(v.med('incident', ['annika', 'jonas', 'per'])) ?? 'jonas');
+    const arende = await v.gor('POST', `/api/incidenter/${senaste.id}/arende`, {
+      titel: valj(['Jämna ut partiet vid mellanstationen', 'Byt lampan på stolpe 7',
+        'Sanda avstigningen', 'Se över jackfastnandet vid liften']),
+    }, { fårMisslyckas: true });
+    if (arende.ok && senaste.person_namn) {
+      const text = JSON.stringify(arende.data.arende);
+      if (text.includes(senaste.person_namn))
+        v.notera('incident: personnamn i ärendekön',
+          `Ärendet ur incident ${senaste.id} bär den skadades namn`, { incident: senaste.id });
+    }
+    // Och bara ett ärende per incident.
+    if (arende.ok) {
+      const igen = await v.gor('POST', `/api/incidenter/${senaste.id}/arende`,
+        { titel: 'Samma sak igen' }, { fårMisslyckas: true });
+      if (igen.ok)
+        v.notera('incident: två ärenden ur samma incident',
+          `Incident ${senaste.id} fick ett ärende till`, { incident: senaste.id });
+    }
+  }
+
+  // Uppföljningen: granskad, sedan uppföljd, sedan avslutad.
+  if (ibland(0.3) && senaste.status !== 'avslutad') {
+    const nasta = { rapporterad: 'granskad', granskad: 'uppfoljd', uppfoljd: 'avslutad' }[senaste.status];
+    v.somm(valj(v.med('incident', ['annika', 'jonas', 'per'])) ?? 'jonas');
+    await v.gor('PATCH', `/api/incidenter/${senaste.id}`, { status: nasta }, { fårMisslyckas: true });
+  }
+
+  // Backansvarig får inte röra personuppgifterna, inte ens dem hon själv
+  // skrev in. Prövas en gång i veckan.
+  if (d % 7 === 6 && senaste.person_namn && trangSyn) {
+    v.somm(trangSyn);
+    const forsok = await v.gor('PATCH', `/api/incidenter/${senaste.id}`,
+      { skada: 'Ändrat av fel person' }, { fårMisslyckas: true });
+    if (forsok.ok)
+      v.notera('behörighetshål',
+        `${trangSyn} saknar incident_person men ändrade personuppgifterna i incident ${senaste.id}`,
+        { incident: senaste.id });
+    else if (forsok.status !== 403)
+      v.notera('fel avslag', `Ändringen gav ${forsok.status}, väntade 403`, forsok.data);
+  }
+
+  // Gallringslistan ska gå att öppna. Rutten ligger efter /:id i
+  // ruttlistan, och i det här huset avgör ordningen vilken som svarar.
+  if (d % 11 === 4 && vidSyn) {
+    v.somm(vidSyn);
+    const kommande = await v.gor('GET', '/api/incidenter/gallring/kommande', undefined,
+      { fårMisslyckas: true });
+    if (!kommande.ok)
+      v.notera('incident: gallringslistan svarar inte',
+        `GET /api/incidenter/gallring/kommande gav ${kommande.status}: ${kommande.data?.fel ?? ''}`,
+        kommande.data);
+    else if (!Array.isArray(kommande.data.kommande))
+      v.notera('incident: gallringslistan gav fel form',
+        'Väntade { kommande: [] }', kommande.data);
+  }
+
+  // Och en gallring på riktigt: en felskriven incident där uppgifterna ska
+  // bort men händelsen stå kvar.
+  if (d % 9 === 7 && senaste.person_namn && vidSyn) {
+    v.somm(vidSyn);
+    const gallrad = await v.gor('POST', `/api/incidenter/${senaste.id}/gallra`, {},
+      { fårMisslyckas: true });
+    if (gallrad.ok) {
+      const efter = v.db.prepare('SELECT * FROM incident WHERE id=?').get(senaste.id);
+      if (efter.person_namn || efter.skada || efter.vittnen)
+        v.notera('incident: gallringen tog inte allt',
+          `Incident ${senaste.id} bär kvar personuppgifter efter gallring`, { incident: senaste.id });
+      if (!efter.beskrivning)
+        v.notera('incident: gallringen tog beskrivningen',
+          `Incident ${senaste.id} förlorade händelsen, inte bara uppgifterna`, { incident: senaste.id });
+      // Och en gallrad incident går inte att ändra.
+      const andra = await v.gor('PATCH', `/api/incidenter/${senaste.id}`,
+        { insatser: 'Efterhandskonstruktion' }, { fårMisslyckas: true });
+      if (andra.ok)
+        v.notera('incident: gallrad incident gick att ändra',
+          `Incident ${senaste.id} ändrades efter gallring`, { incident: senaste.id });
     }
   }
 }

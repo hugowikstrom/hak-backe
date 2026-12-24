@@ -402,6 +402,38 @@ test('läsning av en incident lämnar spår, och gallring tar bara personuppgift
   assert.equal(ater.status, 409, 'en gallrad incident ändras inte');
 });
 
+test('incidentlistan bär inga namn, för listningen lämnar inget spår', async () => {
+  // Spåret sitter i GET /api/incidenter/:id. Listan hade det aldrig, men bar
+  // ändå namn och skada rakt ut till var och en med incident_person – så hela
+  // säsongens skadade gick att läsa i ett anrop utan att synas i loggen.
+  await loggaIn('jonas');
+  const i = await ok('POST', '/api/incidenter', {
+    slag: 'gastincident',
+    tid: '2027-01-30 13:05',
+    plats: 'Barnbacken',
+    beskrivning: 'Barn körde in i sargen.',
+    person_namn: 'Listnamn Listsson',
+    skada: 'Stukad handled',
+  });
+
+  const fore = db.en('SELECT count(*) AS n FROM incidentatkomst').n;
+  const lista = await ok('GET', '/api/incidenter');
+  const rad = lista.incidenter.find((x) => x.id === i.incident.id);
+
+  assert.equal(lista.ser_personuppgifter, 1, 'Jonas har behörigheten …');
+  assert.equal(rad.personuppgifter, 1, '… och ska se att det finns något bakom');
+  assert.equal(rad.person_namn, '[skyddad uppgift]', 'men inte namnet i listan');
+  assert.equal(rad.skada, '[skyddad uppgift]');
+  assert.match(rad.beskrivning, /sargen/, 'händelsen är inte skyddad, den ska synas');
+  assert.equal(db.en('SELECT count(*) AS n FROM incidentatkomst').n, fore,
+    'listningen loggas inte – alltså får den inte visa något som behöver loggas');
+
+  // Och öppnar man incidenten får man namnet, med ett spår efter sig.
+  const oppnad = await ok('GET', `/api/incidenter/${i.incident.id}`);
+  assert.equal(oppnad.incident.person_namn, 'Listnamn Listsson');
+  assert.ok(db.en('SELECT count(*) AS n FROM incidentatkomst').n > fore, 'öppningen loggas');
+});
+
 test('gatewayens fel översätts till något en människa kan göra något av', async () => {
   const { begripligt } = await import('../server/ai.mjs');
   assert.match(

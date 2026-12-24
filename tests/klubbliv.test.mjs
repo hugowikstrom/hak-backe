@@ -468,3 +468,21 @@ test('notiserna räknar utläggskön för kassören och avslagen för medlemmen'
   db.kor('UPDATE evenemangsanmalan SET betald_tid=NULL WHERE id=?', anm);
   assert.equal(med(eva).evenemang, undefined, 'avgiftsfritt kräver ingen betalning');
 });
+
+test('ingen lägger upp en resa i någon annans namn', async () => {
+  // Spärren fanns, men hjälparen den anropade var aldrig importerad, så
+  // försöket gav 500 i stället för 403. Ett fel som bara syns när någon
+  // faktiskt provar – och den som provar har sällan goda avsikter.
+  await loggaIn('eva');
+  await nekas('POST', '/api/samakning',
+    { fran: 'Härnösand', avresa: '2027-03-01 07:00', platser: 3, forare_id: id.per }, 403);
+
+  // Backansvarig får däremot lägga in resan åt den som ringt in den.
+  db.kor("UPDATE medlem SET roll='backansvarig' WHERE id=?", id.kassor);
+  await loggaIn('kassor');
+  const at = await ok('POST', '/api/samakning',
+    { fran: 'Härnösand', avresa: '2027-03-01 07:00', platser: 3, forare_id: id.per });
+  assert.equal(at.forare_id, id.per, 'resan ska stå på den som faktiskt kör');
+  assert.equal(at.jag_kor, false, 'den som skrev in den sitter inte vid ratten');
+  db.kor("UPDATE medlem SET roll='medlem' WHERE id=?", id.kassor);
+});

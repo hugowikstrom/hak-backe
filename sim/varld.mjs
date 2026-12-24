@@ -139,6 +139,45 @@ export class Varld {
 
   somm(persona) { this.jag = persona; return this; }
 
+  /**
+   * Hämtar vars och ens faktiska behörigheter ur systemet.
+   *
+   * Simuleringen gissade dem länge ur rollnamnet, och gissade fel: `sara`
+   * heter "vanlig medlem" i persongalleriet men är med i gruppen
+   * Liftansvariga, som bär behörigheten `incident` och rollgolvet
+   * backansvarig. Fyrtio simulerade dagar rapporterade därför trettiosex
+   * "behörighetshål" som i själva verket var systemet som gjorde rätt.
+   *
+   * Behörigheten har fyra källor – roll, uppdrag, kompetens och grupp – och
+   * den enda som vet summan är servern. Alltså frågar vi den.
+   */
+  async kartlaggBehorigheter() {
+    this.behorigheter = new Map();
+    const forra = this.jag;
+    for (const persona of this.kakor.keys()) {
+      this.somm(persona);
+      const r = await this.anrop('GET', '/api/jag');
+      this.behorigheter.set(persona, new Set(r.data?.medlem?.behorigheter || r.data?.behorigheter || []));
+    }
+    this.jag = forra;
+    return this.behorigheter;
+  }
+
+  /** Har personan behörigheten? Enligt servern, inte enligt rollnamnet. */
+  far(persona, behorighet) {
+    return Boolean(this.behorigheter?.get(persona)?.has(behorighet));
+  }
+
+  /** De av kandidaterna som har behörigheten. */
+  med(behorighet, kandidater) {
+    return kandidater.filter((k) => this.far(k, behorighet));
+  }
+
+  /** De av kandidaterna som saknar den. Tom lista är ett svar, inte ett fel. */
+  utan(behorighet, kandidater) {
+    return kandidater.filter((k) => this.behorigheter?.has(k) && !this.far(k, behorighet));
+  }
+
   notera(slag, text, extra) {
     this.fynd.push({ slag, text, extra, nar: new Date().toISOString() });
   }

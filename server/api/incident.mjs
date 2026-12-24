@@ -47,10 +47,29 @@ gissning om varför något hände. Nämns ingen skada, lämna skada som null.`;
 export function filtrera(incident, medlem) {
   if (!incident) return incident;
   if (far(medlem, 'incident_person')) return { ...incident, personuppgifter: 1 };
-  const ut = { ...incident, personuppgifter: 0 };
+  return doljPerson(incident, 0);
+}
+
+/**
+ * Som filtrera(), men döljer uppgifterna för alla – också för den som får se
+ * dem. Används i listan.
+ *
+ * Listan bar förut namn och skada rakt ut till var och en med
+ * `incident_person`, och den läsningen loggades inte: `logga()` sitter i
+ * `GET /api/incidenter/:id`, inte i listan. Alltså gick det att läsa hela
+ * säsongens skadade i ett anrop utan att lämna ett spår – tvärtemot det den
+ * här filen lovar i sin första mening.
+ *
+ * Lagningen är dataminimering snarare än mer loggning: en lista behöver tid,
+ * slag, plats och status, inte namnet på ett barn som slog i huvudet. Den som
+ * vill veta vem öppnar incidenten, och då finns spåret. `personuppgifter: 1`
+ * står kvar som besked till klienten att det finns något bakom.
+ */
+const doljPerson = (incident, flagga) => {
+  const ut = { ...incident, personuppgifter: flagga };
   for (const f of PERSONFALT) if (ut[f] != null) ut[f] = '[skyddad uppgift]';
   return ut;
-}
+};
 
 /** Varje läsning av en incident lämnar ett spår. */
 const logga = (incident_id, medlem, slag = 'las') =>
@@ -134,7 +153,7 @@ export const rutter = [
         status: fraga.get('status'),
         slag: fraga.get('slag'),
         antal: heltal(fraga.get('antal'), 200),
-      }).map((i) => filtrera(i, medlem)),
+      }).map((i) => doljPerson(i, far(medlem, 'incident_person') ? 1 : 0)),
       slag: SLAG,
       statusar: STATUSAR,
       ser_personuppgifter: far(medlem, 'incident_person') ? 1 : 0,
