@@ -463,6 +463,97 @@ export function kontrollera(db) {
     ));
   }
 
+  // ---------- Medlemsavgifter ----------
+  if (finns('medlemsavgift')) {
+    ut.push(kontroll(
+      'ingen betald avgift saknar verifikation',
+      'En avbockad betalning som inte står i bokföringen är ett kryss ingen kan revidera. '
+        + 'Pengarna syns i matrikeln men inte i resultatet, och differensen hittas vid bokslutet.',
+      q(`SELECT a.id, m.namn, a.sasong, a.belopp_ore FROM medlemsavgift a
+           JOIN medlem m ON m.id = a.medlem_id
+          WHERE a.status='betald' AND a.verifikation_id IS NULL AND a.belopp_ore > 0
+            AND a.betald_tid >= '2026-12-01'`)
+    ));
+
+    ut.push(kontroll(
+      'ingen avgift är bokförd på fel belopp',
+      'Verifikationen och fordran ska säga samma sak. Går de isär vet ingen vilken som gäller.',
+      q(`SELECT a.id, m.namn, a.belopp_ore, v.belopp_ore AS bokfort FROM medlemsavgift a
+           JOIN medlem m ON m.id = a.medlem_id
+           JOIN verifikation v ON v.id = a.verifikation_id
+          WHERE a.belopp_ore <> v.belopp_ore`)
+    ));
+
+    ut.push(kontroll(
+      'ingen medlem har två avgifter för samma säsong',
+      'Två fordringar på samma person och säsong betyder att någon betalar dubbelt eller att '
+        + 'en av dem aldrig drivs in.',
+      q(`SELECT medlem_id, sasong, count(*) AS antal FROM medlemsavgift
+          GROUP BY medlem_id, sasong HAVING count(*) > 1`)
+    ));
+
+    ut.push(kontroll(
+      'inget systemkonto har debiterats medlemsavgift',
+      'Ett provkonto eller funktionskonto är en inloggning, inte en människa. En faktura till '
+        + 'kassaapparaten blir en fordran ingen betalar och som aldrig går att skriva av.',
+      q(`SELECT a.id, m.namn, m.kategori FROM medlemsavgift a
+           JOIN medlem m ON m.id = a.medlem_id
+          WHERE m.kategori IN ('system','funktion')`)
+    ));
+
+    ut.push(kontroll(
+      'ingen avgift är påmind utan att ett brev gått iväg',
+      'Räknaren säger att medlemmen hörts av. Stämmer det inte stryks någon ur matrikeln för '
+        + 'att hen inte svarat på ett brev som aldrig skickades.',
+      q(`SELECT a.id, m.namn, a.paminnelser FROM medlemsavgift a
+           JOIN medlem m ON m.id = a.medlem_id
+          WHERE a.paminnelser > 0 AND a.paminnelse_tid IS NULL`)
+    ));
+  }
+
+  if (finns('avgiftstaxa')) {
+    ut.push(kontroll(
+      'ingen taxa är negativ',
+      'En negativ medlemsavgift betyder att föreningen betalar medlemmen, och det är aldrig '
+        + 'vad någon menat.',
+      q('SELECT id, sasong, kategori, belopp_ore FROM avgiftstaxa WHERE belopp_ore < 0')
+    ));
+  }
+
+  // ---------- Årshjulet ----------
+  if (finns('arshjulsatgard') && finns('arshjulspunkt')) {
+    ut.push(kontroll(
+      'ingen överhoppad punkt saknar skäl',
+      'En överhoppad punkt utan anteckning ser nästa år ut som en glömska, och då gör någon om '
+        + 'arbetet som medvetet valdes bort.',
+      q(`SELECT a.id, p.rubrik, a.ar FROM arshjulsatgard a
+           JOIN arshjulspunkt p ON p.id = a.punkt_id
+          WHERE a.status='hoppad' AND (a.anteckning IS NULL OR trim(a.anteckning)='')`)
+    ));
+
+    ut.push(kontroll(
+      'ingen avslutad punkt saknar vem och när',
+      '"Klar" utan namn och datum går inte att följa upp. Revisorn frågar efter båda.',
+      q(`SELECT a.id, p.rubrik, a.status FROM arshjulsatgard a
+           JOIN arshjulspunkt p ON p.id = a.punkt_id
+          WHERE a.status IN ('klar','hoppad') AND (a.klar_tid IS NULL OR a.klar_av_id IS NULL)`)
+    ));
+
+    ut.push(kontroll(
+      'ingen punkt är kvitterad två gånger för samma år',
+      'Två rader för samma punkt och år betyder att hjulet visar en av dem och tappar den andra.',
+      q(`SELECT punkt_id, ar, count(*) AS antal FROM arshjulsatgard
+          GROUP BY punkt_id, ar HAVING count(*) > 1`)
+    ));
+
+    ut.push(kontroll(
+      'ingen årshjulspunkt ligger utanför kalendern',
+      'En punkt i månad 0 eller 13 får ett förfallodatum som aldrig inträffar, och visas därför '
+        + 'aldrig som försenad.',
+      q('SELECT id, nyckel, manad FROM arshjulspunkt WHERE manad < 1 OR manad > 12')
+    ));
+  }
+
   return ut;
 }
 

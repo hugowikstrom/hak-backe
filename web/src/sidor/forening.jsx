@@ -9,9 +9,15 @@ import { idag, minstRoll, ROLLNAMN } from '../nytta.js';
 
 const far = (jag, b) => (jag.behorigheter || []).includes(b);
 
+// Kategorin styr mer än en filterrad: den avgör vad medlemsavgiften
+// blir, och vilka konton som över huvud taget debiteras. Ett
+// funktionskonto ("Kiosken", "Ordförande") är en inloggning och inte en
+// människa – utan den kategorin skickar avgiftsdebiteringen en faktura
+// till kassaapparaten.
 const KATEGORI = {
   aktiv: 'Aktiv', stod: 'Stödmedlem', familj: 'Familjemedlem',
   heders: 'Hedersmedlem', ledare: 'Ledare', provapa: 'Prova på',
+  funktion: 'Funktionskonto',
 };
 
 export function Forening() {

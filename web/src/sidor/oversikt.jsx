@@ -239,6 +239,37 @@ export function Oversikt() {
           )}
         </Kort>
 
+        {/* Årshjulet: bara det som brinner, egna punkter först. Den som
+            ser sin egen försening gör något åt den; den som ser någon
+            annans gör ingenting. */}
+        {!!data.arshjul?.punkter?.length && (
+          <Kort
+            titel="Föreningsåret"
+            undertext={data.arshjul.lage.forsenade
+              ? `${data.arshjul.lage.forsenade} försenat av ${data.arshjul.lage.antal}`
+              : 'Hjulet är i fas'}
+            verktyg={<Lank till="/arshjul" className="knapp liten">Hela hjulet</Lank>}
+          >
+            <ul className="lista">
+              {data.arshjul.punkter.map((p) => (
+                <li key={p.id}>
+                  <span className="vaxa">
+                    <strong>{p.rubrik}</strong>
+                    <div className="liten svag">
+                      {p.mitt ? 'Din punkt' : p.ansvar || 'Föreningen'} · senast {p.forfaller}
+                    </div>
+                  </span>
+                  <Bricka farg={p.forsenad ? 'fara' : 'varning'}>
+                    {p.forsenad
+                      ? `${-p.dagar_kvar} d sedan`
+                      : `om ${p.dagar_kvar} d`}
+                  </Bricka>
+                </li>
+              ))}
+            </ul>
+          </Kort>
+        )}
+
         <Kort titel="Utrustning som inte är i drift">
           {data.utrustning_ur_drift.length ? (
             <ul className="lista">

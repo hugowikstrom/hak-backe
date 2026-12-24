@@ -39,6 +39,8 @@ import { rutter as utlagg } from './api/utlagg.mjs';
 import { rutter as evenemang } from './api/evenemang.mjs';
 import { rutter as moten } from './api/moten.mjs';
 import { rutter as budget } from './api/budget.mjs';
+import { rutter as avgifter } from './api/avgifter.mjs';
+import { rutter as arshjul } from './api/arshjul.mjs';
 import { rutter as samakning } from './api/samakning.mjs';
 import { rutter as projekt } from './api/projekt.mjs';
 import { rutter as arbetsstalle } from './api/arbetsstalle.mjs';
@@ -52,7 +54,7 @@ import { rutter as skipass } from './api/skipass.mjs';
 // och dess rutter här.
 const RUTTER = {
   konto: [...konto, ...bilder],
-  forening: [...forening, ...tilltrade],
+  forening: [...forening, ...tilltrade, ...arshjul],
   anlaggning: [...register, ...arbetsstalle],
   hjalp: hjalp,
   oversikt: oversikt,
@@ -67,7 +69,7 @@ const RUTTER = {
   mitt: mitt,
   bemanning: bemanning,
   snoplan: snoplan,
-  ekonomi: [...bokforing, ...planbok, ...budget],
+  ekonomi: [...bokforing, ...planbok, ...budget, ...avgifter],
   kiosk: fik,
   liftkort: skipass,
   uthyrning: uthyrning,

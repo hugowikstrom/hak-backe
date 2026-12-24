@@ -518,6 +518,15 @@ CREATE TABLE IF NOT EXISTS medlemsavgift (
   betalsatt       TEXT,
   verifikation_id INTEGER REFERENCES verifikation(id),
   anteckning      TEXT,
+  -- Förfallodagen kopieras från taxan när avgiften skapas. Att läsa den
+  -- ur taxan vid varje visning hade betytt att en ändrad taxa i mars
+  -- gjorde januariavgifter försenade i efterhand.
+  forfallodag     TEXT,
+  -- Påminnelserna räknas, för två skäl. Den som fått tre brev ska inte
+  -- få ett fjärde i samma veva, och "vi har påmint" är det första
+  -- styrelsen frågar innan någon stryks ur matrikeln.
+  paminnelser     INTEGER NOT NULL DEFAULT 0,
+  paminnelse_tid  TEXT,
   skapad          TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE(medlem_id, sasong)
 );
@@ -1687,3 +1696,82 @@ CREATE TABLE IF NOT EXISTS budgetpost (
   UNIQUE(budget_id, konto)
 );
 CREATE INDEX IF NOT EXISTS idx_budgetpost_budget ON budgetpost(budget_id, ordning);
+
+-- ---------- Avgiftstaxa ----------
+--
+-- Vad en medlem ska betala, per säsong och kategori. Tabellen
+-- `medlemsavgift` fanns sedan länge men fylldes aldrig: ingen visste vem
+-- som inte hade betalat, och kassören satt med ett kalkylark och bockade
+-- av femtionio namn mot kontoutdraget varje vinter.
+--
+-- Taxan är skild från avgiften med flit. Taxan är beslutet ("aktiv
+-- medlem 400 kr"), avgiften är fordran på en bestämd person. Att räkna om
+-- beloppet ur taxan varje gång hade betytt att en höjning i mars ändrade
+-- vad någon redan betalat i januari.
+CREATE TABLE IF NOT EXISTS avgiftstaxa (
+  id          INTEGER PRIMARY KEY,
+  sasong      TEXT NOT NULL,                     -- "2026/27"
+  kategori    TEXT NOT NULL,                     -- aktiv | stod | familj | heders | ledare | provapa
+  benamning   TEXT,
+  belopp_ore  INTEGER NOT NULL DEFAULT 0,
+  -- Ungdomsrabatten: taxan gäller bara den som är under åldern på
+  -- säsongens första dag. Tom = gäller alla i kategorin.
+  max_alder   INTEGER,
+  forfallodag TEXT,                              -- när avgiften ska vara betald
+  -- En fastställd taxa är årsmötets beslut, som budgeten. Pekar dit när
+  -- beslutet finns.
+  beslut_id   INTEGER REFERENCES beslut(id) ON DELETE SET NULL,
+  skapad      TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(sasong, kategori, max_alder)
+);
+CREATE INDEX IF NOT EXISTS idx_avgiftstaxa_sasong ON avgiftstaxa(sasong);
+
+-- ---------- Årshjulet ----------
+--
+-- Föreningsåret är detsamma varje år, och ändå upptäcks hälften av det
+-- för sent: kallelsen till årsmötet som skulle ut tre veckor i förväg,
+-- liftbesiktningen före första driftdagen, avgiftsdebiteringen i
+-- september. Det står i stadgarna och i huvudet på den som suttit längst,
+-- och försvinner den dagen hen slutar.
+--
+-- Punkterna är mallen – vad som ska hända och när. Åtgärderna är ett
+-- bestämt år: den här punkten, det här året, klar eller inte.
+CREATE TABLE IF NOT EXISTS arshjulspunkt (
+  id               INTEGER PRIMARY KEY,
+  nyckel           TEXT NOT NULL UNIQUE,
+  rubrik           TEXT NOT NULL,
+  beskrivning      TEXT,
+  -- Månaden punkten ska vara klar. Dag är valfri: "under mars" är ofta
+  -- sannare än ett påhittat datum, och ett påhittat datum som passeras
+  -- varje år lär folk att strunta i varningarna.
+  manad            INTEGER NOT NULL,
+  dag              INTEGER,
+  -- Vem som äger den: ett uppdrag (ordforande, kassor …) eller en
+  -- behörighet. Används för att visa punkten för rätt person.
+  ansvar           TEXT,
+  behorighet       TEXT,
+  -- Vart man går för att faktiskt göra den. En påminnelse utan väg vidare
+  -- är bara en anklagelse.
+  sida             TEXT,
+  forvarning_dagar INTEGER NOT NULL DEFAULT 30,
+  -- Punkter klubben inte har (tävlingslicens, snökanoner) stängs av i
+  -- stället för att tas bort, så att de går att slå på igen.
+  aktiv            INTEGER NOT NULL DEFAULT 1,
+  ordning          INTEGER NOT NULL DEFAULT 0,
+  -- Egna punkter som klubben lagt till, till skillnad från mallen.
+  egen             INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_arshjul_manad ON arshjulspunkt(manad, ordning);
+
+CREATE TABLE IF NOT EXISTS arshjulsatgard (
+  id          INTEGER PRIMARY KEY,
+  punkt_id    INTEGER NOT NULL REFERENCES arshjulspunkt(id) ON DELETE CASCADE,
+  ar          INTEGER NOT NULL,
+  status      TEXT NOT NULL DEFAULT 'vantar',   -- vantar | pagar | klar | hoppad
+  klar_tid    TEXT,
+  klar_av_id  INTEGER REFERENCES medlem(id),
+  anteckning  TEXT,
+  skapad      TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(punkt_id, ar)
+);
+CREATE INDEX IF NOT EXISTS idx_arshjulsatgard_ar ON arshjulsatgard(ar, status);

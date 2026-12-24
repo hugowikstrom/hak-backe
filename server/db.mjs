@@ -159,6 +159,11 @@ function migrera(db) {
     ['medlem', 'samtycke_bild', 'INTEGER'],
     ['medlem', 'samtycke_tid', 'TEXT'],
     ['medlem', 'belastningsregister_visat', 'TEXT'],
+    // Medlemsavgiften: förfallodag och påminnelser. Tabellen fanns sedan
+    // länge men fylldes aldrig – se server/api/avgifter.mjs.
+    ['medlemsavgift', 'forfallodag', 'TEXT'],
+    ['medlemsavgift', 'paminnelser', 'INTEGER NOT NULL DEFAULT 0'],
+    ['medlemsavgift', 'paminnelse_tid', 'TEXT'],
     // Anläggningsregistret: tekniska uppgifter och ansvar per objekt.
     ['utrustning', 'tillverkare', 'TEXT'],
     ['utrustning', 'modell', 'TEXT'],

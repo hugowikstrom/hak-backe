@@ -185,6 +185,10 @@ export function sakerstallProvkonton() {
       kompetens: JSON.stringify(['snolaggning', 'fik', 'uthyrning', 'backansvarig']),
       // Provkontot ska inte räknas in i någons bemanningskvot.
       kvot_timmar: 0,
+      // Och inte debiteras medlemsavgift. Ett provkonto är ingen medlem,
+      // men det är en aktiv rad i medlemstabellen – utan den här raden
+      // skickade avgiftsdebiteringen en faktura till "Backis (prov)".
+      kategori: 'system',
       startsida: k.startsida ?? null,
       fokus: k.fokus ?? null,
       anteckning: 'Provinloggning. Skapas av systemet och går att stänga av med HAK_PROVINLOGG=0.',

@@ -7,6 +7,7 @@ import { nulage } from './sno.mjs';
 import { lageFor, rutnat } from './bemanning.mjs';
 import { OPPNA } from './arenden.mjs';
 import { epostlogg } from '../epost.mjs';
+import { hjulet, lagetFor as arshjulslaget } from './arshjul.mjs';
 
 export const rutter = [
   rutt('GET', '/api/oversikt', 'medlem', ({ res, medlem }) => {
@@ -51,6 +52,31 @@ export const rutter = [
         `SELECT u.id, u.namn, u.typ, u.status, o.namn AS omrade FROM utrustning u
          LEFT JOIN omrade o ON o.id=u.omrade_id WHERE u.status<>'drift' AND u.aktiv=1 ORDER BY u.namn`
       ),
+      // Årshjulet på startsidan: bara det som brinner, och bara det som
+      // hör till en själv. Hela hjulet finns på sin egen sida – en
+      // startsida som räknar upp sjutton punkter läses av ingen.
+      arshjul: (() => {
+        try {
+          const rader = hjulet();
+          const uppdragen = (medlem?.uppdrag || []).map((u) => u.slag ?? u);
+          const mitt = (p) =>
+            (p.behorighet && far(medlem, p.behorighet))
+            || (p.ansvar && uppdragen.includes(p.ansvar));
+          const brinner = rader.filter((p) => p.forsenad || p.snart);
+          return {
+            lage: arshjulslaget(),
+            // Egna punkter först: den som ser sin egen försening gör
+            // något åt den, den som ser någon annans gör ingenting.
+            punkter: [...brinner.filter(mitt), ...brinner.filter((p) => !mitt(p))]
+              .slice(0, 5)
+              .map((p) => ({
+                id: p.id, nyckel: p.nyckel, rubrik: p.rubrik, sida: p.sida,
+                forfaller: p.forfaller, dagar_kvar: p.dagar_kvar,
+                forsenad: p.forsenad, ansvar: p.ansvar, mitt: mitt(p),
+              })),
+          };
+        } catch { return null; }
+      })(),
       // epostlogg() är SELECT * – mottagare, ämne OCH hela brevtexten.
       // Sidan ligger bara i arbetsytorna ordforande och styrelse, men
       // rutten var öppen för varje inloggad. Menyn är inget skydd.

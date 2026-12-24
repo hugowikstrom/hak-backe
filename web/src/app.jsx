@@ -38,6 +38,8 @@ import { Evenemang } from './sidor/evenemang.jsx';
 import { Moten } from './sidor/moten.jsx';
 import { Beslut } from './sidor/beslut.jsx';
 import { Budget } from './sidor/budget.jsx';
+import { Avgifter } from './sidor/avgifter.jsx';
+import { Arshjul } from './sidor/arshjul.jsx';
 import { Samakning } from './sidor/samakning.jsx';
 
 // Menyn visar bara det inloggningen faktiskt får använda, och bara det som
@@ -66,6 +68,8 @@ const SIDOR = [
   { nyckel: 'moten', stig: '/moten', text: 'Möten', komp: Moten },
   { nyckel: 'beslut', stig: '/beslut', text: 'Beslut', komp: Beslut },
   { nyckel: 'budget', stig: '/budget', text: 'Budget', komp: Budget },
+  { nyckel: 'avgifter', stig: '/avgifter', text: 'Medlemsavgifter', komp: Avgifter },
+  { nyckel: 'arshjul', stig: '/arshjul', text: 'Årshjulet', komp: Arshjul },
   { nyckel: 'samakning', stig: '/samakning', text: 'Samåkning', komp: Samakning },
   { nyckel: 'forening', stig: '/forening', text: 'Föreningen', komp: Forening },
   { nyckel: 'ekonomi', stig: '/ekonomi', text: 'Ekonomi', komp: Ekonomi, behorighet: 'ekonomi_las' },
@@ -106,10 +110,22 @@ const Ruta = createContext({ stig: '/', ga: () => {} });
 const Sidor = createContext({ tillatna: [], synliga: [], aktivYta: null });
 export const useSidor = () => useContext(Sidor);
 export const useRuta = () => useContext(Ruta);
-export const Lank = ({ till, children, ...rest }) => {
+/**
+ * Intern länk.
+ *
+ * `onClick` plockas ur `rest` med flit. Spreds den vidare hamnade den
+ * EFTER komponentens egen onClick i JSX och skrev över den – länken blev
+ * en vanlig <a> som laddade om hela programmet, utan att något syntes
+ * vara fel. Nu körs båda, i den ordning den som skrev koden menade.
+ */
+export const Lank = ({ till, children, onClick, ...rest }) => {
   const { ga } = useRuta();
   return (
-    <a href={till} onClick={(e) => { e.preventDefault(); ga(till); }} {...rest}>
+    <a
+      href={till}
+      onClick={(e) => { e.preventDefault(); onClick?.(e); ga(till); }}
+      {...rest}
+    >
       {children}
     </a>
   );

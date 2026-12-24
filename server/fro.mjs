@@ -84,12 +84,18 @@ iForeningen(() => transaktion(() => {
     ['freeski', 'Tränare Freeski', 'tranare', 'freeski@example.com', 0, []],
     ['fis', 'Tränare FIS', 'tranare', 'fis@example.com', 0, []],
   ];
+  // Funktionskontona är inloggningar, inte människor: de ska inte
+  // debiteras medlemsavgift. Listan är de åtta sista raderna ovan.
+  const FUNKTIONSKONTON = new Set([
+    'ordforande', 'kassor', 'admin', 'kiosk', 'uthyrning', 'tranare', 'freeski', 'fis',
+  ]);
   const mid = {};
   for (const [i, [anv, namn, roll, epost, kvot, komp]] of medlemmar.entries())
     mid[anv] = spara('medlem', {
       anvandarnamn: anv, namn, roll, epost,
       losenordshash: hasha('hak'),
       kvot_timmar: kvot,
+      kategori: FUNKTIONSKONTON.has(anv) ? 'funktion' : 'aktiv',
       kompetens: JSON.stringify(komp),
       // Påhittade nummer i 070-serien, så att "ring den som har bandet"
       // går att visa. Byts mot riktiga när matrikeln fylls i.
@@ -1125,16 +1131,42 @@ iForeningen(() => transaktion(() => {
   }
 
   // ---------- Medlemsavgifter ----------
-  for (const m of alla("SELECT id, kategori FROM medlem WHERE aktiv=1")) {
-    const belopp = m.kategori === 'stod' ? 20000 : m.kategori === 'heders' ? 0 : 45000;
-    if (!belopp) continue;
+  //
+  // Taxan först, för det är ordningen arbetet sker i: årsmötet beslutar
+  // vad en medlem ska betala, och debiteringen räknar sedan ut resten.
+  // Ungdomstaxan har en åldersgräns, så att sidan visar att den smalare
+  // regeln går före kategorins allmänna.
+  const SASONG = '2026/27';
+  const FORFALL = '2026-11-30';
+  for (const t of [
+    { kategori: 'aktiv', benamning: 'Aktiv vuxen', belopp_ore: 45000 },
+    { kategori: 'aktiv', benamning: 'Aktiv ungdom', belopp_ore: 25000, max_alder: 20 },
+    { kategori: 'stod', benamning: 'Stödmedlem', belopp_ore: 20000 },
+    { kategori: 'familj', benamning: 'Familjemedlem', belopp_ore: 70000 },
+    { kategori: 'ledare', benamning: 'Ledare, avgiftsfri', belopp_ore: 0 },
+    { kategori: 'heders', benamning: 'Hedersmedlem, avgiftsfri', belopp_ore: 0 },
+  ]) spara('avgiftstaxa', { sasong: SASONG, forfallodag: FORFALL, max_alder: null, ...t });
+
+  for (const m of alla("SELECT id, kategori, fodelsedatum FROM medlem WHERE aktiv=1 AND kategori NOT IN ('system','funktion')")) {
+    const ung = m.fodelsedatum && m.fodelsedatum > '2006-10-01';
+    const belopp = m.kategori === 'stod' ? 20000
+      : m.kategori === 'familj' ? 70000
+        : ['heders', 'ledare'].includes(m.kategori) ? 0
+          : ung ? 25000 : 45000;
+    // Obetalda var fjärde, och av dem har två redan fått påminnelser –
+    // annars syns aldrig hur indrivningen ser ut halvvägs in i säsongen.
+    const obetald = m.id % 4 === 0 && belopp > 0;
     spara('medlemsavgift', {
       medlem_id: m.id,
-      sasong: '2026/27',
+      sasong: SASONG,
       belopp_ore: belopp,
-      status: m.id % 4 === 0 ? 'obetald' : 'betald',
-      betald_tid: m.id % 4 === 0 ? null : `${plusDagar(IDAG, -40)} 12:00`,
-      betalsatt: m.id % 4 === 0 ? null : 'swish',
+      forfallodag: FORFALL,
+      status: belopp === 0 ? 'eftergiven' : obetald ? 'obetald' : 'betald',
+      anteckning: belopp === 0 ? 'Avgiftsfri enligt taxan' : null,
+      betald_tid: belopp === 0 || obetald ? null : `${plusDagar(IDAG, -40)} 12:00`,
+      betalsatt: belopp === 0 || obetald ? null : 'swish',
+      paminnelser: obetald && m.id % 8 === 0 ? 2 : obetald ? 1 : 0,
+      paminnelse_tid: obetald ? `${plusDagar(IDAG, -10)} 07:30` : null,
     });
   }
 
@@ -1675,7 +1707,7 @@ iForeningen(() => {
     'komponent', 'leverantor', 'driftpost', 'incident',
     'serviceplan', 'serviceatgard', 'reservdel', 'reservdelsuttag', 'hogbelastning', 'tillganglighet',
     'dokument', 'snoplats', 'uppstallning',
-    'behorighetsgrupp', 'gruppbehorighet', 'gruppyta', 'grupptillhorighet',
+    'behorighetsgrupp', 'gruppbehorighet', 'gruppyta', 'grupptillhorighet', 'avgiftstaxa',
     'mote', 'motespunkt', 'motesnarvaro', 'beslut', 'budget', 'budgetpost',
     'utlagg', 'evenemang', 'evenemangsanmalan', 'samakning', 'samakningsplats', 'planbokstransaktion'])
     console.log(`  ${t}: ${en(`SELECT count(*) AS n FROM ${t}`).n}`);

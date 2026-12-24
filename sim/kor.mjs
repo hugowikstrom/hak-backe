@@ -31,6 +31,9 @@ const FOLK = {
   // får beslut att följa upp. Utan dem simulerades aldrig den halva av
   // föreningen som sitter i klubbstugan på tisdagskvällen.
   lotta: 'sekreterare', mikael: 'ledamot',
+  // Ordföranden läser årshjulet: det är hennes bord att se att
+  // föreningsåret rullar, och utan henne provades hjulet aldrig.
+  ordforande: 'ordförande',
 };
 
 async function main() {
@@ -169,6 +172,8 @@ async function enDag(v, d) {
   await pengarna(v, d);
   await styrelsen(v, d, idag);
   await kassoren(v, d, idag);
+  await avgifterna(v, d, idag);
+  await arshjulet(v, d);
 }
 
 // ---------------------------------------------------------------------------
@@ -717,6 +722,189 @@ async function kassoren(v, d, idag) {
     if (om.ok)
       v.notera('fastställd budget gick att ändra',
         'En fastställd budget är årsmötets beslut och ska inte skrivas om', { budget: b.data.id });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Medlemsavgifterna
+// ---------------------------------------------------------------------------
+
+/**
+ * Kassörens vinterrutin, från taxa till indrivning.
+ *
+ * Hela poängen med modulen är att ersätta kalkylarket, så simuleringen
+ * går samma väg: lägg taxan, torrkör, debitera, bocka av betalningar
+ * efter hand, påminn dem som glömt. Det som kontrolleras är inte att
+ * knapparna svarar utan att siffrorna hänger ihop – att utestående
+ * minskar med exakt det som bokförs, och att ingen debiteras två gånger.
+ */
+async function avgifterna(v, d, idag) {
+  // Verksamhetsåret, inte kalenderåret: 1 januari ligger mitt i säsongen
+  // 2026/27. Räknades den ur kalenderåret bytte säsongen namn vid nyår,
+  // och halva indrivningen hamnade under en beteckning ingen debiterat.
+  const [ar0, manad] = idag.split('-').map(Number);
+  const ar = manad >= 7 ? ar0 : ar0 - 1;
+  const SASONG = `${ar}/${String(ar + 1).slice(2)} (sim)`;
+
+  // Dag 5: taxan beslutas.
+  if (d === 5) {
+    v.somm('kassor');
+    for (const t of [
+      { kategori: 'aktiv', belopp_ore: 45000, benamning: 'Aktiv vuxen' },
+      { kategori: 'aktiv', belopp_ore: 25000, max_alder: 20, benamning: 'Aktiv ungdom' },
+      { kategori: 'stod', belopp_ore: 20000 },
+      { kategori: 'heders', belopp_ore: 0 },
+      { kategori: 'ledare', belopp_ore: 0 },
+    ]) {
+      const r = await v.gor('POST', '/api/avgifter/taxa',
+        { sasong: SASONG, forfallodag: dag(20), ...t }, { fårMisslyckas: true });
+      if (!r.ok && r.status !== 409)
+        v.notera('taxan gick inte att lägga', `${r.status}: ${r.data?.fel ?? ''}`, t);
+    }
+  }
+
+  // Dag 7: torrkörning, sedan skarp debitering. Siffrorna ska vara
+  // desamma – en torrkörning som ljuger är värre än ingen alls.
+  if (d === 7) {
+    v.somm('kassor');
+    const prov = await v.gor('POST', '/api/avgifter/debitera', { sasong: SASONG },
+      { fårMisslyckas: true });
+    if (!prov.ok) {
+      v.notera('torrkörningen av debiteringen föll', `${prov.status}: ${prov.data?.fel ?? ''}`, {});
+      return;
+    }
+    if (prov.data.skrivet)
+      v.notera('torrkörningen skrev på riktigt',
+        'En förhandsvisning som debiterar är ingen förhandsvisning', {});
+
+    const skarpt = await v.gor('POST', '/api/avgifter/debitera',
+      { sasong: SASONG, torrkor: false }, { fårMisslyckas: true });
+    if (!skarpt.ok) {
+      v.notera('debiteringen föll', `${skarpt.status}: ${skarpt.data?.fel ?? ''}`, {});
+      return;
+    }
+    if (skarpt.data.antal !== prov.data.nya.length)
+      v.notera('torrkörningen stämde inte med debiteringen',
+        `provet sa ${prov.data.nya.length}, debiteringen gjorde ${skarpt.data.antal}`, {});
+    if (skarpt.data.summa_ore !== prov.data.summa_ore)
+      v.notera('torrkörningens summa stämde inte',
+        `provet sa ${prov.data.summa_ore}, debiteringen ${skarpt.data.summa_ore}`, {});
+
+    // En omkörning direkt efteråt ska inte skapa något nytt.
+    const om = await v.gor('POST', '/api/avgifter/debitera',
+      { sasong: SASONG, torrkor: false }, { fårMisslyckas: true });
+    if (om.ok && om.data.antal)
+      v.notera('omkörningen debiterade om medlemmar',
+        `${om.data.antal} fordringar skapades en gång till`, {});
+  }
+
+  // Varannan dag efter debiteringen: några betalar.
+  if (d > 7 && d % 2 === 0) {
+    v.somm('kassor');
+    const lista = await v.gor('GET', `/api/avgifter?sasong=${encodeURIComponent(SASONG)}`,
+      undefined, { fårMisslyckas: true });
+    if (!lista.ok) {
+      v.notera('avgiftslistan gick inte att läsa', `${lista.status}: ${lista.data?.fel ?? ''}`, {});
+      return;
+    }
+    const obetalda = lista.data.avgifter.filter((a) => a.status === 'obetald');
+    const fore = lista.data.lage;
+
+    for (const a of obetalda.slice(0, 3)) {
+      const r = await v.gor('POST', `/api/avgifter/${a.id}/betald`,
+        { betalsatt: slump() < 0.7 ? 'swish' : 'kort' }, { fårMisslyckas: true });
+      if (!r.ok) {
+        // 409 på dubblett är rätt svar och inget fynd.
+        if (r.status !== 409)
+          v.notera('betalningen gick inte att bokföra', `${r.status}: ${r.data?.fel ?? ''}`,
+            { avgift: a.id });
+        continue;
+      }
+      if (!r.data.verifikation?.id)
+        v.notera('betalningen bokfördes inte', 'avgiften markerades betald utan verifikation',
+          { avgift: a.id });
+      // Utestående ska minska med exakt beloppet, inte med något annat.
+      const vantat = fore.utestaende_ore - a.belopp_ore;
+      if (r.data.lage.utestaende_ore !== vantat)
+        v.notera('utestående rörde sig fel',
+          `väntade ${vantat}, fick ${r.data.lage.utestaende_ore}`, { avgift: a.id });
+      fore.utestaende_ore = r.data.lage.utestaende_ore;
+    }
+  }
+
+  // Efter förfallodagen: påminnelser. Räknaren ska aldrig gå över taket.
+  if (d > 22 && d % 5 === 0) {
+    v.somm('kassor');
+    const r = await v.gor('POST', '/api/avgifter/paminnelse', { sasong: SASONG },
+      { fårMisslyckas: true });
+    if (!r.ok) {
+      v.notera('påminnelsen föll', `${r.status}: ${r.data?.fel ?? ''}`, {});
+      return;
+    }
+    const over = v.db.prepare(
+      'SELECT count(*) AS n FROM medlemsavgift WHERE sasong=? AND paminnelser > 3').get(SASONG);
+    if (over.n)
+      v.notera('någon fick fler påminnelser än taket',
+        `${over.n} avgifter har mer än tre påminnelser`, {});
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Årshjulet
+// ---------------------------------------------------------------------------
+
+/**
+ * Ordföranden läser årshjulet och kvitterar det som hör henne till.
+ *
+ * Det som kontrolleras är att hjulet inte ljuger åt något håll: att en
+ * härledd punkt verkligen har täckning i registren, att en kvittering
+ * håller över en omläsning, och att ingen kan bocka av någon annans
+ * arbete.
+ */
+async function arshjulet(v, d) {
+  if (d % 9 !== 4) return;
+  v.somm('ordforande');
+  const r = await v.gor('GET', '/api/arshjul', undefined, { fårMisslyckas: true });
+  if (!r.ok) {
+    v.notera('årshjulet gick inte att läsa', `${r.status}: ${r.data?.fel ?? ''}`, {});
+    return;
+  }
+
+  // En härledd punkt ska bära sitt belägg. "Klar" utan skäl är ett
+  // påstående ingen kan granska.
+  for (const p of r.data.punkter)
+    if (p.harledd && !p.bevis)
+      v.notera('en härledd punkt saknar belägg', p.rubrik, { punkt: p.nyckel });
+
+  // Och "nu" ska bara innehålla det som faktiskt brinner.
+  for (const p of r.data.nu)
+    if (!p.forsenad && !p.snart)
+      v.notera('en lugn punkt låg i "nu"', p.rubrik, { punkt: p.nyckel });
+
+  const min = r.data.punkter.find((p) => p.far_kvittera && !p.avslutad);
+  if (min) {
+    const k = await v.gor('PUT', `/api/arshjul/${min.id}`, { status: 'klar' },
+      { fårMisslyckas: true });
+    if (!k.ok) {
+      v.notera('ordföranden fick inte kvittera sin egen punkt',
+        `${k.status}: ${k.data?.fel ?? ''}`, { punkt: min.nyckel });
+    } else {
+      const om = await v.gor('GET', '/api/arshjul', undefined, { fårMisslyckas: true });
+      const efter = om.data?.punkter?.find((p) => p.id === min.id);
+      if (efter && efter.status !== 'klar')
+        v.notera('kvitteringen höll inte över en omläsning',
+          `${min.rubrik} står som ${efter.status}`, { punkt: min.nyckel });
+    }
+  }
+
+  // En vanlig medlem ska inte kunna bocka av föreningens arbete.
+  const annans = r.data.punkter.find((p) => !p.far_kvittera);
+  if (annans) {
+    const nej = await v.gor('PUT', `/api/arshjul/${annans.id}`, { status: 'klar' },
+      { fårMisslyckas: true });
+    if (nej.ok)
+      v.notera('ordföranden kvitterade en punkt hon inte äger', annans.rubrik,
+        { punkt: annans.nyckel });
   }
 }
 

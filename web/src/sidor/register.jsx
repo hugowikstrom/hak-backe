@@ -183,25 +183,60 @@ function MedlemLada({ medlem, positioner, jag, stang, klar }) {
         <Text etikett={medlem.ny ? 'Lösenord' : 'Nytt lösenord'} varde={f.losenord} satt={satt('losenord')} placeholder={medlem.ny ? 'hak' : 'lämna tomt'} />
       </div>
       <Ruta etikett="Aktiv medlem" pa={f.aktiv} satt={satt('aktiv')} />
+      {/* Kompetensen är inte bara en bemanningsnotering: `fik` och
+          `uthyrning` ger kassan, uthyrningen och liftkorten. Rubriken
+          sade bara "vilka positioner medlemmen kan bemanna", och den som
+          kryssade i Fiket delade ut kassabehörighet utan att veta om det.
+          Nu står det på knappen, och vad som är valt sammanfattas under. */}
       <div>
         <h4>Kompetens – vilka positioner medlemmen kan bemanna</h4>
-        <p className="liten svag">Inget valt betyder att medlemmen kan bemanna alla positioner.</p>
+        <p className="liten svag">
+          Inget valt betyder att medlemmen kan bemanna alla positioner. Några positioner öppnar
+          också delar av systemet – det står på knappen.
+        </p>
         <div className="knapprad">
           {positioner.map((p) => (
             <button
               key={p.id}
               className={kompetens.includes(p.nyckel) ? 'primar liten' : 'liten'}
+              title={p.ger?.length
+                ? `Ger också: ${p.ger.map((g) => g.namn).join(', ')}`
+                : 'Bara bemanning'}
               onClick={() =>
                 sattKompetens((k) => (k.includes(p.nyckel) ? k.filter((x) => x !== p.nyckel) : [...k, p.nyckel]))
               }
             >
               {p.namn}
+              {!!p.ger?.length && <span className="nyckelmark" aria-label="öppnar även behörigheter"> 🔑</span>}
             </button>
           ))}
         </div>
+        <Kompetensfoljd positioner={positioner} valda={kompetens} />
       </div>
       <Text etikett="Anteckning" varde={f.anteckning} satt={satt('anteckning')} />
     </Lada>
+  );
+}
+
+/**
+ * Vad de valda kompetenserna ger, i klartext.
+ *
+ * Står under knapparna och inte i en tooltip: följden av ett val ska
+ * synas utan att man letar efter den.
+ */
+function Kompetensfoljd({ positioner, valda }) {
+  const ger = [...new Map(
+    positioner
+      .filter((p) => valda.includes(p.nyckel))
+      .flatMap((p) => p.ger || [])
+      .map((g) => [g.nyckel, g])
+  ).values()];
+  if (!ger.length) return null;
+  return (
+    <div className="meddelande varning liten">
+      Det här öppnar också: {ger.map((g) => g.namn).join(', ')}. Vill du bara notera vem som kan
+      stå var utan att ge tillträde, lämna de positionerna okryssade – bemanningen fungerar ändå.
+    </div>
   );
 }
 

@@ -540,3 +540,79 @@ test('ett rollgolv över den egna nivån går inte att dela ut som medlemskap', 
   const r = await bosse.anrop('POST', `/api/tilltrade/grupper/${grupp.id}/medlemmar`, { medlem_id: 5 });
   assert.equal(r.status, 403, 'backansvarig kan inte lyfta någon över sig själv');
 });
+
+// ---------------------------------------------------------------------------
+// Kompetensen är en behörighetsutdelning förklädd till bemanningsnotering
+// ---------------------------------------------------------------------------
+//
+// Fältet heter "vilka positioner medlemmen kan bemanna", men `fik` och
+// `uthyrning` ger kassan, uthyrningen och liftkorten. Listan sparades rakt
+// in som JSON, utan att någon prövade vare sig nyckeln eller vem som satte
+// den — och då går provaDelning() att runda via matrikeln.
+
+test('positionerna finns att sätta kompetens på', async () => {
+  // Provdatabasen är tom – positionerna läggs här, med de nycklar
+  // BEHORIGHETER faktiskt hänger behörigheter på.
+  const { en, spara } = db;
+  for (const [nyckel, namn] of [
+    ['stora-backen', 'Stora backen'], ['fik', 'Fiket'],
+    ['uthyrning', 'Skiduthyrning'], ['snolaggning', 'Snöläggning'], ['bandet', 'Bandet'],
+  ]) if (!en('SELECT id FROM position WHERE nyckel=?', nyckel)) spara('position', { nyckel, namn });
+  const p = await admin.ok('GET', '/api/positioner');
+  for (const n of ['fik', 'uthyrning', 'bandet', 'snolaggning'])
+    assert.ok(p.some((x) => x.nyckel === n), `positionen ${n} ska finnas`);
+});
+
+test('en kompetens på en position som inte finns vägras', async () => {
+  const r = await admin.anrop('PUT', '/api/medlemmar/4', { kompetens: ['vadsomhelst'] });
+  assert.equal(r.status, 400);
+  assert.match(r.kropp.fel, /Okänd position/);
+
+  const lista = await admin.anrop('PUT', '/api/medlemmar/4', { kompetens: 'fik' });
+  assert.equal(lista.status, 400, 'kompetensen är en lista');
+});
+
+test('kompetensen säger vad den ger', async () => {
+  const positioner = await admin.ok('GET', '/api/positioner');
+  const fik = positioner.find((p) => p.nyckel === 'fik');
+  assert.ok(fik, 'fröet har en fikposition');
+  const ger = fik.ger.map((g) => g.nyckel).sort();
+  assert.deepEqual(ger, ['kassa', 'liftkort', 'uthyrning'],
+    'den som kryssar i Fiket delar ut tre behörigheter');
+
+  const snolaggning = positioner.find((p) => p.nyckel === 'snolaggning');
+  if (snolaggning) assert.deepEqual(snolaggning.ger, [], 'snöläggningen är bara bemanning');
+});
+
+test('ingen delar ut en kompetens som ger mer än hen själv har', async () => {
+  // En ny behörighet som hänger på en kompetensnyckel, för att pröva
+  // spärren utan att vänta på att BEHORIGHETER växer.
+  const { BEHORIGHETER } = await import('../server/behorighet.mjs');
+  BEHORIGHETER.provbehorighet = { roller: ['admin'], kompetens: ['bandet'] };
+  try {
+    const bosse = skapaKlient();
+    await bosse.loggaIn('bosse');           // backansvarig
+    const r = await bosse.anrop('PUT', '/api/medlemmar/5', { kompetens: ['bandet'] });
+    assert.equal(r.status, 403, 'backansvarig har inte provbehörigheten och kan inte ge bort den');
+    assert.match(r.kropp.fel, /har du inte själv/);
+
+    // Administratören står över spärren – någon måste kunna sätta upp det första.
+    const a = await admin.anrop('PUT', '/api/medlemmar/5', { kompetens: ['bandet'] });
+    assert.ok(a.status < 400, `admin skulle få, gav ${a.status}`);
+  } finally {
+    delete BEHORIGHETER.provbehorighet;
+  }
+});
+
+test('en kompetens som ger det man själv har går fortfarande att sätta', async () => {
+  const bosse = skapaKlient();
+  await bosse.loggaIn('bosse');
+  const r = await bosse.anrop('PUT', '/api/medlemmar/5', { kompetens: ['fik', 'stora-backen'] });
+  assert.ok(r.status < 400, `backansvarig har kassan själv, gav ${r.status}: ${JSON.stringify(r.kropp)}`);
+  assert.deepEqual(r.kropp.kompetens, ['fik', 'stora-backen']);
+});
+
+test('dubbletter i kompetenslistan slås ihop', async () => {
+  const r = await admin.ok('PUT', '/api/medlemmar/5', { kompetens: ['fik', 'fik', 'uthyrning'] });
+  assert.deepEqual(r.kompetens, ['fik', 'uthyrning']);
+});

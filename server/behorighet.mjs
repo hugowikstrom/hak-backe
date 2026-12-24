@@ -139,6 +139,29 @@ export const BEHORIGHETER = {
   },
 };
 
+/**
+ * Behörigheterna en kompetensnyckel ger.
+ *
+ * Kompetensen är skriven som en bemanningsnotering – "kan stå i fiket" –
+ * men tre behörigheter hänger på den: `kassa`, `uthyrning` och
+ * `liftkort`. Att kryssa i Fiket i matrikeln är alltså att dela ut
+ * kassan, och den som gör det ser idag bara ordet "kompetens".
+ *
+ * Funktionen finns för två saker som båda saknades: att gränssnittet ska
+ * kunna säga vad kryssrutan gör, och att servern ska kunna pröva att den
+ * som sätter kompetensen själv har det hen delar ut. Utan den sista gick
+ * `provaDelning()` – spärren som säger att ingen ger bort mer än hen har
+ * – att gå förbi via matrikeln.
+ */
+export const behorigheterAvKompetens = (nyckel) =>
+  Object.entries(BEHORIGHETER)
+    .filter(([, regel]) => regel.kompetens?.includes(nyckel))
+    .map(([b]) => b);
+
+/** Behörigheterna en hel kompetenslista ger, utan dubbletter. */
+export const behorigheterAvKompetenser = (nycklar) =>
+  [...new Set((nycklar || []).flatMap(behorigheterAvKompetens))];
+
 /** Behörigheterna med läsbara namn, för gränssnittet som delar ut dem. */
 export const BEHORIGHETSNAMN = {
   ekonomi: 'Bokföra och ändra i ekonomin',
@@ -282,8 +305,8 @@ export const ARBETSYTOR = {
     beskrivning: 'Bokföring, utlägg, plånböcker och avgifter',
     // Kassören sitter i styrelsen: beslut som kostar pengar är hens att
     // känna till innan fakturan kommer.
-    sidor: ['ekonomi', 'budget', 'utlagg', 'planbok', 'kassa', 'luckan', 'moten', 'beslut', 'forening',
-      'rapporter', 'ideer', 'nytt', 'projekt', 'mina'],
+    sidor: ['ekonomi', 'budget', 'avgifter', 'utlagg', 'planbok', 'kassa', 'luckan', 'moten', 'beslut',
+      'forening', 'rapporter', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   // Ordförande, sekreterare och övriga ledamöter har samma behörighet att
   // läsa, men inte samma arbete. Ordföranden styr tillträden och svarar
@@ -295,22 +318,26 @@ export const ARBETSYTOR = {
     // `moten` och `beslut` först efter översikten: ordförandens arbete är
     // att veta vad som väntar på beslut och vad som beslutats men inte
     // gjorts. Före den här modulen gick den frågan inte att ställa.
-    sidor: ['oversikt', 'moten', 'beslut', 'budget', 'forening', 'ekonomi', 'utlagg', 'rapporter',
-      'arenden', 'incidenter', 'bemanning', 'traning', 'evenemang', 'ideer', 'nytt', 'projekt', 'mina'],
+    sidor: ['oversikt', 'arshjul', 'moten', 'beslut', 'budget', 'avgifter', 'forening', 'ekonomi', 'utlagg',
+      'rapporter', 'arenden', 'incidenter', 'bemanning', 'traning', 'evenemang', 'ideer', 'nytt',
+      'projekt', 'mina'],
   },
   sekreterare: {
     namn: 'Sekreteraren',
     beskrivning: 'Möten, kallelser, protokoll och matrikel',
     // Mötena är sekreterarens landningssida. Beskrivningen lovade "möten,
     // kallelser" långt innan modulen fanns, och ytan öppnade matrikeln.
-    sidor: ['moten', 'beslut', 'forening', 'evenemang', 'samakning', 'rapporter', 'arenden',
-      'incidenter', 'ideer', 'nytt', 'projekt', 'mina'],
+    // Sekreteraren för matrikeln och ser därför vilka som är betalande
+    // medlemmar – det är röstlängden på årsmötet.
+    sidor: ['moten', 'beslut', 'arshjul', 'forening', 'avgifter', 'evenemang', 'samakning', 'rapporter',
+      'arenden', 'incidenter', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   styrelse: {
     namn: 'Styrelsen',
     beskrivning: 'Överblick över hela föreningen',
-    sidor: ['oversikt', 'moten', 'beslut', 'budget', 'forening', 'ekonomi', 'arenden', 'incidenter',
-      'bemanning', 'traning', 'evenemang', 'rapporter', 'ideer', 'nytt', 'projekt', 'mina'],
+    sidor: ['oversikt', 'arshjul', 'moten', 'beslut', 'budget', 'forening', 'ekonomi', 'arenden',
+      'incidenter', 'bemanning', 'traning', 'evenemang', 'rapporter', 'ideer', 'nytt', 'projekt',
+      'mina'],
   },
   traning: {
     namn: 'Tränaren',

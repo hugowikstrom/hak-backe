@@ -15,6 +15,7 @@ import { sakerstallProjekt } from './api/projekt.mjs';
 import { sakerstallArbetsstallen } from './api/arbetsstalle.mjs';
 import { sakerstallGenvagar } from './api/kontroll.mjs';
 import { sakerstallJour } from './api/jour.mjs';
+import { sakerstallArshjul } from './api/arshjul.mjs';
 import { sakerstallLiftkort } from './api/skipass.mjs';
 import { ARBETSYTOR } from './behorighet.mjs';
 
@@ -242,6 +243,11 @@ server.listen(PORT, VARD, () => {
       // Jouren sätts upp från miljön, inte från fröfilen: repot är publikt,
       // och en riktig människas nummer har inget i git att göra.
       korSom(f, sakerstallJour);
+      // Årshjulets mall: vad som ska hända när i ett föreningsår. Sås vid
+      // uppstart och inte i fröfilen – driftdatabasen är inte tom och
+      // fröet körs aldrig där, så hjulet hade annars aldrig funnits i
+      // den installation som faktiskt behöver det.
+      korSom(f, sakerstallArshjul);
       const konton = korSom(f, sakerstallProvkonton);
       if (konton.length)
         console.log(`Provinloggning (${f.nyckel}): ${konton.map((k) => k.anvandarnamn).join(', ')}`);

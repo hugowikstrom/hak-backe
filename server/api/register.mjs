@@ -1,7 +1,9 @@
 // Register: medlemmar, områden, utrustning, positioner, säsonger.
 import { alla, en, kor, spara, uppdatera } from '../db.mjs';
 import { allaMedlemmar, hasha, publikMedlem, RANG } from '../auth.mjs';
-import { far, minstRoll, rollNiva } from '../behorighet.mjs';
+import {
+  behorigheterAvKompetenser, BEHORIGHETSNAMN, far, minstRoll, rollNiva,
+} from '../behorighet.mjs';
 import { bool, datum, ettAv, fel, heltal, kravTxt, num, rutt, svar, txt } from '../http.mjs';
 import { nu } from '../tid.mjs';
 
@@ -33,6 +35,42 @@ function kravRang(medlem, onskadRoll) {
     throw fel(403, 'Du kan inte sätta en högre roll än din egen');
 }
 
+/**
+ * Kompetensen är en behörighetsutdelning förklädd till bemanningsnotering.
+ *
+ * Fältet heter "kompetens – vilka positioner medlemmen kan bemanna", men
+ * tre behörigheter hänger på det: `fik` och `uthyrning` ger `kassa`,
+ * `uthyrning` och `liftkort`. Att kryssa i Fiket i matrikeln är alltså
+ * att dela ut kassan.
+ *
+ * Två saker prövas, och ingendera gjordes förut:
+ *
+ *   1. Att nyckeln är en riktig position. Listan sparades rakt in som
+ *      JSON, så `["vadsomhelst"]` gick igenom – och den dagen en ny
+ *      behörighet får en kompetensnyckel är en oprövad sträng en lucka.
+ *   2. Att den som sätter kompetensen själv har det hen delar ut. Annars
+ *      går `provaDelning()` i tilltrade.mjs – spärren som säger att ingen
+ *      ger bort mer än hen har – att runda via matrikeln.
+ *
+ * I dag ger ingen kompetens mer än en backansvarig redan har, så punkt 2
+ * ändrar ingenting för någon. Den finns för att nästa rad i BEHORIGHETER
+ * inte ska öppna en dörr som ingen letar efter.
+ */
+function kravKompetens(medlem, kompetens) {
+  if (kompetens === undefined) return undefined;
+  if (!Array.isArray(kompetens)) throw fel(400, 'Kompetensen är en lista med positioner.');
+  const nycklar = [...new Set(kompetens.map((k) => String(k)))];
+  const giltiga = new Set(positionslista().map((p) => p.nyckel));
+  for (const k of nycklar)
+    if (!giltiga.has(k)) throw fel(400, `Okänd position: ${k}`);
+  if (medlem?.roll !== 'admin')
+    for (const b of behorigheterAvKompetenser(nycklar))
+      if (!far(medlem, b))
+        throw fel(403,
+          `Kompetensen ger "${BEHORIGHETSNAMN[b] || b}" och den har du inte själv.`);
+  return nycklar;
+}
+
 export const rutter = [
   // ---- medlemmar ----
   rutt('GET', '/api/medlemmar', 'medlem', ({ res }) => svar(res, 200, allaMedlemmar())),
@@ -53,7 +91,7 @@ export const rutter = [
       losenordshash: hasha(txt(kropp.losenord) || 'hak'),
       roll: ettAv(kropp.roll, ROLLER, 'Roll') || 'medlem',
       kvot_timmar: num(kropp.kvot_timmar),
-      kompetens: JSON.stringify(Array.isArray(kropp.kompetens) ? kropp.kompetens : []),
+      kompetens: JSON.stringify(kravKompetens(medlem, kropp.kompetens) ?? []),
       anteckning: txt(kropp.anteckning),
     });
     svar(res, 201, publikMedlem(en('SELECT * FROM medlem WHERE id=?', id)));
@@ -78,7 +116,10 @@ export const rutter = [
           adress: txt(kropp.adress, 120),
           postnummer: txt(kropp.postnummer, 10),
           ort: txt(kropp.ort, 60),
-          kategori: ettAv(kropp.kategori, ['aktiv', 'stod', 'familj', 'heders', 'ledare', 'provapa'], 'Kategori'),
+          // `funktion` och `system` är konton som inte är människor och
+          // inte debiteras medlemsavgift. Se server/api/avgifter.mjs.
+          kategori: ettAv(kropp.kategori,
+            ['aktiv', 'stod', 'familj', 'heders', 'ledare', 'provapa', 'funktion'], 'Kategori'),
           intradesdatum: kropp.intradesdatum === undefined ? undefined : datum(kropp.intradesdatum, 'Inträde'),
           utradesdatum: kropp.utradesdatum === undefined ? undefined : datum(kropp.utradesdatum, 'Utträde'),
           malsman_namn: txt(kropp.malsman_namn, 80),
@@ -102,7 +143,9 @@ export const rutter = [
       roll: ettAv(kropp.roll, ROLLER, 'Roll'),
       aktiv: bool(kropp.aktiv),
       kvot_timmar: kropp.kvot_timmar === undefined ? undefined : num(kropp.kvot_timmar),
-      kompetens: kropp.kompetens === undefined ? undefined : JSON.stringify(kropp.kompetens || []),
+      kompetens: kropp.kompetens === undefined
+        ? undefined
+        : JSON.stringify(kravKompetens(medlem, kropp.kompetens || [])),
       anteckning: kropp.anteckning === undefined ? undefined : txt(kropp.anteckning),
       losenordshash: kropp.losenord ? hasha(String(kropp.losenord)) : undefined,
     });
@@ -184,7 +227,19 @@ export const rutter = [
   }),
 
   // ---- positioner ----
-  rutt('GET', '/api/positioner', 'medlem', ({ res }) => svar(res, 200, positionslista())),
+  /**
+   * Positionerna, med vad en kompetens på dem faktiskt ger.
+   *
+   * `ger` finns för matrikelns skull. Knappen "Fiket" under rubriken
+   * "Kompetens – vilka positioner medlemmen kan bemanna" delar ut
+   * kassabehörighet, och den som trycker har ingen anledning att gissa
+   * det. En handling vars följd är osynlig är inte ett val.
+   */
+  rutt('GET', '/api/positioner', 'medlem', ({ res }) =>
+    svar(res, 200, positionslista().map((p) => ({
+      ...p,
+      ger: behorigheterAvKompetenser([p.nyckel]).map((b) => ({ nyckel: b, namn: BEHORIGHETSNAMN[b] || b })),
+    })))),
 
   rutt('POST', '/api/positioner', 'backansvarig', ({ res, kropp }) => {
     const id = spara('position', {

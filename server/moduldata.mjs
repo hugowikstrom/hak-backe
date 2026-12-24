@@ -18,7 +18,12 @@ export const MODULDATA = [
     namn: 'Föreningen',
     beskrivning: 'Matrikel, sektioner, träningsgrupper och förtroendeuppdrag',
     karna: true,
-    sidor: [{ nyckel: 'forening', grupp: 'foreningen', text: 'Föreningen', stig: '/forening' }],
+    sidor: [
+      { nyckel: 'forening', grupp: 'foreningen', text: 'Föreningen', stig: '/forening' },
+      // Årshjulet är öppet för alla medlemmar med flit: ett årshjul som
+      // bara ordföranden ser är ett årshjul bara ordföranden gör något åt.
+      { nyckel: 'arshjul', grupp: 'foreningen', text: 'Årshjulet', stig: '/arshjul' },
+    ],
   },
   {
     nyckel: 'anlaggning',
@@ -153,6 +158,8 @@ export const MODULDATA = [
       // inför varje styrelsemöte av folk som aldrig öppnar en
       // verifikation.
       { nyckel: 'budget', grupp: 'pengar', text: 'Budget', stig: '/budget', behorighet: 'ekonomi_las' },
+      // Avgifterna är kassörens vinterrutin: debitera, bocka av, påminna.
+      { nyckel: 'avgifter', grupp: 'pengar', text: 'Medlemsavgifter', stig: '/avgifter', behorighet: 'ekonomi_las' },
     ],
   },
   {

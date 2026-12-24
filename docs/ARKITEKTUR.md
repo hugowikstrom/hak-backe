@@ -1528,3 +1528,118 @@ svaret går fram utan att skärmen läses.
 Webbsidan `/liftkort` är administrationen: registrera kort, sälja, spärra
 och läsa ett svep i efterhand.
 
+
+## Medlemsavgifter: taxa, fordran och betalning är tre saker
+
+`medlemsavgift` fanns i schemat från början och fylldes aldrig. Följden var
+den vanligaste vinterrutinen i en liten förening: kassören sitter med ett
+kalkylark i januari och bockar av femtionio namn mot kontoutdraget.
+
+Modulen håller tre begrepp isär, och det är hela poängen:
+
+| Begrepp | Tabell | Vad det är |
+|---|---|---|
+| Taxa | `avgiftstaxa` | Beslutet. "Aktiv medlem 450 kr, ungdom under 20 år 250 kr." |
+| Fordran | `medlemsavgift` | Skulden på en bestämd person för en bestämd säsong. |
+| Betalning | `verifikation` | Pengarna i bokföringen. |
+
+Att räkna fram beloppet ur taxan vid varje visning hade varit enklare och
+fel: en höjning i mars hade då ändrat vad någon redan betalat i januari.
+Fordran bär sitt eget belopp och sin egen förfallodag, kopierade från taxan
+när den skapades.
+
+**Säsongen bryts i juli.** `sasongNu()` i `server/api/avgifter.mjs` äger
+regeln och skickar den till klienten som `sasong_nu`. Räknas den ur
+kalenderåret byter säsongen namn vid nyår, mitt i vintern, och halva
+indrivningen hamnar under en beteckning som ingen debiterat.
+
+**Debiteringen torrkörs först.** `POST /api/avgifter/debitera` visar vad som
+skulle hända om inte `torrkor: false` skickas med. En knapp som skriver
+sjuttio fordringar utan att säga hur många och hur mycket är en knapp ingen
+vågar trycka på — och listan över vem som *inte* blir debiterad är ofta det
+mest upplysande på sidan.
+
+**Konton som inte är människor debiteras inte.** Kategorierna `system`
+(provinloggningens konton) och `funktion` ("Kiosken", "Ordförande") hoppas
+över helt, och räknas inte ens som "saknar taxa". En lista över glömda
+medlemmar tappar sitt värde om den alltid innehåller fem systemkonton.
+
+**Dubblettspärren är en varning, inte ett avslag.** Bokföringens
+`likadanBokford()` jämför person, dag och belopp. Det är rätt för en lös
+inbetalning som inte har någon fordran att hänga på, men fel här: en medlem
+som betalar två säsonger samma dag betalar två gånger samma belopp, och det
+är en ikappbetalning och inte ett misstag. Dubbelbokning hindras i stället av
+`UNIQUE(medlem_id, sasong)` och av att en betald avgift inte går att betala
+igen.
+
+**En påminnelse som inte gick fram räknas inte.** Annars tar påminnelserna
+slut mot en död adress utan att någon människa fått ett brev. Brevet till ett
+barn utan egen adress går till målsmannen.
+
+## Årshjulet läser registren innan det anklagar
+
+Föreningsåret är detsamma varje år, och ändå upptäcks hälften av det för
+sent: kallelsen som skulle ut tre veckor före årsmötet, liftbesiktningen före
+första driftdagen, LOK-rapporten senast den 25:e. Det står i stadgarna och i
+huvudet på den som suttit längst, och försvinner den dagen hen slutar.
+
+`MALL` i `server/api/arshjul.mjs` är sjutton punkter för ett alpint
+föreningsår. Den sås vid uppstart (`sakerstallArshjul()`) och inte i
+`server/fro.mjs` — driftdatabasen är inte tom och fröet körs aldrig där.
+
+**Verksamhetsåret bryts i juli**, som säsongen. `verksamhetsar()` och
+`forfallodag()` räknar om en punkts månad till ett datum i rätt kalenderår;
+juli ligger i årets första, juni i nästa. Utan det hamnar årsmötet i juni i
+ett annat år än budgeten som beslutades där, och hjulet blir en lista i
+stället för en cykel.
+
+**Härledningen är det som gör hjulet användbart.** `HARLEDNING` innehåller
+frågor systemet kan ställa till sin egen databas: finns en fastställd budget,
+är avgifterna debiterade, är årsmötet hållet och protokollet justerat. Utan
+den möter den som öppnar hjulet första gången nio röda rader för arbete som
+redan är gjort — och ett verktyg som anklagar en för det man utfört lär en
+att strunta i dess varningar.
+
+Varje härledning returnerar en **mening som säger vad som räknades**, inte
+bara att punkten är klar: "46 avgifter är debiterade för 2026/27". "Klar"
+utan belägg är ett påstående man inte kan granska. En härledning som faller
+fångas och tar aldrig hjulet med sig.
+
+En uttrycklig kvittering vinner alltid över härledningen — den som bockat av
+eller hoppat över har sagt något systemet inte kan veta.
+
+**En överhoppad punkt måste bära sitt skäl.** Klubben som inte har snökanoner
+ska slippa en evig röd rad, men skälet ska stå kvar så att nästa styrelse ser
+att det var ett beslut och inte en glömska. Mallens punkter *stängs av*
+i stället för att tas bort, så att den som slår på snöläggningen om tre år
+hittar punkten igen.
+
+**Varje punkt pekar på en sida.** En påminnelse utan väg vidare är bara en
+anklagelse.
+
+## Kompetensen i matrikeln är en behörighetsutdelning
+
+Fältet heter "Kompetens – vilka positioner medlemmen kan bemanna", men
+`BEHORIGHETER` hänger tre behörigheter på det: `fik` och `uthyrning` ger
+`kassa`, `uthyrning` och `liftkort`. Att kryssa i Fiket i matrikeln är alltså
+att dela ut kassan.
+
+Listan sparades rakt in som JSON utan att någon prövade vare sig nyckeln
+eller vem som satte den. `kravKompetens()` i `server/api/register.mjs` prövar
+nu båda:
+
+1. Att nyckeln är en riktig position. `["vadsomhelst"]` gick igenom förut, och
+   den dagen en ny behörighet får en kompetensnyckel är en oprövad sträng en
+   lucka.
+2. Att den som sätter kompetensen själv har det hen delar ut — samma regel
+   som `provaDelning()` i `tilltrade.mjs`. Annars går den spärren att runda
+   via matrikeln.
+
+I dag ger ingen kompetens mer än en backansvarig redan har, så punkt 2 ändrar
+ingenting för någon. Den finns för att nästa rad i `BEHORIGHETER` inte ska
+öppna en dörr som ingen letar efter.
+
+`GET /api/positioner` svarar med `ger: [{nyckel, namn}]` per position, och
+matrikeln visar det både på knappen och som en sammanfattning under. Den som
+trycker har ingen anledning att gissa följden — och en handling vars följd är
+osynlig är inte ett val.
