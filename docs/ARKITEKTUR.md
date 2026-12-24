@@ -1787,3 +1787,71 @@ passerar, och det finns inget nattjobb att glömma att köra.
 till kunden i luckan — så bara det som matchar `YYYY-MM-DD` räknas som ett
 datum. Kassan listar de försenade överst och i ett eget meddelande, luckan
 visar hur många dagar, och notissiffran räknar dem.
+
+## Att boka över ett nej
+
+Spärrarna i `bokaIn()` — krock med ett annat pass, och en anmäld
+otillgänglighet — stod båda med `&& !ansvarig`. Tanken var riktig: ett
+schema som vägrar går inte att lägga, och den backansvariga kan ha ringt.
+Men när villkoret bröts hände ingenting alls. Den som lade schemat såg
+inget, och den som anmält sig bortrest fick en bokning hon aldrig fick veta
+om. Simuleringen hittade det på dag 20: en ersättare sattes in mitt i
+någons bortovaro, och enda spåret var att invarianten "ingen är inbokad en
+dag hon sagt att hon inte kan" brast.
+
+`bokaIn()` returnerar numera `{ id, varningar }`, och
+`POST /api/bemanning/pass/:id/boka` lägger varningen i svaret. Rutnätet
+visar den i stället för "Bokad." — en varning väger tyngre än en
+bekräftelse.
+
+Det är samma mönster som på tre andra ställen i systemet: otillgängligheten
+som avbokar passen man stod på, det ja på en snöläggningsförfrågan som kom
+för sent, och reservdelshyllan nedan. Gör det som begärs, och säg vad som
+hände.
+
+## Hyllan får gå minus
+
+`POST /api/underhall/reservdelar/:id/uttag` kontrollerade aldrig saldot:
+ett uttag av fem när hyllan sade en gav −4 utan ett ord.
+
+Att vägra uttaget vore att ljuga — delen ligger i maskinen. Att klampa
+saldot till noll vore att dölja att någon tagit delar utan att skriva upp
+dem. Kvar blir att säga det rakt ut: uttaget går igenom, saldot blir
+negativt, och svaret bär en varning om att hyllan ska inventeras och inte
+bara beställas på. En inleverans — negativt antal — varnar aldrig, hur stor
+den än är.
+
+## Vad simuleringen täcker
+
+Simuleringen körde länge bara backens egen vardag. Tre moduler med riktiga
+pengar och riktiga åtaganden i sig låg utanför:
+
+- **Anläggningsunderhållet.** Årshjulet läses, det som förfallit planeras
+  in, arbetet utförs med drifttimmar och kostnad, reservdelar tas ut ur
+  hyllan, och en kritisk åtgärd prövas med flit mot spärren som kräver ett
+  skäl för att ställas in.
+- **Träningen.** Tränaren lägger säsongens fönster dag 1 och prickar av
+  varje tisdag och torsdag. Avprickningen görs två gånger med flit — det
+  får inte bli dubbla rader, för underlaget är pengar klubben får eller
+  inte får. Ett tillfälle ställs in ibland, och då kontrolleras att
+  stödunderlaget räknar bort det.
+- **Evenemangen.** Platser som tar slut, reservkö, avbokning som flyttar
+  upp, och en avgift som inte ska gå att betala två gånger.
+
+En fälla värd att nämna: `p.oppet` i simuleringen betyder att backen är
+öppen för allmänheten, och den står bara på lördag och söndag.
+Klubbträningen ligger tisdag och torsdag 17:30 — alltså precis de dagar då
+`oppet` är falskt. Första versionen av träningstråden inledde med
+`if (!p.oppet) return`, och då prickades inte ett enda av simuleringens
+hundra tillfällen av.
+
+## Insatsen som låg kvar
+
+Ett pass man redan var avprickad närvarande på kan avbokas i efterhand, när
+otillgängligheten läggs in. `POST /api/bemanning/otillganglighet` satte då
+bokningen till `avbokad` men lämnade insatsen kvar, för den rutten
+uppdaterar raden direkt i stället för att gå genom
+`PUT /api/bemanning/bokningar/:id` som rensar. Följden var att medlemmen
+fick tillgodoräknat ett pass hon inte gick — och kvoten är det som avgör
+vem som får frågan först nästa gång, både i rutnätet och i snöplaneringens
+kandidatordning. Simuleringen hittade det på dag 19.

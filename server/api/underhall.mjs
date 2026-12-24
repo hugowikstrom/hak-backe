@@ -1140,13 +1140,25 @@ export const rutter = [
         arende_id: heltal(kropp.arende_id),
         anteckning: txt(kropp.anteckning),
       });
+      const kvar = Math.round((r.lager - antal) * 100) / 100;
       uppdatera('reservdel', r.id, {
-        lager: Math.round((r.lager - antal) * 100) / 100,
+        lager: kvar,
         // Ett nytt inköpspris är den färskaste uppgiften vi har.
         pris_ore: antal < 0 && heltal(kropp.pris_ore) ? heltal(kropp.pris_ore) : undefined,
         pris_datum: antal < 0 && heltal(kropp.pris_ore) ? idag() : undefined,
       });
-      svar(res, 200, { reservdel: en('SELECT * FROM reservdel WHERE id=?', r.id) });
+      // Hyllan får gå minus, men inte tyst.
+      //
+      // Att vägra uttaget vore att ljuga: delen är tagen, den ligger i
+      // maskinen. Att klampa saldot till noll vore att dölja att någon
+      // tagit delar utan att skriva upp dem. Kvar blir att säga det rakt
+      // ut, så att den som läser hyllan vet att den ska inventeras och
+      // inte bara beställas på.
+      const varning = kvar < 0 && antal > 0
+        ? `Hyllan säger nu ${kvar} ${r.enhet || 'st'} ${r.namn}. `
+          + 'Antingen har delar tagits utan att skrivas upp, eller så är saldot fel – inventera.'
+        : null;
+      svar(res, 200, { reservdel: en('SELECT * FROM reservdel WHERE id=?', r.id), varning });
     });
   }),
 

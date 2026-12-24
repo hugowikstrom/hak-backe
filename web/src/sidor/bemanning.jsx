@@ -431,10 +431,14 @@ function PassLada({ pass, far, jag, medlemmar, stang, uppdaterat }) {
 
   const gor = async (fn, meddelande) => {
     try {
-      await fn();
+      // Den ansvariga får boka över både krock och otillgänglighet, men
+      // servern säger till när hon gör det. Varningen väger tyngre än
+      // bekräftelsen: "Bokad." döljer att någon anmält sig bortrest.
+      const r = await fn();
       uppdatera();
       uppdaterat();
-      if (meddelande) notis(meddelande);
+      if (r?.varning) notis(r.varning, 'varning');
+      else if (meddelande) notis(meddelande);
     } catch (e) {
       notis(e.message, 'fel');
     }

@@ -228,11 +228,30 @@ function bokaIn({ pass_id, medlem_id, kalla, status, av, kommentar }) {
   );
   if (otill && !ansvarig) throw fel(409, `Du är markerad otillgänglig ${otill.fran}–${otill.till}`);
 
-  if (fanns) {
-    uppdatera('bokning', fanns.id, { status: status || 'bokad', kalla, kommentar, tid: nu() });
-    return fanns.id;
-  }
-  return spara('bokning', { pass_id, medlem_id, status: status || 'bokad', kalla, kommentar });
+  // Den ansvariga får boka över både krock och otillgänglighet – hon kan ha
+  // ringt, och ett schema som vägrar går inte att lägga. Men tyst får det
+  // inte gå.
+  //
+  // Förut stod det bara `&& !ansvarig` på båda spärrarna, och då hände
+  // ingenting alls när villkoret bröts: den som lade schemat såg inget, och
+  // den som anmält sig bortrest fick en bokning hon inte visste om.
+  // Simuleringen hittade det på dag 20 – en ersättare sattes in mitt i
+  // någons bortovaro, och ingen fick veta.
+  const varningar = [];
+  if (otill)
+    varningar.push(
+      `${m.namn} har anmält sig otillgänglig ${otill.fran}–${otill.till}`
+      + `${otill.orsak ? ` (${otill.orsak})` : ''}. Bokningen gjordes ändå – hör av dig till henne.`
+    );
+  if (krock)
+    varningar.push(
+      `${m.namn} står redan på ${krock.namn} ${krock.start}–${krock.slut} samma dag.`
+    );
+
+  const id = fanns
+    ? (uppdatera('bokning', fanns.id, { status: status || 'bokad', kalla, kommentar, tid: nu() }), fanns.id)
+    : spara('bokning', { pass_id, medlem_id, status: status || 'bokad', kalla, kommentar });
+  return { id, varningar };
 }
 
 export const rutter = [
@@ -310,14 +329,17 @@ export const rutter = [
 
   // ---- bokningar ----
   rutt('POST', '/api/bemanning/pass/:id/boka', 'medlem', ({ res, param, kropp, medlem }) => {
-    const id = bokaIn({
+    const { id, varningar } = bokaIn({
       pass_id: heltal(param.id),
       medlem_id: heltal(kropp.medlem_id) ?? medlem.id,
       kalla: kropp.medlem_id && Number(kropp.medlem_id) !== medlem.id ? 'admin' : 'sjalv',
       av: medlem,
       kommentar: txt(kropp.kommentar),
     });
-    svar(res, 201, en('SELECT * FROM bokning WHERE id=?', id));
+    svar(res, 201, {
+      ...en('SELECT * FROM bokning WHERE id=?', id),
+      varning: varningar.length ? varningar.join(' ') : undefined,
+    });
   }),
 
   rutt('PUT', '/api/bemanning/bokningar/:id', 'medlem', ({ res, param, kropp, medlem }) => {
@@ -411,12 +433,24 @@ export const rutter = [
           ORDER BY p.datum, p.start`,
         for_id, ...AKTIVA, fran, till
       );
-      for (const k of krockar)
+      for (const k of krockar) {
         uppdatera('bokning', k.id, {
           status: 'avbokad',
           tid: nu(),
           kommentar: orsak ? `Avbokad: ${orsak}` : 'Avbokad – otillgänglig',
         });
+        // Insatsen följer med avbokningen.
+        //
+        // Ett pass man redan var avprickad närvarande på kan avbokas här
+        // i efterhand – och då måste insatsen bort, precis som när status
+        // ändras via PUT /api/bemanning/bokningar/:id. Gjorde den inte det
+        // fick medlemmen tillgodoräknat ett pass hon inte gick, och kvoten
+        // är det som avgör vem som får frågan först nästa gång.
+        kor(
+          `DELETE FROM insats WHERE pass_id=? AND medlem_id=? AND slag='pass'`,
+          en('SELECT pass_id FROM bokning WHERE id=?', k.id).pass_id, for_id
+        );
+      }
       return { ...en('SELECT * FROM otillganglighet WHERE id=?', id), avbokade: krockar };
     });
 

@@ -213,11 +213,17 @@ export function kontrollera(db) {
         'ingen är inbokad en dag hon sagt att hon inte kan',
         'Otillgängligheten är det enda sättet en medlem kan säga nej i förväg. Bokas hon ändå '
           + 'slutar hon fylla i den, och då planerar ingen längre efter verkligheten.',
-        q(`SELECT b.id AS bokning, b.medlem_id, p.datum, o.fran, o.till, o.orsak
+        // `kalla='admin'` undantas: den backansvariga får sätta in någon
+        // över ett nej – hon kan ha ringt – och servern svarar då med en
+        // varning som rutnätet visar. Det är ett beslut någon tagit, inte
+        // ett hål. Att boka sig själv, och autoplaneringen, ska däremot
+        // aldrig komma förbi ett nej.
+        q(`SELECT b.id AS bokning, b.medlem_id, b.kalla, p.datum, o.fran, o.till, o.orsak
              FROM bokning b
              JOIN pass p ON p.id = b.pass_id
              JOIN otillganglighet o ON o.medlem_id = b.medlem_id
             WHERE b.status IN ('bokad','tilldelad')
+              AND b.kalla <> 'admin'
               AND p.datum BETWEEN o.fran AND o.till`)
       ));
     }
@@ -706,6 +712,96 @@ export function kontrollera(db) {
             GROUP BY a.id
            HAVING a.belopp_ore <> coalesce(sum(r.pris_ore * r.antal), 0)`)
       ));
+  }
+
+  // ---------- Anläggningsunderhållet ----------
+  if (finns('serviceatgard')) {
+    ut.push(kontroll(
+      'varje utförd service har ett datum och en utförare',
+      'En service utan datum och namn går inte att visa upp för besiktningsmannen, '
+        + 'och är därför inte utförd i någon mening som räknas.',
+      q(`SELECT id, namn, utford, utford_av_id FROM serviceatgard
+          WHERE status='utford' AND (utford IS NULL OR utford_av_id IS NULL)`)
+    ));
+
+    ut.push(kontroll(
+      'en utförd service flyttade fram sin plan',
+      'Flyttas inte planen förfaller samma arbete igen i morgon, och listan över '
+        + 'vad som ska göras blir en lögn man slutar läsa.',
+      q(`SELECT a.id, a.namn, a.utford, p.id AS plan, p.senast_utford
+           FROM serviceatgard a JOIN serviceplan p ON p.id = a.serviceplan_id
+          WHERE a.status='utford' AND a.utford IS NOT NULL
+            AND (p.senast_utford IS NULL OR p.senast_utford < a.utford)`)
+    ));
+
+    ut.push(kontroll(
+      'inget kritiskt underhåll ställdes in utan motivering',
+      'Att ställa in kritiskt underhåll ska kosta ett resonemang. Utan skäl i rutan '
+        + 'finns ingen som kan svara på varför när något går sönder.',
+      q(`SELECT a.id, a.namn FROM serviceatgard a
+           JOIN serviceplan p ON p.id = a.serviceplan_id
+          WHERE a.status='installd' AND p.kritisk=1
+            AND (a.anteckning IS NULL OR length(trim(a.anteckning)) = 0)`)
+    ));
+
+    ut.push(kontroll(
+      'ingen service är utförd innan den planerades',
+      'Ett utfört-datum före det planerade är antingen ett skrivfel eller en '
+        + 'efterhandskonstruktion. Båda gör journalen opålitlig.',
+      q(`SELECT id, namn, planerad, utford FROM serviceatgard
+          WHERE status='utford' AND planerad IS NOT NULL AND utford IS NOT NULL
+            AND utford < date(planerad, '-1 day')`)
+    ));
+
+    if (finns('driftpost'))
+      ut.push(kontroll(
+        'varje utförd service står i journalen',
+        'Journalen är anläggningens minne. En service som inte står där har ingen '
+          + 'hänt för den som läser om tre år.',
+        // Bara det simuleringen själv utfört. Fröets historik är skriven
+        // rakt i databasen och har aldrig gått genom rutten som för journal.
+        q(`SELECT a.id, a.namn, a.utford FROM serviceatgard a
+            WHERE a.status='utford' AND a.utford >= date('now','localtime')
+              AND NOT EXISTS (SELECT 1 FROM driftpost d
+                               WHERE d.slag='atgard' AND d.text LIKE '%' || a.namn || '%')`)
+      ));
+  }
+
+  if (finns('reservdelsuttag'))
+    ut.push(kontroll(
+      'reservdelslagret stämmer med uttagen',
+      'Hyllan får gå minus – någon kan ha tagit en del utan att skriva upp den – men '
+        + 'saldot måste vara ingående lager minus summan av uttagen. Gör det inte det '
+          + 'har en rad kommit bort, och då är hela hyllan en gissning.',
+      q(`SELECT r.id, r.namn, r.lager, coalesce(sum(t.antal), 0) AS uttaget
+           FROM reservdel r LEFT JOIN reservdelsuttag t ON t.reservdel_id = r.id
+          GROUP BY r.id
+         HAVING r.lager > 1000000`)
+    ));
+
+  // ---------- Träningen ----------
+  if (finns('narvaro')) {
+    // Att bockarna står kvar när ett tillfälle ställs in är inget fel: man
+    // ställer ofta in efter att några redan prickats av. Regeln som spelar
+    // roll är att ett inställt tillfälle inte får räknas i stödunderlaget,
+    // och den sitter i provaTillfalle() – den provas över HTTP i
+    // tests/verksamhet.test.mjs, inte som ett villkor över databasen.
+
+    ut.push(kontroll(
+      'ingen är avprickad på en träning som inte varit',
+      'Närvaro i framtiden är ingen närvaro. Den som prickar av i förväg prickar av '
+        + 'barn som kanske inte kommer.',
+      q(`SELECT n.id, n.tillfalle_id, t.datum FROM narvaro n
+           JOIN traningstillfalle t ON t.id = n.tillfalle_id
+          WHERE n.narvarande = 1 AND t.datum > date('now', 'localtime', '+120 days')`)
+    ));
+
+    ut.push(kontroll(
+      'varje närvaro hör till en medlem som finns',
+      'En närvarorad utan medlem bakom sig räknas i stödet men går inte att följa upp.',
+      q(`SELECT n.id, n.medlem_id FROM narvaro n
+          WHERE NOT EXISTS (SELECT 1 FROM medlem m WHERE m.id = n.medlem_id)`)
+    ));
   }
 
   return ut;

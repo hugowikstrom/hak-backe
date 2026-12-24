@@ -581,3 +581,36 @@ test('en stor fil går igenom, en orimlig gör det inte', async () => {
   });
   assert.equal(fel.status, 415);
 });
+
+test('hyllan får gå minus, men inte tyst', async () => {
+  // Uttagsrutten kontrollerade aldrig saldot: ett uttag av fem när hyllan
+  // sade en gav −4 utan ett ord. Att vägra uttaget vore att ljuga – delen
+  // ligger i maskinen – och att klampa till noll vore att dölja att någon
+  // tagit delar utan att skriva upp dem. Kvar blir att säga det rakt ut.
+  await loggaIn('jonas');
+  const r = await ok('POST', '/api/underhall/reservdelar', {
+    namn: 'Kilrem B-57', artikelnummer: 'KR-57', enhet: 'st',
+    pris_ore: 18000, lager: 1, minlager: 1,
+  });
+  const id = r.reservdel.id;
+
+  // Ett uttag inom saldot säger ingenting.
+  const inom = await ok('POST', `/api/underhall/reservdelar/${id}/uttag`, { antal: 1 });
+  assert.equal(inom.varning, null, 'ingen varning när hyllan räcker');
+  assert.equal(inom.reservdel.lager, 0);
+
+  // Ett uttag under noll gör det.
+  const under = await ok('POST', `/api/underhall/reservdelar/${id}/uttag`, { antal: 2 });
+  assert.equal(under.reservdel.lager, -2, 'uttaget går igenom – delarna är tagna');
+  assert.match(under.varning, /-2 st Kilrem B-57/);
+  assert.match(under.varning, /inventera/);
+
+  // Och delen ska beställas.
+  const lista = await ok('GET', '/api/underhall/reservdelar');
+  assert.equal(lista.reservdelar.find((d) => d.id === id).bestall, true);
+
+  // En inleverans är inget att varna för, hur stor den än är.
+  const fyllt = await ok('POST', `/api/underhall/reservdelar/${id}/uttag`, { antal: -10 });
+  assert.equal(fyllt.varning, null);
+  assert.equal(fyllt.reservdel.lager, 8);
+});

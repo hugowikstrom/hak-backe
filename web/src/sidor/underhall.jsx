@@ -1345,11 +1345,15 @@ function Uttag({ del, klar }) {
 
   const skicka = async (tecken) => {
     try {
-      await api.skapa(`/api/underhall/reservdelar/${del.id}/uttag`, {
+      const r = await api.skapa(`/api/underhall/reservdelar/${del.id}/uttag`, {
         antal: tecken * Number(antal || 0),
         pris_ore: pris ? Math.round(Number(pris) * 100) : null,
       });
-      notis(tecken > 0 ? 'Uttaget är bokfört' : 'Inleveransen är bokförd', 'ok');
+      // Hyllan får gå minus, men inte tyst: servern säger till när saldot
+      // hamnar under noll, för då är det inventering och inte beställning
+      // som behövs.
+      if (r?.varning) notis(r.varning, 'varning');
+      else notis(tecken > 0 ? 'Uttaget är bokfört' : 'Inleveransen är bokförd', 'ok');
       klar();
     } catch (e) {
       notis(e.message, 'fel');

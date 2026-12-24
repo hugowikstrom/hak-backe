@@ -735,3 +735,42 @@ test('utrustning som inte kommit tillbaka räknas som försenad', async () => {
   const efter = await ok('GET', '/api/uthyrning/kassa');
   assert.ok(!efter.forsenade.some((a) => a.nummer === avtal.nummer));
 });
+
+test('en inställd träning räknas inte som sammankomst mot kommunen', async () => {
+  // Aktivitetsstöd på en träning som aldrig hölls är pengar klubben ska
+  // betala tillbaka. Bockarna får stå kvar – man ställer ofta in efter att
+  // några redan prickats av – men underlaget ska räkna bort tillfället.
+  const dagens = new Date().toLocaleDateString('sv-SE');
+  await loggaIn('tranare');
+  const grupp = db.en('SELECT id FROM traningsgrupp LIMIT 1');
+
+  // Gruppens medlemmar fylls i automatiskt som obockade; tränaren prickar av.
+  const t = await ok('POST', '/api/traning/tillfallen', {
+    grupp_id: grupp.id, datum: dagens, start: '17:30', slut: '19:00',
+    rubrik: 'Provträning',
+  });
+  assert.ok(t.deltagare.length >= 3, 'gruppen fylldes i');
+  await ok('PUT', `/api/traning/tillfallen/${t.id}/narvaro`, {
+    narvaro: t.deltagare.map((dl) => ({ medlem_id: dl.medlem_id, roll: dl.roll, narvarande: true })),
+  });
+
+  const fore = await ok('GET', `/api/traning/stod?fran=${dagens}&till=${dagens}`);
+  const raden = fore.tillfallen.find((x) => x.id === t.id);
+  assert.ok(raden, 'tillfället kom med i underlaget');
+  assert.equal(raden.godkand, true, `en hållen träning ska vara godkänd: ${raden.brister}`);
+
+  await ok('PUT', `/api/traning/tillfallen/${t.id}`, { installt: true });
+
+  const efter = await ok('GET', `/api/traning/stod?fran=${dagens}&till=${dagens}`);
+  const nu = efter.tillfallen.find((x) => x.id === t.id);
+  assert.equal(nu.godkand, false, 'inställt är inte godkänt');
+  assert.ok(nu.brister.some((b) => /inställ/i.test(b)), `bristen ska säga varför: ${nu.brister}`);
+  assert.equal(efter.sammankomster, fore.sammankomster - 1, 'och sammankomsterna blir en färre');
+
+  // Bockarna står kvar – det är underlaget som räknar bort, inte listan.
+  const kvar = db.en('SELECT count(*) AS n FROM narvaro WHERE tillfalle_id=? AND narvarande=1', t.id);
+  assert.ok(kvar.n > 0, 'närvarolistan rensas inte');
+
+  db.kor('DELETE FROM narvaro WHERE tillfalle_id=?', t.id);
+  db.kor('DELETE FROM traningstillfalle WHERE id=?', t.id);
+});

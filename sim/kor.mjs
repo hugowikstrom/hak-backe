@@ -39,6 +39,10 @@ const FOLK = {
   // Ordföranden läser årshjulet: det är hennes bord att se att
   // föreningsåret rullar, och utan henne provades hjulet aldrig.
   ordforande: 'ordförande',
+  // Tränaren. Träningen är det klubben finns för, och den enda modulen där
+  // samma person förekommer vecka efter vecka – ändå loggade ingen tränare
+  // in i simuleringen förrän nu.
+  tranare: 'tränare',
 };
 
 async function main() {
@@ -181,6 +185,9 @@ async function enDag(v, d) {
   await kassoren(v, d, idag);
   await avgifterna(v, d, idag);
   await arshjulet(v, d);
+  await underhallet(v, d, idag, p);
+  await traningen(v, d, idag, p);
+  await evenemangen(v, d, idag, p);
 }
 
 // ---------------------------------------------------------------------------
@@ -1124,6 +1131,374 @@ async function uthyrningen(v, d, idag, p) {
       const ute = (kassa.data.ute || []).filter((a) => a.status === 'ute');
       if (ute.length > 12)
         v.notera('uthyrning: mycket ute', `${ute.length} avtal är ute samtidigt`, { antal: ute.length });
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Anläggningsunderhållet
+// ---------------------------------------------------------------------------
+
+/**
+ * Jonas sköter maskinerna.
+ *
+ * Förebyggande underhåll är det som avgör om liften går i februari, och det
+ * enda i hela plattformen där en försutten vecka kostar en hel säsong. Här
+ * körs hela varvet: årshjulet läses, det som förfallit planeras in, arbetet
+ * utförs med drifttimmar och kostnad, reservdelar tas ut ur hyllan, och
+ * en kritisk åtgärd prövas mot spärren som kräver ett skäl för att ställas in.
+ *
+ * Tre regler prövas med flit:
+ *
+ *   1. En utförd åtgärd ska flytta fram planen – annars förfaller den igen
+ *      i morgon och listan blir en lögn.
+ *   2. Kritiskt underhåll ska inte gå att ställa in utan motivering.
+ *   3. Ett uttag ur reservdelshyllan ska sänka saldot, inte bara logga.
+ */
+async function underhallet(v, d, idag, p) {
+  v.somm('jonas');
+
+  // Varje måndag: vad förfaller den närmaste tiden?
+  if (d % 7 === 1) {
+    const hjul = await v.gor('GET', '/api/underhall/arshjul', undefined, { fårMisslyckas: true });
+    if (hjul.ok) {
+      // Svaret bär både `hjul` (månader med poster under sig) och `poster`,
+      // den platta listan. Den platta räcker för att se eftersläpningen.
+      const forfallna = (hjul.data.poster || []).filter((x) => x.datum && x.datum <= idag);
+      if (forfallna.length > 8)
+        v.notera('underhåll: eftersläpning',
+          `${forfallna.length} planer har passerat sitt datum`, { antal: forfallna.length });
+    }
+  }
+
+  // Det som förfallit planeras in som en åtgärd.
+  if (d % 3 === 0) {
+    const planer = await v.gor('GET', '/api/underhall/planer', undefined, { fårMisslyckas: true });
+    // `nasta` är en datumsträng; `forfall` är objektet bakom den.
+    const forfallna = (planer.data?.planer || [])
+      .filter((pl) => pl.status === 'godkand' && pl.nasta && pl.nasta <= dag(d + 7));
+    for (const pl of forfallna.slice(0, 2)) {
+      const finns = v.db.prepare(
+        "SELECT id FROM serviceatgard WHERE serviceplan_id=? AND status IN ('planerad','pagar')").get(pl.id);
+      if (finns) continue;
+      await v.gor('POST', '/api/underhall/atgarder', {
+        serviceplan_id: pl.id,
+        planerad: pl.nasta < idag ? idag : pl.nasta,
+      }, { fårMisslyckas: true });
+    }
+  }
+
+  // Och det som är planerat utförs – eller ställs in.
+  const attGora = v.db.prepare(
+    `SELECT a.id, a.serviceplan_id, a.utrustning_id, a.namn, p2.kritisk, p2.intervalltyp
+       FROM serviceatgard a LEFT JOIN serviceplan p2 ON p2.id=a.serviceplan_id
+      WHERE a.status='planerad' AND a.planerad <= ? ORDER BY a.planerad LIMIT 2`).all(idag);
+
+  for (const a of attGora) {
+    // En kritisk åtgärd ställs aldrig in utan skäl – men simuleringen
+    // prövar med flit att göra det, för spärren är hela poängen.
+    if (a.kritisk && ibland(0.15)) {
+      const utan = await v.gor('POST', `/api/underhall/atgarder/${a.id}/installd`, {},
+        { fårMisslyckas: true });
+      if (utan.ok)
+        v.notera('underhåll: kritiskt inställt utan skäl',
+          `${a.namn} ställdes in utan motivering`, utan.data);
+      continue;
+    }
+    if (!a.kritisk && ibland(0.1)) {
+      await v.gor('POST', `/api/underhall/atgarder/${a.id}/installd`,
+        { anteckning: 'Skjuts till vårservicen' }, { fårMisslyckas: true });
+      continue;
+    }
+
+    // Drifttimmarna räknas upp: det är de som styr nästa förfall för de
+    // planer som mäts i drifttimmar, och utan påfyllning förfaller de aldrig.
+    const u = a.utrustning_id
+      ? v.db.prepare('SELECT drifttimmar FROM utrustning WHERE id=?').get(a.utrustning_id)
+      : null;
+    const timmar = u ? Math.round(((u.drifttimmar || 0) + 20 + slump() * 60) * 10) / 10 : undefined;
+
+    const fore = a.serviceplan_id
+      ? v.db.prepare('SELECT senast_utford FROM serviceplan WHERE id=?').get(a.serviceplan_id)
+      : null;
+
+    const gjort = await v.gor('POST', `/api/underhall/atgarder/${a.id}/utford`, {
+      utford: idag,
+      arbetstimmar: Math.round((0.5 + slump() * 4) * 10) / 10,
+      kostnad_ore: Math.floor(slump() * 400000),
+      drifttimmar: timmar,
+      anteckning: valj(['Allt rent', 'Bytte filter', 'Smörjde lager', 'Justerade remmen']),
+    }, { fårMisslyckas: true });
+
+    if (gjort.ok && a.serviceplan_id) {
+      const efter = v.db.prepare('SELECT senast_utford FROM serviceplan WHERE id=?').get(a.serviceplan_id);
+      if (efter.senast_utford === fore?.senast_utford)
+        v.notera('underhåll: planen flyttades inte fram',
+          `${a.namn} utfördes men planen står kvar på ${efter.senast_utford}`,
+          { plan: a.serviceplan_id, fore: fore?.senast_utford, efter: efter.senast_utford });
+    }
+
+    // En utförd åtgärd ska inte gå att utföra igen.
+    const igen = await v.gor('POST', `/api/underhall/atgarder/${a.id}/utford`, { utford: idag },
+      { fårMisslyckas: true });
+    if (igen.ok)
+      v.notera('underhåll: dubbelt utförd',
+        `${a.namn} gick att rapportera utförd två gånger`, igen.data);
+  }
+
+  // Reservdelshyllan: ett uttag ska sänka saldot.
+  if (ibland(0.25)) {
+    const delar = await v.gor('GET', '/api/underhall/reservdelar', undefined, { fårMisslyckas: true });
+    // Saldokolumnen heter `lager`. `antal` är uttagets storlek, inte hyllans.
+    const med = (delar.data?.reservdelar || []).filter((r) => (r.lager ?? 0) > 0);
+    if (med.length) {
+      const r = valj(med);
+      const ut = await v.gor('POST', `/api/underhall/reservdelar/${r.id}/uttag`,
+        { antal: 1, anteckning: 'Till service' }, { fårMisslyckas: true });
+      if (ut.ok) {
+        const efter = v.db.prepare('SELECT lager FROM reservdel WHERE id=?').get(r.id);
+        if (efter && efter.lager >= r.lager)
+          v.notera('underhåll: uttaget sänkte inte saldot',
+            `${r.namn}: ${r.lager} före, ${efter.lager} efter`, { fore: r.lager, efter: efter.lager });
+      }
+    }
+  }
+
+  // Högbelastning: service ska inte planeras mitt i sportlovet. Perioden
+  // läggs en gång, och sedan läses samordningen för att se att den hörsammas.
+  if (d === 5) {
+    await v.gor('POST', '/api/underhall/perioder', {
+      namn: 'Sportlovet', fran: dag(40), till: dag(48),
+      anteckning: 'Full drift, inget planerat underhåll',
+    }, { fårMisslyckas: true });
+  }
+
+  // Kostnaderna ska gå att läsa – de är underlaget för nästa års budget.
+  if (d % 14 === 0)
+    await v.gor('GET', '/api/underhall/kostnader', undefined, { fårMisslyckas: true });
+}
+
+// ---------------------------------------------------------------------------
+// Träningen
+// ---------------------------------------------------------------------------
+
+/**
+ * Tränaren och barnen.
+ *
+ * Träningen är det klubben finns för, och den enda modulen där samma person
+ * förekommer vecka efter vecka. Närvaron är dessutom underlaget för
+ * kommunens aktivitetsstöd, så en närvaro som inte räknas är pengar klubben
+ * inte får.
+ *
+ * Två regler prövas:
+ *
+ *   1. Närvaron på ett tillfälle ska gå att ändra utan att dubbleras.
+ *   2. Stödunderlaget ska räkna samma närvaro som tillfället visar.
+ */
+async function traningen(v, d, idag, p) {
+  v.somm('tranare');
+
+  // Säsongens träningsfönster läggs ut dag 1 och gäller tre månader fram.
+  // Fröets tillfällen ligger alla bakåt i tiden, så utan det här steget
+  // fanns det ingenting att pricka av någon dag i simuleringen.
+  if (d === 1) {
+    for (const grupp of [2, 3, 4, 5]) {
+      await v.gor('POST', '/api/traning/tillfallen/serie', {
+        grupp_id: grupp,
+        fran: dag(1), till: dag(90),
+        veckodagar: [1, 3],
+        start: '17:30', slut: '19:00',
+        plats: 'Vårdkasbacken',
+      }, { fårMisslyckas: true });
+    }
+    return;
+  }
+
+  // Träningen går på vardagskvällar, inte på helgen.
+  //
+  // `p.oppet` betyder att backen är öppen för allmänheten, och den står
+  // bara på lördag och söndag. Klubbträningen ligger tisdag och torsdag
+  // 17:30 med liften igång för medlemmarna – alltså precis de dagar då
+  // `oppet` är falskt. Första versionen stod `if (!p.oppet) return` här,
+  // och då prickades inte ett enda av simuleringens hundra tillfällen av.
+
+  // Rutten svarar med en naken array, inte ett objekt.
+  const lista = await v.gor('GET', `/api/traning/tillfallen?fran=${idag}&till=${idag}`,
+    undefined, { fårMisslyckas: true });
+  const dagens = Array.isArray(lista.data) ? lista.data : [];
+  if (!dagens.length) return;
+
+  // Alla gruppers tillfällen prickas av, inte två av fyra. Aktivitetsstödet
+  // räknar per grupp, och en grupp som aldrig prickas av syns inte i det.
+  for (const t of dagens) {
+    const ett = await v.gor('GET', `/api/traning/tillfallen/${t.id}`, undefined, { fårMisslyckas: true });
+    // Gruppens medlemmar är redan förifyllda som obockade när tillfället
+    // skapades – tränaren ska bara pricka av.
+    const forifyllda = ett.data?.deltagare || [];
+    if (!forifyllda.length) {
+      v.notera('träning: ingen att pricka av',
+        `tillfälle ${t.id} (${t.grupp || 'utan grupp'}) har inga förifyllda deltagare`, ett.data);
+      continue;
+    }
+
+    // Ungefär fyra av fem kommer. Resten är sjuka eller har prov.
+    const narvaro = forifyllda.map((m) => ({
+      medlem_id: m.medlem_id,
+      roll: m.roll,
+      narvarande: ibland(0.8),
+    }));
+    const satt = await v.gor('PUT', `/api/traning/tillfallen/${t.id}/narvaro`, { narvaro },
+      { fårMisslyckas: true });
+    if (!satt.ok) continue;
+
+    const bockade = narvaro.filter((n) => n.narvarande).length;
+    const visade = (satt.data.deltagare || []).filter((x) => x.narvarande).length;
+    if (visade !== bockade)
+      v.notera('träning: avprickningen tog inte',
+        `${bockade} bockades, ${visade} kom tillbaka`, { bockade, visade });
+
+    // Tränaren råkar spara två gånger. Då får det inte bli dubbla rader –
+    // underlaget till aktivitetsstödet är pengar klubben får eller inte får.
+    await v.gor('PUT', `/api/traning/tillfallen/${t.id}/narvaro`, { narvaro },
+      { fårMisslyckas: true });
+    const dubbla = v.db.prepare(
+      'SELECT medlem_id, count(*) n FROM narvaro WHERE tillfalle_id=? GROUP BY medlem_id HAVING n > 1'
+    ).all(t.id);
+    if (dubbla.length)
+      v.notera('träning: dubbel närvaro',
+        `tillfälle ${t.id} har ${dubbla.length} medlemmar med flera närvarorader`, dubbla.slice(0, 3));
+  }
+
+  // Ett tillfälle ställs in ibland – snöstorm eller sportlov. Bockarna står
+  // ofta kvar, och det är i sin ordning: det är stödunderlaget som ska
+  // räkna bort tillfället, inte närvarolistan som ska rensas.
+  if (ibland(0.12) && dagens.length) {
+    const t = valj(dagens);
+    const installt = await v.gor('PUT', `/api/traning/tillfallen/${t.id}`,
+      { installt: true, anteckning: 'Inställt: för hård vind i backen' }, { fårMisslyckas: true });
+    if (installt.ok) {
+      v.somm('kassor');
+      const stod = await v.gor('GET', `/api/traning/stod?fran=${t.datum}&till=${t.datum}`,
+        undefined, { fårMisslyckas: true });
+      const rad = (stod.data?.tillfallen || []).find((x) => x.id === t.id);
+      if (rad?.godkand)
+        v.notera('träning: inställt men godkänt',
+          `tillfälle ${t.id} är inställt men räknas som sammankomst mot kommunen`, rad);
+      v.somm('tranare');
+    }
+  }
+
+  // Aktivitetsstödet läses en gång i månaden: underlaget ska inte räkna
+  // fler närvarande än som faktiskt prickats av.
+  if (d % 30 === 7) {
+    v.somm('kassor');
+    const stod = await v.gor('GET', '/api/traning/stod', undefined, { fårMisslyckas: true });
+    if (stod.ok) {
+      const raknat = v.db.prepare('SELECT count(*) n FROM narvaro WHERE narvarande=1').get().n;
+      const rader = stod.data.rader || stod.data.sammanstallning || stod.data.grupper || [];
+      const iStodet = rader.reduce((a, r) => a + (r.narvaro ?? r.deltagare ?? r.antal ?? 0), 0);
+      if (iStodet > raknat)
+        v.notera('träning: stödet räknar fler än som var där',
+          `${iStodet} i underlaget mot ${raknat} avprickade`, { iStodet, raknat });
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Evenemangen
+// ---------------------------------------------------------------------------
+
+/**
+ * Klubbmästerskapet, bussen till Åre och knytkalaset.
+ *
+ * Evenemang är det enda stället där anmälan, platsbegränsning, reservkö och
+ * en avgift möts i samma flöde. Tre regler prövas:
+ *
+ *   1. Platserna ska ta slut. Den som anmäler sig efter att de gjort det
+ *      ska bli reserv, inte anmäld.
+ *   2. En avbokning ska flytta upp första reserven – annars åker bussen
+ *      halvtom medan folk står i kö.
+ *   3. En betald avgift ska inte gå att betala igen.
+ */
+async function evenemangen(v, d, idag, p) {
+  // Ett evenemang per tre veckor, med fler anmälda än platser.
+  if (d % 21 === 2) {
+    v.somm('annika');
+    const skapat = await v.gor('POST', '/api/evenemang', {
+      slag: valj(['tavling', 'aktivitet', 'lager']),
+      namn: valj(['Klubbmästerskapet', 'Bussen till Åre', 'Knytkalas i stugan']),
+      plats: 'Vårdkasbacken',
+      start: `${dag(d + 14)} 10:00`,
+      sista_anmalan: dag(d + 10),
+      avgift_ore: valj([0, 15000, 25000]),
+      platser: 6,
+      beskrivning: 'Anmälan via Backis.',
+    }, { fårMisslyckas: true });
+    if (!skapat.ok) v.notera('evenemang: gick inte att lägga upp', skapat.data?.fel ?? '', skapat.data);
+    return;
+  }
+
+  const oppna = v.db.prepare(
+    "SELECT id, namn, platser, avgift_ore FROM evenemang WHERE status='oppet' AND start >= ? ORDER BY id DESC LIMIT 1"
+  ).all(idag)[0];
+  if (!oppna) return;
+
+  // Folk anmäler sig under veckorna före.
+  if (ibland(0.6)) {
+    const vem = valj(['medlem', 'sara', 'ingrid', 'johan', 'tobias', 'emma', 'helena', 'mikael', 'per']);
+    v.somm(vem);
+    const anmalan = await v.gor('POST', `/api/evenemang/${oppna.id}/anmalan`, {},
+      { fårMisslyckas: true });
+
+    if (anmalan.ok && oppna.platser != null) {
+      // Platserna ska ta slut. Den som kommer efteråt ska bli reserv.
+      const anmalda = v.db.prepare(
+        "SELECT count(*) n FROM evenemangsanmalan WHERE evenemang_id=? AND status='anmald'").get(oppna.id).n;
+      if (anmalda > oppna.platser)
+        v.notera('evenemang: fler anmälda än platser',
+          `${oppna.namn}: ${anmalda} anmälda på ${oppna.platser} platser`,
+          { evenemang: oppna.id, anmalda, platser: oppna.platser });
+    }
+
+    // Avgiften betalas med plånboken, och ska inte gå att betala två gånger.
+    if (anmalan.ok && oppna.avgift_ore) {
+      const min = v.db.prepare(
+        `SELECT a.id FROM evenemangsanmalan a JOIN medlem m ON m.id=a.medlem_id
+          WHERE a.evenemang_id=? AND m.anvandarnamn=? AND a.betald_tid IS NULL`).get(oppna.id, vem);
+      if (min) {
+        const betalt = await v.gor('POST', `/api/evenemang/${oppna.id}/anmalan/${min.id}/betald`,
+          { betalsatt: 'planbok' }, { fårMisslyckas: true });
+        if (betalt.ok) {
+          const igen = await v.gor('POST', `/api/evenemang/${oppna.id}/anmalan/${min.id}/betald`,
+            { betalsatt: 'planbok' }, { fårMisslyckas: true });
+          if (igen.ok)
+            v.notera('evenemang: dubbelbetalning',
+              `${oppna.namn} gick att betala två gånger för samma anmälan`, igen.data);
+        }
+      }
+    }
+  }
+
+  // Och någon hoppar av. Då ska första reserven flyttas upp.
+  if (ibland(0.15)) {
+    const reserv = v.db.prepare(
+      "SELECT count(*) n FROM evenemangsanmalan WHERE evenemang_id=? AND status='reserv'").get(oppna.id).n;
+    const rad = v.db.prepare(
+      `SELECT a.id, m.anvandarnamn FROM evenemangsanmalan a JOIN medlem m ON m.id=a.medlem_id
+        WHERE a.evenemang_id=? AND a.status='anmald' AND a.betald_tid IS NULL
+        ORDER BY a.id LIMIT 1`).get(oppna.id);
+    if (rad && reserv) {
+      v.somm(rad.anvandarnamn);
+      const bort = await v.gor('DELETE', `/api/evenemang/${oppna.id}/anmalan/${rad.id}`, undefined,
+        { fårMisslyckas: true });
+      if (bort.ok) {
+        const kvar = v.db.prepare(
+          "SELECT count(*) n FROM evenemangsanmalan WHERE evenemang_id=? AND status='reserv'").get(oppna.id).n;
+        if (kvar >= reserv)
+          v.notera('evenemang: reserven flyttades inte upp',
+            `${oppna.namn}: ${reserv} reserver före avbokningen, ${kvar} efter`,
+            { evenemang: oppna.id, fore: reserv, efter: kvar });
+      }
     }
   }
 }

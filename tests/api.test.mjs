@@ -508,3 +508,86 @@ test('ett nattpass över midnatt krockar inte med gårdagens morgon', async () =
   assert.equal(krockar(natt, { datum: '2027-01-11', start: '00:00', slut: '06:00' }), false,
     'en dygnsgräns till är en egen ändring, inte den här');
 });
+
+test('en ansvarig får boka över ett nej, men inte tyst', async () => {
+  // Spärrarna i bokaIn() stod båda med `&& !ansvarig`, och då hände
+  // ingenting alls när villkoret bröts: den som lade schemat såg inget, och
+  // den som anmält sig bortrest fick en bokning hon inte visste om.
+  // Simuleringen hittade det på dag 20 – en ersättare sattes in mitt i
+  // någons bortovaro, och ingen fick veta.
+  // En position utan rollkrav: spärren vi provar är otillgängligheten,
+  // inte rollen.
+  const pos = db.en('SELECT id FROM position WHERE kravs_roll IS NULL LIMIT 1');
+  const passet = db.spara('pass', {
+    datum: dag(45), start: '09:00', slut: '12:00',
+    position_id: pos.id, behov: 2, slag: 'dag', publicerad: 1,
+  });
+  const ove = db.en("SELECT id, namn FROM medlem WHERE anvandarnamn='ove'");
+  const otill = db.spara('otillganglighet', {
+    medlem_id: ove.id, fran: dag(44), till: dag(46), orsak: 'Bortrest',
+  });
+
+  // Hon själv kommer inte förbi spärren.
+  await ok('POST', '/api/logga-in', { anvandarnamn: 'ove', losenord: 'hemligt' });
+  const nekad = await anrop('POST', `/api/bemanning/pass/${passet}/boka`, {});
+  assert.equal(nekad.status, 409);
+  assert.match(nekad.kropp.fel, /otillgänglig/);
+
+  // Chefen får, och får veta.
+  await ok('POST', '/api/logga-in', { anvandarnamn: 'chef', losenord: 'hemligt' });
+  const bokad = await ok('POST', `/api/bemanning/pass/${passet}/boka`, { medlem_id: ove.id });
+  assert.ok(bokad.id, 'bokningen blev av');
+  assert.match(bokad.varning, /otillgänglig/);
+  assert.match(bokad.varning, /Bortrest/);
+  assert.match(bokad.varning, new RegExp(ove.namn.split(' ')[0]));
+
+  // En bokning utan hinder säger ingenting.
+  const fritt = db.spara('pass', {
+    datum: dag(47), start: '09:00', slut: '12:00',
+    position_id: pos.id, behov: 2, slag: 'dag', publicerad: 1,
+  });
+  const tyst = await ok('POST', `/api/bemanning/pass/${fritt}/boka`, { medlem_id: ove.id });
+  assert.equal(tyst.varning, undefined, 'ingen varning när det inte finns något att varna för');
+
+  db.kor('DELETE FROM bokning WHERE pass_id IN (?,?)', passet, fritt);
+  db.kor('DELETE FROM pass WHERE id IN (?,?)', passet, fritt);
+  db.kor('DELETE FROM otillganglighet WHERE id=?', otill);
+});
+
+test('en avbokning i efterhand tar med sig insatsen', async () => {
+  // Ett pass man redan var avprickad närvarande på kan avbokas i efterhand
+  // när otillgängligheten läggs in. Insatsen rensades inte då, och
+  // medlemmen fick tillgodoräknat ett pass hon inte gick – kvoten är det
+  // som avgör vem som får frågan först nästa gång. Simuleringen hittade det
+  // på dag 19.
+  const pos = db.en('SELECT id FROM position WHERE kravs_roll IS NULL LIMIT 1');
+  const passet = db.spara('pass', {
+    datum: dag(60), start: '09:00', slut: '14:00',
+    position_id: pos.id, behov: 1, slag: 'dag', publicerad: 1,
+  });
+  const ove = db.en("SELECT id FROM medlem WHERE anvandarnamn='ove'");
+
+  await ok('POST', '/api/logga-in', { anvandarnamn: 'chef', losenord: 'hemligt' });
+  const bokad = await ok('POST', `/api/bemanning/pass/${passet}/boka`, { medlem_id: ove.id });
+  await ok('PUT', `/api/bemanning/bokningar/${bokad.id}`, { status: 'narvarande' });
+  assert.equal(
+    db.en('SELECT count(*) AS n FROM insats WHERE pass_id=? AND medlem_id=?', passet, ove.id).n, 1,
+    'närvaron blev en insats');
+
+  // Hon anmäler sig otillgänglig över passet i efterhand.
+  await ok('POST', '/api/logga-in', { anvandarnamn: 'ove', losenord: 'hemligt' });
+  const o = await ok('POST', '/api/bemanning/otillganglighet', {
+    fran: dag(59), till: dag(61), orsak: 'Bortrest',
+  });
+  assert.equal(o.avbokade.length, 1);
+  assert.equal(
+    db.en('SELECT status FROM bokning WHERE id=?', bokad.id).status, 'avbokad');
+  assert.equal(
+    db.en('SELECT count(*) AS n FROM insats WHERE pass_id=? AND medlem_id=?', passet, ove.id).n, 0,
+    'och insatsen följde med');
+
+  db.kor('DELETE FROM otillganglighet WHERE id=?', o.id);
+  db.kor('DELETE FROM bokning WHERE pass_id=?', passet);
+  db.kor('DELETE FROM pass WHERE id=?', passet);
+  await ok('POST', '/api/logga-in', { anvandarnamn: 'chef', losenord: 'hemligt' });
+});
