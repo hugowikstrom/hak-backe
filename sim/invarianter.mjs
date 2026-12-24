@@ -554,6 +554,160 @@ export function kontrollera(db) {
     ));
   }
 
+  // --- Snöplaneringen ------------------------------------------------------
+  //
+  // Kedjan görs i steg med flit: prognosen föreslår, driftansvarig väljer,
+  // systemet räknar fram passen och föreslår vem som ska frågas. Varje steg
+  // kan glida från nästa, och det farliga är att det ser rätt ut ändå – ett
+  // pass som ser bemannat ut för att någon *frågats* är ett pass ingen står
+  // på klockan tre på natten.
+
+  if (finns('forfragan') && finns('bokning') && finns('pass')) {
+    // Riktningen som går att kontrollera är den omvända.
+    //
+    // Att ett ja *ska* ha en bokning stämmer i skrivögonblicket, och det
+    // provas över HTTP i tests/api.test.mjs. Men bokningen kan tas bort
+    // efteråt av någon som får lägga schemat, och då är förfrågan historik
+    // om vad hon lovade – inte en bugg. Det går inte att se i efterhand
+    // vilket som hände, så invarianten påstår inte att den vet.
+    //
+    // Däremot: en bokning som säger att den kom ur en förfrågan måste ha
+    // en förfrågan bakom sig. Annars är ursprunget påhittat, och "vem
+    // frågade henne?" går inte att svara på.
+    ut.push(kontroll(
+      'en bokning som kom ur en förfrågan har en förfrågan bakom sig',
+      'Kallan säger varifrån bemanningen kom. Är den påhittad går det inte att följa upp vem '
+        + 'som frågade vem, och utskickets statistik blir fiktion.',
+      q(`SELECT b.id AS bokning, b.medlem_id, b.pass_id, p.datum, p.start
+           FROM bokning b
+           JOIN pass p ON p.id = b.pass_id
+          WHERE b.kalla = 'forfragan'
+            AND NOT EXISTS (
+              SELECT 1 FROM forfragan f
+               WHERE f.pass_id = b.pass_id AND f.medlem_id = b.medlem_id
+                 AND f.status = 'accepterad')`)
+    ));
+
+    ut.push(kontroll(
+      'en obesvarad fråga är ingen bokning',
+      'En skickad fråga är inte ett ja. Räknas den som bemanning slutar luckräkningen larma, '
+        + 'och den som aldrig svarade står plötsligt i schemat.',
+      q(`SELECT f.id AS forfragan, f.status, f.medlem_id, f.pass_id, b.kalla
+           FROM forfragan f
+           JOIN bokning b ON b.pass_id = f.pass_id AND b.medlem_id = f.medlem_id
+          WHERE f.status IN ('skickad','avbojd')
+            AND b.kalla = 'forfragan'
+            AND b.status IN ('bokad','tilldelad','narvarande')`)
+    ));
+
+    ut.push(kontroll(
+      'ingen får en fråga om ett pass hon sagt att hon inte kan',
+      'Frågan är det enda sättet planeringen når folk. Går den ut till någon som anmält sig '
+        + 'otillgänglig lär hon sig att beskedet inte spelar någon roll.',
+      q(`SELECT f.id AS forfragan, f.medlem_id, p.datum, o.fran, o.till
+           FROM forfragan f
+           JOIN pass p ON p.id = f.pass_id
+           JOIN otillganglighet o ON o.medlem_id = f.medlem_id
+          WHERE f.status = 'skickad'
+            AND p.datum BETWEEN o.fran AND o.till`)
+    ));
+
+    ut.push(kontroll(
+      'ingen svarad fråga saknar tidpunkt',
+      'Utan svarstid går det inte att se hur länge planeringen väntade – och det är den '
+        + 'siffran som säger om utskicket går ut för sent.',
+      q(`SELECT id AS forfragan, status, svarad FROM forfragan
+          WHERE status IN ('accepterad','avbojd') AND (svarad IS NULL OR svarad = '')`)
+    ));
+  }
+
+  if (finns('snofonster') && finns('pass')) {
+    ut.push(kontroll(
+      'ett planerat fönster har pass',
+      'Statusen "planerat" är löftet att passen finns. Utan dem är fönstret en anteckning som '
+        + 'ser ut som en plan.',
+      q(`SELECT f.id AS fonster, f.fran, f.till, f.status
+           FROM snofonster f
+          WHERE f.status = 'planerat'
+            AND NOT EXISTS (SELECT 1 FROM pass p WHERE p.snofonster_id = f.id)`)
+    ));
+
+    ut.push(kontroll(
+      'inget fönsterpass börjar innan fönstret gör det',
+      'Passen räknas fram ur fönstret. Ligger de utanför har någon flyttat fönstret utan att '
+        + 'flytta folket, och då står någon i backen när kylan inte är där.',
+      q(`SELECT p.id AS pass, p.datum, p.start, f.fran, f.till
+           FROM pass p JOIN snofonster f ON f.id = p.snofonster_id
+          WHERE p.datum || ' ' || p.start < f.fran
+             OR p.datum || ' ' || p.start > f.till`)
+    ));
+  }
+
+  if (finns('tillganglighet') && finns('forfragan')) {
+    ut.push(kontroll(
+      'ingen som sagt nej för säsongen blir tillfrågad',
+      'Nivån "inte tillgänglig" är ett besked för hela säsongen. Frågas hon ändå är nivån en '
+        + 'kommentar och inte en inställning.',
+      q(`SELECT f.id AS forfragan, f.medlem_id, t.niva, p.datum
+           FROM forfragan f
+           JOIN pass p ON p.id = f.pass_id
+           JOIN tillganglighet t ON t.medlem_id = f.medlem_id
+          WHERE f.status = 'skickad' AND t.niva = 'nej'`)
+    ));
+  }
+
+  // --- Uthyrningen ---------------------------------------------------------
+  //
+  // Utrustning som är ute men inte återlämnad är klubbens pengar hemma hos
+  // någon annan. Statusen är det enda som säger var sakerna är.
+
+  if (finns('hyresavtal')) {
+    ut.push(kontroll(
+      'ett återlämnat avtal har en returtid',
+      'Utan tidpunkt går det inte att se om returen skedde i tid, och förseningsavgiften blir '
+        + 'en gissning.',
+      q(`SELECT id, nummer, status, retur_tid FROM hyresavtal
+          WHERE status = 'aterlamnad' AND (retur_tid IS NULL OR retur_tid = '')`)
+    ));
+
+    ut.push(kontroll(
+      'inget avtal är ute utan att ha lämnats ut',
+      'Statusen "ute" betyder att någon bär omkring på klubbens utrustning. Saknas utlämningen '
+        + 'vet ingen vem eller när.',
+      q(`SELECT id, nummer, status, utlamnad_tid FROM hyresavtal
+          WHERE status IN ('ute','forsenad','aterlamnad') AND (utlamnad_tid IS NULL OR utlamnad_tid = '')`)
+    ));
+
+    ut.push(kontroll(
+      'ingen utrustning har varit ute i mer än en säsong',
+      'Ett avtal som står kvar som ute ett halvår efter sitt returdatum är antingen utrustning '
+        + 'ingen jagat eller en retur ingen registrerade. Båda är fel, och båda syns bara här.',
+      q(`SELECT id, nummer, status, retur_senast, utlamnad_tid FROM hyresavtal
+          WHERE status IN ('bokad','ute','forsenad')
+            AND substr(retur_senast, 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+            AND julianday('now','localtime') - julianday(substr(retur_senast, 1, 10)) > 180`)
+    ));
+
+    ut.push(kontroll(
+      'inget avtal lämnades tillbaka innan det lämnades ut',
+      'En retur före utlämningen är två händelser i fel ordning, och hyrestiden blir negativ.',
+      q(`SELECT id, nummer, utlamnad_tid, retur_tid FROM hyresavtal
+          WHERE retur_tid IS NOT NULL AND utlamnad_tid IS NOT NULL AND retur_tid < utlamnad_tid`)
+    ));
+
+    if (finns('hyresrad'))
+      ut.push(kontroll(
+        'hyresbeloppet stämmer med raderna',
+        'Kunden ser avtalets belopp, kassan ser raderna. Skiljer de sig är det pengar som '
+          + 'antingen inte krävdes in eller krävdes in för mycket.',
+        q(`SELECT a.id, a.nummer, a.belopp_ore, coalesce(sum(r.pris_ore * r.antal), 0) AS radsumma
+             FROM hyresavtal a LEFT JOIN hyresrad r ON r.avtal_id = a.id
+            WHERE a.status <> 'avbruten'
+            GROUP BY a.id
+           HAVING a.belopp_ore <> coalesce(sum(r.pris_ore * r.antal), 0)`)
+      ));
+  }
+
   return ut;
 }
 

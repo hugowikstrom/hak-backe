@@ -99,7 +99,7 @@ function Fiket() {
                     <div className="rad">
                       <span className="stortal" style={{ fontSize: 22 }}>{o.nummer}</span>
                       <Bricka farg={fargen(STATUS, o.status)}>{namnet(STATUS, o.status)}</Bricka>
-                      {o.betald_tid ? <Bricka farg="ok">Betald {o.betalsatt}</Bricka> : <Bricka farg="fara">Obetald</Bricka>}
+                      {o.betald_tid ? <Bricka farg="ok">Betald · {namnet(BETALSATT, o.betalsatt)}</Bricka> : <Bricka farg="fara">Obetald</Bricka>}
                       {o.kanal === 'qr' && <Bricka>QR</Bricka>}
                       {o.plats && <Bricka>{o.plats}</Bricka>}
                     </div>
@@ -424,6 +424,23 @@ function Planbocker() {
   );
 }
 
+/**
+ * Hyresavtalets status, med förseningen inräknad.
+ *
+ * `forsenad` räknas fram av servern ur retur_senast. Statusen `forsenad`
+ * skrevs aldrig av någon kodväg, så utrustning som inte kommit tillbaka såg
+ * likadan ut som allt annat som är ute.
+ */
+function Hyrstatus({ avtal }) {
+  if (!avtal.forsenad)
+    return <Bricka farg={fargen(HYRSTATUS, avtal.status)}>{namnet(HYRSTATUS, avtal.status)}</Bricka>;
+  return (
+    <Bricka farg="fara">
+      Försenad {avtal.forsenad_dagar} {avtal.forsenad_dagar === 1 ? 'dag' : 'dagar'}
+    </Bricka>
+  );
+}
+
 function UthyrningsKassa() {
   const jag = useJag();
   const notis = useNotis();
@@ -454,6 +471,16 @@ function UthyrningsKassa() {
         </Kort>
       </div>
 
+      {!!kassa.data.forsenade?.length && (
+        <div className="meddelande varning">
+          {kassa.data.forsenade.length === 1
+            ? '1 hyra har passerat sitt returdatum'
+            : `${kassa.data.forsenade.length} hyror har passerat sitt returdatum`}
+          : {kassa.data.forsenade.map((a) => `${a.nummer} (${a.namn || a.mobil || 'okänd'}, ${a.forsenad_dagar} d)`).join(', ')}.
+          Utrustning som inte kommit tillbaka är klubbens pengar hemma hos någon annan.
+        </div>
+      )}
+
       <Kort titel="Pågående hyror" undertext="Blippa utrustningens märkning vid utlämning" tat>
         {kassa.data.ute.length ? (
           <Tabell
@@ -464,8 +491,11 @@ function UthyrningsKassa() {
               { falt: 'namn', rubrik: 'Kund', visa: (a) => a.namn || a.mobil || '–' },
               { falt: 'rader', rubrik: 'Utrustning', sortlos: true, visa: (a) => a.rader.map((r) => `${r.antal}× ${r.namn}`).join(', ') },
               { falt: 'belopp', rubrik: 'Summa', sifra: true },
-              { falt: 'betald_tid', rubrik: 'Betalt', visa: (a) => (a.betald_tid ? <Bricka farg="ok">{a.betalsatt}</Bricka> : <Bricka farg="fara">nej</Bricka>) },
-              { falt: 'status', rubrik: 'Status', visa: (a) => <Bricka farg={fargen(HYRSTATUS, a.status)}>{namnet(HYRSTATUS, a.status)}</Bricka> },
+              { falt: 'betald_tid', rubrik: 'Betalt', visa: (a) => (a.betald_tid ? <Bricka farg="ok">{namnet(BETALSATT, a.betalsatt)}</Bricka> : <Bricka farg="fara">Ej betald</Bricka>) },
+              // `forsenad` räknas fram av servern ur retur_senast. Statusen
+              // `forsenad` skrevs aldrig av någon kodväg, så utrustning som
+              // inte kommit tillbaka såg likadan ut som allt annat som är ute.
+              { falt: 'status', rubrik: 'Status', visa: (a) => <Hyrstatus avtal={a} /> },
               { falt: 'retur_senast', rubrik: 'Åter senast' },
             ]}
           />
@@ -485,7 +515,7 @@ function UthyrningsKassa() {
             { falt: 'skapad', rubrik: 'Tid', visa: (a) => <span className="num">{klockslag(a.skapad)}</span> },
             { falt: 'namn', rubrik: 'Kund', visa: (a) => a.namn || a.mobil || '–' },
             { falt: 'belopp', rubrik: 'Summa', sifra: true },
-            { falt: 'status', rubrik: 'Status', visa: (a) => <Bricka farg={fargen(HYRSTATUS, a.status)}>{namnet(HYRSTATUS, a.status)}</Bricka> },
+            { falt: 'status', rubrik: 'Status', visa: (a) => <Hyrstatus avtal={a} /> },
           ]}
         />
       </Kort>
@@ -557,7 +587,7 @@ function AvtalLada({ avtal, stang, uppdaterat, andra }) {
       <div className="rad hopp">
         <Bricka farg={fargen(HYRSTATUS, avtal.status)}>{namnet(HYRSTATUS, avtal.status)}</Bricka>
         <Bricka>{avtal.belopp}</Bricka>
-        {avtal.betald_tid ? <Bricka farg="ok">Betald {avtal.betalsatt}</Bricka> : <Bricka farg="fara">Obetald</Bricka>}
+        {avtal.betald_tid ? <Bricka farg="ok">Betald · {namnet(BETALSATT, avtal.betalsatt)}</Bricka> : <Bricka farg="fara">Obetald</Bricka>}
         {avtal.mobil && <Bricka>{avtal.mobil}</Bricka>}
         <span className="liten svag">Bokad {tidpunkt(avtal.skapad)}</span>
       </div>

@@ -792,6 +792,18 @@ flikar, ett välvt grönt fält med vem man är, och ett rutnät av kort.
 Allt under huven är Backis – samma API, samma offlinekö, samma
 inloggning, samma behörigheter. Det som skiljer är vägen in.
 
+Vilken vy en telefon visar är ett **klubbval**, inte ett telefonval:
+inställningen `kontrollvy` (`GET|PUT /api/forening/installningar`, krävs
+`behorighetsstyrning`) följer med i `/api/plattform` och `localStorage` är
+bara en cache så att första målningen blir rätt. Förut låg valet enbart i
+telefonen och gick att slå om under Konto. Kontrollvyn bär ett eget
+ordförråd — ett ärende heter *avvikelse* och får numret `D000123` i stället
+för `#123` — så två personer i samma klubb kunde ha olika ord för samma post
+utan att någon av dem visste om det, och "kolla D000123" gick inte att slå
+upp vid datorn. Numret visas numera på båda sätten i vyn
+(`#D000123 · ärende 123`). `?kontroll=1` i adressen vinner fortfarande över
+allt, för det är så vyn demonstreras utan att byta värdnamn.
+
 Formen är avstämd **sida för sida mot den riktiga appen** på klubbens
 egen telefon: startskärmens ljusa mönstrade fält (inte grönt – förlagan
 bär sin färg i logotypen), ikonerna, de vänsterställda arken, enhetens
@@ -1643,3 +1655,135 @@ ingenting för någon. Den finns för att nästa rad i `BEHORIGHETER` inte ska
 matrikeln visar det både på knappen och som en sammanfattning under. Den som
 trycker har ingen anledning att gissa följden — och en handling vars följd är
 osynlig är inte ett val.
+
+## En ordlista, tre klienter
+
+`web/delad/ordlista.js` översätter databasens värden till svenska, och är
+det enda stället som gör det. Formen är två, och bara två:
+
+```js
+export const ARENDETYP = { fel: 'Fel', brist: 'Brist', … };          // bara namn
+export const ARENDESTATUS = { pagar: { namn: 'Pågår', farg: 'varning' }, … };
+```
+
+Hjälparna `namnet(karta, nyckel)`, `fargen(karta, nyckel)` och
+`valen(karta)` läser båda formerna, så en konsument slipper veta vilken
+en given lista har.
+
+Varför en fil och inte en per klient: en granskning av gränssnitten hittade
+ett tjugotal ställen där ett databasvärde renderades rått, och fördelningen
+var slående. **Översättningen skrevs där någon skriver värdet, aldrig där
+någon bara läser det** — alltså tvärtemot vem som behöver den:
+
+- Backansvarig fick `<option>Tilldelad</option>`; medlemmen fick `tilldelad`
+  i brickan på samma rad.
+- Gästen i liftkön fick "Klar att hämta i luckan"; fikvärden som skulle laga
+  maten fick `tillagas`.
+- Liftkortsvyn sa "Förlorat"; kortets ägare fick `forlorat`.
+
+Och där samma lista fanns i två klienter hade de hunnit glida isär:
+`begransar` var "Begränsar" på webben och "Begränsar driften" i mobilen.
+
+Två ordlistor över samma nycklar är tillåtet när publiken faktiskt är två —
+`ORDERSTATUS` (personalens korta ord i en tabell man skummar) mot
+`ORDERSTATUS_GAST` (hela meningar till den som står i kön), och
+`UTLAGGSSTATUS` mot `UTLAGGSSTATUS_MIN`. Men båda bor i samma fil, så de
+inte kan glida.
+
+Delmängder av ett betalsätt är listor och inte egna kartor:
+`BETALSATT_KASSA` speglar `server/api/fik.mjs`, `BETALSATT_LUCKAN` det man
+kan kvittera stående, `BETALSATT_AVGIFT` tar även faktura. En knapp servern
+säger nej till är värre än ingen knapp.
+
+Tre prov håller fast regeln:
+
+- `tests/ordlista.test.mjs` — varje värde servern tillåter har ett namn
+  (ett nytt värde på servern blir ett rött test, inte en bricka med ett
+  kolumnnamn i), ingen klient skriver av en lista som redan är delad, och
+  kassans betalsätt är precis serverns.
+- `tests/brickfarg.test.mjs` — husets brickfärger är `ok`, `varning`,
+  `fara`, `info`, `lila`, `klubb`, `natt`. En färg som inte finns i
+  stilmallen ritas **neutral**, alltså som "allt är bra". Provet läser
+  varje `className="bricka …"` och varje `farg="…"` i alla tre klienterna
+  mot vad stilmallarna faktiskt definierar.
+- `tests/plattform.test.mjs` — varje sida hör till minst en arbetsyta, och
+  varje menyrad har en sida bakom sig.
+
+Det sista är värt sin egen mening. `ARBETSYTOR` i `behorighet.mjs` är en
+**elfte behörighetskälla, och den är handskriven**: de fyra additiva
+källorna räknas ihop till `roll_niva` och `behorigheter`, men vilka sidor en
+arbetsyta visar står i en lista någon skrivit för hand. Faller en sida ur
+den säger servern ja medan menyn inte visar vägen — och det är den tystaste
+sorten av fel, för den drabbade får ingen felkod att fråga om.
+
+## Vad som händer när någon säger att hon inte kan
+
+Otillgängligheten (`POST /api/bemanning/otillganglighet`) är det enda sättet
+en medlem kan säga nej i förväg, och den måste därför betyda något även när
+hon redan står på ett pass.
+
+Förut gjorde den inte det. Bokningen blev kvar, rutnätet visade henne som
+bemannad, och ingen fick veta något: hon trodde att hon hade sagt ifrån,
+backansvarig trodde att passet var täckt, och den som upptäckte det var den
+som stod ensam i backen. Simuleringen hittade det på dag 80.
+
+Nu avbokas hennes egna pass i perioden i samma transaktion, orsaken följer
+med i bokningens kommentar, och svaret bär ett `varning`-fält som
+gränssnittet visar i stället för kvittot. **Ett hål i schemat syns i
+rutnätet och i luckräkningen — en person som inte kommer gör det inte.**
+
+Att boka *in* någon över en otillgänglighet hindras av `bokaIn()`. Bara den
+som får lägga schemat kan köra över det, och då är det ett medvetet beslut
+av en människa som vet.
+
+## Ett ja som kommer för sent
+
+Mellan frågan om ett snöläggningspass och svaret kan passet ha blivit fullt:
+någon bokade sig själv i rutnätet under tiden. `POST
+/api/snoplan/forfragningar/:id/svar` skrev förut bokningen ändå, rakt förbi
+`behov` — tre personer på ett pass för två, medan ett annat fönster gapade
+tomt. Hon fick inget veta; hennes ja såg ut att ha gått igenom. Rutten gick
+aldrig genom `bokaIn()`, som har fullbokat-spärren.
+
+Nu dras frågan tillbaka i stället: förfrågan får status `aterkallad` med
+skälet utskrivet, och svaret säger att någon annan hann före. Det är det
+sanna svaret — hon hann svara ja, men platsen fanns inte längre.
+
+Invarianten *"varje ja har en bokning bakom sig"* kräver att bokningen
+**finns**, inte att den är aktiv. Den som sa ja och sedan uteblev har
+statusen `uteblev`; den som anmälde sig otillgänglig efteråt har `avbokad`.
+Båda är riktiga svar på vad som hände, och förfrågan är historik om vad hon
+lovade — inte om vad hon gjorde.
+
+Samma rutt mätte dessutom **krocken som samma starttid** i stället för som
+överlapp. Två pass på 06:00–10:00 och 09:30–13:30 samma dag gick därför båda
+igenom, och samma person stod på två positioner klockan halv tio en lördag
+morgon. `kandidater()` räknade rätt redan när frågan skickades — det var bara
+spärren när svaret kom som räknade fel. Numera används `krockar()` ur
+`server/snoplan.mjs` på båda ställena, och den är exporterad just för att det
+ska vara samma mätning. `spann()` lägger till ett dygn när slutet inte är
+efter starten, så ett nattpass 20:00–02:00 är fyra timmar som börjar på
+kvällen och inte arton timmar baklänges.
+
+Att ett pass som går över midnatt kan krocka med nästa dags morgonpass är en
+känd lucka: `krockar()` kräver samma `datum`. Det hör till en egen ändring.
+
+## Försenad uthyrning
+
+Statusen `forsenad` fanns i värdemängden, i `UTE`-listan och i notissiffran
+för luckan — men **skrevs aldrig av någon kodväg**. `retur_senast` kunde
+passera med två veckor utan att något hände någonstans: avtalet låg kvar som
+`ute` i en lista sorterad på när det skapades, luckans "Försenade: 0" var ett
+löfte som aldrig kunde brytas, och notissiffran räknade `('bokad','forsenad')`
+— alltså inte `ute`. Ett par skidor värda flera tusen stod i någons garage och
+ingenting i systemet sa det.
+
+`forsenadeDagar()` i `server/api/uthyrning.mjs` räknar i stället fram det ur
+`retur_senast`, och `hamtaAvtal()` lägger på `forsenad` och `forsenad_dagar`.
+Härlett och inte sparat, med flit: det blir sant i samma sekund som datumet
+passerar, och det finns inget nattjobb att glömma att köra.
+
+`retur_senast` är fritext med flit — "i dag 17:00" är ett fullgott besked
+till kunden i luckan — så bara det som matchar `YYYY-MM-DD` räknas som ett
+datum. Kassan listar de försenade överst och i ett eget meddelande, luckan
+visar hur många dagar, och notissiffran räknar dem.

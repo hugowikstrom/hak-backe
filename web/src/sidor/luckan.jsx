@@ -18,16 +18,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { usePlattform } from '../app.jsx';
 import { Kort, Lada, Text, Tomt, useHamta, useNotis, Vanta } from '../delar/bitar.jsx';
-import { far, idag, langDatum } from '../nytta.js';
+import { BETALSATT, BETALSATT_LUCKAN, far, idag, langDatum, namnet, valen } from '../nytta.js';
 
 const kronor = (ore) => `${((ore || 0) / 100).toLocaleString('sv-SE')} kr`;
 
-/** Betalsätten som går att kvittera i luckan. Plånbok hör till kassan. */
-const BETALSATT = [
-  { varde: 'swish', text: 'Swish' },
-  { varde: 'kort', text: 'Kort' },
-  { varde: 'kontant', text: 'Kontant' },
-];
+/** Betalsätten som går att kvittera i luckan. Se web/delad/ordlista.js. */
+const LUCKANS = valen(BETALSATT).filter((b) => BETALSATT_LUCKAN.includes(b.varde));
 
 /** Hur länge sedan, i ord. En klocka i luckan säger mindre än "12 min". */
 function sedan(tid) {
@@ -208,7 +204,7 @@ function Orderkort({ order, arbetar, sms, andra }) {
               ? `Kunden säger swishat ${order.uppgiven_tid.slice(11, 16)} – kvittera`
               : 'Ta betalt'}
           </span>
-          {BETALSATT.map((b) => (
+          {LUCKANS.map((b) => (
             <button
               key={b.varde}
               className="stor"
@@ -220,7 +216,7 @@ function Orderkort({ order, arbetar, sms, andra }) {
           ))}
         </div>
       ) : (
-        <div className="luckomarke betald">Betald · {order.betalsatt}</div>
+        <div className="luckomarke betald">Betald · {namnet(BETALSATT, order.betalsatt)}</div>
       )}
 
       <footer>
@@ -344,7 +340,7 @@ function Saljlada({ meny, stang, klar }) {
             )}
             <div className="saljsumma num">{kronor(summa)}</div>
             <div className="chipsrad">
-              {BETALSATT.map((b) => (
+              {LUCKANS.map((b) => (
                 <button key={b.varde} className={betalsatt === b.varde ? 'pa' : ''} onClick={() => sattBetalsatt(b.varde)}>
                   {b.text}
                 </button>
@@ -411,9 +407,12 @@ function Uthyrningen() {
   if (kassa.fel) return <div className="meddelande fel">{kassa.fel}</div>;
   const d = kassa.data;
 
-  const vantar = d.ute.filter((a) => a.status === 'bokad');
-  const ute = d.ute.filter((a) => a.status === 'ute');
-  const forsenade = d.ute.filter((a) => a.status === 'forsenad');
+  // `forsenad` är härlett av servern ur retur_senast, inte en status någon
+  // skriver: statusen `forsenad` skrevs aldrig av någon kodväg, så listan
+  // här var alltid tom och "Försenade: 0" var ett löfte som inte höll.
+  const forsenade = d.ute.filter((a) => a.forsenad);
+  const vantar = d.ute.filter((a) => a.status === 'bokad' && !a.forsenad);
+  const ute = d.ute.filter((a) => a.status !== 'bokad' && !a.forsenad);
 
   return (
     <>
@@ -482,7 +481,7 @@ function Uthyrningen() {
 
 function Hyreskort({ avtal, lamnaUt, taEmot }) {
   const vantar = avtal.status === 'bokad';
-  const forsenad = avtal.status === 'forsenad';
+  const forsenad = !!avtal.forsenad;
   return (
     <article className={`luckokort-ett${forsenad ? ' forsenad' : ''}${!avtal.betald_tid ? ' obetald' : ''}`}>
       <header>
@@ -494,7 +493,11 @@ function Hyreskort({ avtal, lamnaUt, taEmot }) {
             {' · '}{avtal.belopp}
           </span>
         </div>
-        {forsenad && <span className="luckomarke fara">Försenad</span>}
+        {forsenad && (
+          <span className="luckomarke fara">
+            {avtal.forsenad_dagar === 1 ? 'Försenad 1 dag' : `Försenad ${avtal.forsenad_dagar} dagar`}
+          </span>
+        )}
       </header>
 
       <ul className="luckorader">
@@ -587,12 +590,12 @@ function Utlamningslada({ avtal, stang, klar }) {
       <Text etikett="Åter senast" varde={retur} satt={sattRetur} placeholder="t.ex. i dag 17:00" />
 
       {avtal.betald_tid ? (
-        <div className="meddelande ok liten">Betald {avtal.betalsatt}.</div>
+        <div className="meddelande ok liten">Betald med {namnet(BETALSATT, avtal.betalsatt).toLowerCase()}.</div>
       ) : (
         <>
           <h4>Ta betalt {avtal.belopp}</h4>
           <div className="chipsrad">
-            {BETALSATT.map((b) => (
+            {LUCKANS.map((b) => (
               <button key={b.varde} className={betalsatt === b.varde ? 'pa' : ''} onClick={() => sattBetalsatt(b.varde)}>
                 {b.text}
               </button>

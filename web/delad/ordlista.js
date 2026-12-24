@@ -166,6 +166,11 @@ export const BETALSATT = {
 // Spegling av BETALSATT i server/api/fik.mjs – en knapp servern säger nej
 // till är värre än ingen knapp.
 export const BETALSATT_KASSA = ['swish', 'kort', 'kontant', 'planbok', 'ej_betald'];
+// Luckan tar bara det man kan kvittera stående vid disken. Plånboken kräver
+// att man vet vilken medlem som betalar, och det hör till kassan.
+export const BETALSATT_LUCKAN = ['swish', 'kort', 'kontant'];
+// Medlemsavgiften kan faktureras – den är en fordran med ett förfallodatum.
+export const BETALSATT_AVGIFT = ['swish', 'kort', 'kontant', 'faktura'];
 
 // ── Liftkort ────────────────────────────────────────────────────────────
 

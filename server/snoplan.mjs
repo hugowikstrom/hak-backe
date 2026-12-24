@@ -28,7 +28,18 @@ const spann = (p) => {
   return [s, s + passTimmar(p.start, p.slut) * 60];
 };
 
-const krockar = (a, b) => {
+/**
+ * Krockar två pass?
+ *
+ * Mäts som överlapp i minuter, inte som samma starttid, och `spann()` lägger
+ * till ett dygn när slutet inte är efter starten – ett nattpass 20:00–02:00
+ * är fyra timmar som börjar på kvällen, inte arton timmar baklänges.
+ *
+ * Exporterad för att svaret på en förfrågan ska mäta krocken likadant som
+ * kandidatlistan gjorde när frågan skickades. Den hade en egen, svagare
+ * variant som bara jämförde starttider.
+ */
+export const krockar = (a, b) => {
   if (a.datum !== b.datum) return false;
   const [a1, a2] = spann(a);
   const [b1, b2] = spann(b);

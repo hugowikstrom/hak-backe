@@ -6,16 +6,12 @@
 import { useState } from 'react';
 import { api, hamtaMedCache } from '../api.js';
 import { useRuta } from '../app.jsx';
-import { Bricka, Omrade, Text, useHamta, useNotis, Val, Vanta } from '../delar.jsx';
+import { Bricka, MATFALT, Omrade, Text, useHamta, useNotis, Val, Vanta } from '../delar.jsx';
 import { klockslag, useInspelning } from '../../../delad/inspelning.js';
 
-const MATFALT = [
-  ['lufttemp', 'Lufttemperatur', '°C'],
-  ['luftfukt', 'Luftfuktighet', '%'],
-  ['vattentryck', 'Vattentryck', 'bar'],
-  ['lufttryck', 'Lufttryck', 'bar'],
-  ['vattenflode', 'Vattenflöde', 'l/s'],
-];
+// Fälten i den ordning de läses upp. Namn och enhet kommer ur den delade
+// ordlistan – wetbulb räknas fram och rapporteras inte för hand.
+const FALTEN = ['lufttemp', 'luftfukt', 'vattentryck', 'lufttryck', 'vattenflode'];
 
 export function Handelse() {
   const { ga } = useRuta();
@@ -200,10 +196,10 @@ function Granska({ post, utrustning, klar, avbryt }) {
           <p className="liten svag">
             Mätvärden ur det du sa – kontrollera siffrorna. De sparas som manuellt rapporterade.
           </p>
-          {MATFALT.filter(([n]) => varden[n] != null).map(([namn, etikett, enhet]) => (
+          {FALTEN.filter((n) => varden[n] != null).map((namn) => (
             <Text
               key={namn}
-              etikett={`${etikett} (${enhet})`}
+              etikett={`${MATFALT[namn].namn} (${MATFALT[namn].enhet})`}
               varde={varden[namn]}
               satt={(v) => sattVarden({ ...varden, [namn]: v === '' ? null : Number(v) })}
               type="number"

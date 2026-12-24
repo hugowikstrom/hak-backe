@@ -16,13 +16,12 @@ import {
   Bricka, Falt, Kort, Lada, Matare, Nyckeltal, Ruta, Text, Tomt, useHamta, useNotis, Val, Vanta,
 } from '../delar/bitar.jsx';
 import { Tabell } from '../delar/tabell.jsx';
+import { BETALSATT, BETALSATT_AVGIFT, valen } from '../nytta.js';
 
 const STATUSFARG = { obetald: 'varning', betald: 'ok', eftergiven: '' };
 const STATUSNAMN = { obetald: 'Obetald', betald: 'Betald', eftergiven: 'Eftergiven' };
-const BETALSATT = [
-  { varde: 'swish', text: 'Swish' }, { varde: 'kort', text: 'Kort' },
-  { varde: 'kontant', text: 'Kontant' }, { varde: 'faktura', text: 'Faktura' },
-];
+/** Betalsätten en avgift kan kvitteras med. Se web/delad/ordlista.js. */
+const BETALSATTEN = valen(BETALSATT).filter((b) => BETALSATT_AVGIFT.includes(b.varde));
 
 /** Säsongen efter en given. Taxan för nästa år beslutas på årsmötet i vår. */
 const nastaSasong = (s) => {
@@ -479,7 +478,7 @@ function Avgiftslada({ a, stang, gor }) {
       ) : (
         <>
           <div className="faltrad">
-            <Val etikett="Betalsätt" varde={betalsatt} satt={sattBetalsatt} poster={BETALSATT}
+            <Val etikett="Betalsätt" varde={betalsatt} satt={sattBetalsatt} poster={BETALSATTEN}
               tomtext={null} />
             <Text etikett="Betaldatum" typ="date" varde={datum} satt={sattDatum}
               placeholder="i dag" />

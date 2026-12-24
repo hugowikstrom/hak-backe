@@ -685,3 +685,53 @@ test('kontrollvyn är ett klubbval, inte ett val per telefon', async () => {
   assert.equal((await ok('PUT', '/api/forening/installningar', { kontrollvy: false })).kontrollvy, false);
   assert.equal((await ok('GET', '/api/plattform')).forening.kontrollvy, false);
 });
+
+test('utrustning som inte kommit tillbaka räknas som försenad', async () => {
+  // Statusen `forsenad` fanns i värdemängden men skrevs aldrig av någon
+  // kodväg: retur_senast kunde passera med två veckor utan att något hände
+  // någonstans. Avtalet låg kvar som `ute` i en lista sorterad på när det
+  // skapades, och notissiffran för luckan räknade `('bokad','forsenad')` –
+  // alltså inte `ute`. Ett par skidor i någons garage, osynliga.
+  await loggaIn('kiosk');
+  const pris = await ok('GET', '/api/uthyrning/prislista');
+  const avtal = await ok('POST', '/api/uthyrning/avtal', {
+    rader: [{ hyrespris_id: pris.grupper[0].tider[0].id, antal: 1 }],
+    namn: 'Sentkund',
+    betalsatt: 'kontant',
+  });
+  const forfallet = new Date();
+  forfallet.setDate(forfallet.getDate() - 3);
+  await ok('POST', `/api/uthyrning/avtal/${avtal.id}/utlamning`, {
+    retur_senast: forfallet.toLocaleDateString('sv-SE'),
+    sms: false,
+  });
+
+  const kassa = await ok('GET', '/api/uthyrning/kassa');
+  const hyra = kassa.ute.find((a) => a.nummer === avtal.nummer);
+  assert.equal(hyra.forsenad, true);
+  assert.equal(hyra.forsenad_dagar, 3, 'antalet dagar, inte bara en flagga');
+  assert.equal(kassa.ute[0].nummer, avtal.nummer, 'försenade står först i listan');
+  assert.ok(kassa.forsenade.some((a) => a.nummer === avtal.nummer), 'och i en egen lista');
+
+  // Och siffran i menyn räknar den.
+  const notiser = await ok('GET', '/api/notiser');
+  assert.ok(notiser.luckan >= 1, 'luckan har något som väntar');
+
+  // Ett fritextbesked är inget datum och ska inte räknas som försenat.
+  const fritext = await ok('POST', '/api/uthyrning/avtal', {
+    rader: [{ hyrespris_id: pris.grupper[0].tider[0].id, antal: 1 }],
+    namn: 'Dagskund',
+    betalsatt: 'kontant',
+  });
+  await ok('POST', `/api/uthyrning/avtal/${fritext.id}/utlamning`, {
+    retur_senast: 'i dag 17:00',
+    sms: false,
+  });
+  const igen = await ok('GET', '/api/uthyrning/kassa');
+  assert.equal(igen.ute.find((a) => a.nummer === fritext.nummer).forsenad, false);
+
+  // Returen tar bort förseningen.
+  await ok('POST', `/api/uthyrning/avtal/${avtal.id}/retur`, {});
+  const efter = await ok('GET', '/api/uthyrning/kassa');
+  assert.ok(!efter.forsenade.some((a) => a.nummer === avtal.nummer));
+});

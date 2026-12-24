@@ -123,7 +123,9 @@ test('ingen klient skriver av en ordlista som redan är delad', () => {
   const avskrifter = [];
   for (const fil of ['web/src', 'web/mobil/src', 'web/kiosk/src'].flatMap(kallfiler)) {
     const kod = las(fil);
-    for (const m of kod.matchAll(/^(?:export )?const ([A-ZÅÄÖ_0-9]+) = \{/gm))
+    // Både `= {` och `= [`: luckans betalsätt var en lokal array med samma
+    // namn, och undkom därför det här provet tills det tog båda formerna.
+    for (const m of kod.matchAll(/^(?:export )?const ([A-ZÅÄÖ_0-9]+) = [{[]/gm))
       if (agda.has(m[1])) avskrifter.push(`${fil}: ${m[1]}`);
   }
   assert.deepEqual(

@@ -31,6 +31,11 @@ const FOLK = {
   // får beslut att följa upp. Utan dem simulerades aldrig den halva av
   // föreningen som sitter i klubbstugan på tisdagskvällen.
   lotta: 'sekreterare', mikael: 'ledamot',
+  // Stefan och Johan har sagt ja till snöläggning i fröet men loggade aldrig
+  // in i simuleringen. Kandidatordningen sätter den som gjort minst först –
+  // alltså just dem – så förfrågningarna gick till två personer som inte
+  // fanns och blev obesvarade i all evighet.
+  stefan: 'snöläggare', johan: 'vanlig medlem',
   // Ordföranden läser årshjulet: det är hennes bord att se att
   // föreningsåret rullar, och utan henne provades hjulet aldrig.
   ordforande: 'ordförande',
@@ -170,6 +175,8 @@ async function enDag(v, d) {
   await utlaggen(v, idag, p);
   await arendena(v, p);
   await pengarna(v, d);
+  await snoplaneringen(v, d, idag, p);
+  await uthyrningen(v, d, idag, p);
   await styrelsen(v, d, idag);
   await kassoren(v, d, idag);
   await avgifterna(v, d, idag);
@@ -928,6 +935,199 @@ async function arshjulet(v, d) {
  *   - att ett beslut utan ansvarig inte tyst försvinner
  *   - att den ansvarige själv kan följa upp, utan att gå via sekreteraren
  */
+/**
+ * Snöplaneringen: prognosfönster → pass → förfrågan → ja eller nej.
+ *
+ * Kedjan görs i steg med flit, och stegen är lätta att få att glida isär:
+ * en skickad fråga är inte bemanning, och ett ja som krockar med ett annat
+ * pass är inget ja alls. Hela grenen var osimulerad – fönstren lades aldrig,
+ * förfrågningarna skickades aldrig, och ingen svarade på dem. Då provades
+ * varken kandidatordningen, omgångarna eller invarianten om att en
+ * accepterad förfrågan ska ha en bokning bakom sig.
+ */
+async function snoplaneringen(v, d, idag, p) {
+  // --- Säsongens besked, en gång i början ---------------------------------
+  if (d === 1) {
+    const niva = { tobias: 'garna', per: 'garna', medlem: 'kanske', sara: 'kanske', ingrid: 'vid_brist', emma: 'nej' };
+    for (const [who, n] of Object.entries(niva)) {
+      v.somm(who);
+      await v.gor('PUT', '/api/snoplan/tillganglighet', {
+        niva: n,
+        nattpass: n === 'garna' ? 1 : 0,
+        helger: 1,
+        max_pass: n === 'vid_brist' ? 3 : null,
+      }, { fårMisslyckas: true });
+    }
+    v.notera('snöplan: säsongens besked', `${Object.keys(niva).length} svarade`);
+  }
+
+  // --- Ett fönster läggs och bemannas -------------------------------------
+  // Vardagar, när ingen är i backen. Var sjätte dag räcker: fönstren ska
+  // hinna bemannas och besvaras innan nästa kommer.
+  if (!p.oppet && d % 6 === 2) {
+    v.somm('jonas');
+    const snopos = v.db.prepare("SELECT id FROM position WHERE nyckel='snolaggning'").get();
+    if (!snopos) return;
+    // Natten om tre dygn: kallast då, och långt nog bort att hinna fråga.
+    const natt = dag(d + 3);
+    const f = await v.gor('POST', '/api/snoplan/fonster', {
+      fran: `${natt} 20:00`,
+      till: `${dag(d + 4)} 08:00`,
+      lagsta_wetbulb: -(4 + Math.floor(slump() * 6)),
+      kalla: 'manuell',
+      anteckning: 'Lagd i simuleringen',
+    }, { fårMisslyckas: true });
+    if (!f.ok) return;
+    const id = f.data.fonster.id;
+
+    // Förslaget först: hur passen skulle se ut, innan något skrivs.
+    const forslag = await v.gor('POST', `/api/snoplan/fonster/${id}/forslag`,
+      { passlangd: 6, behov: 2, position_id: snopos.id }, { fårMisslyckas: true });
+    if (forslag.ok && !forslag.data.pass?.length)
+      v.notera('snöplan: fönster utan pass', `${natt} gav noll pass ur tolv timmar`, forslag.data);
+
+    const bemannat = await v.gor('POST', `/api/snoplan/fonster/${id}/bemanna`,
+      { position_id: snopos.id, passlangd: 6, behov: 2 }, { fårMisslyckas: true });
+    if (!bemannat.ok) return;
+    v.notera('snöplan: fönster bemannat',
+      `${bemannat.data.skapade.length} pass, ${bemannat.data.hoppade.length} fanns redan`);
+
+    // Frågan går ut på det första passet. Omgång 1 är de som vill gärna.
+    for (const pass of bemannat.data.skapade.slice(0, 2)) {
+      const fraga = await v.gor('POST', `/api/snoplan/pass/${pass.id}/forfragan`,
+        { omgang: 1 }, { fårMisslyckas: true });
+      // "Ingen kvar att fråga" är ett riktigt svar och ingen bugg: alla kan
+      // redan stå på något. Det som vore en bugg är ett 500.
+      if (!fraga.ok && fraga.status >= 500)
+        v.notera('snöplan: förfrågan sprack', `pass ${pass.id} gav ${fraga.status}`, fraga.data);
+    }
+  }
+
+  // --- Folk svarar --------------------------------------------------------
+  // Alla som kan få en fråga måste också kunna svara på den. Kandidat-
+  // ordningen sätter den som gjort minst i säsongen först, så listan här
+  // ska vara hela gänget – inte bara de flitiga.
+  for (const who of ['stefan', 'johan', 'tobias', 'per', 'annika', 'mikael', 'lotta', 'karin', 'medlem', 'sara', 'ingrid']) {
+    v.somm(who);
+    const mina = await v.gor('GET', '/api/snoplan/mina-forfragningar', undefined, { fårMisslyckas: true });
+    if (!mina.ok) continue;
+    const oppna = (mina.data.forfragningar || mina.data || []).filter((f) => f.status === 'skickad');
+    for (const f of oppna) {
+      // Den som sagt "vill gärna" svarar oftast ja. Den som är reserv
+      // tvekar. Ett nej är lika viktigt att simulera som ett ja: det är
+      // andra omgången som avgör om planeringen håller.
+      const ja = ibland(['tobias', 'per', 'stefan', 'annika'].includes(who) ? 0.85 : 0.5);
+      const r = await v.gor('POST', `/api/snoplan/forfragningar/${f.id}/svar`,
+        { ja, kommentar: ja ? null : 'Kan inte den natten' }, { fårMisslyckas: true });
+      // Ett ja som kom för sent dras tillbaka med flit – passet hann bli
+      // fullt. Det är inte en bugg, men det ska synas i körningen.
+      if (r.ok && ja && r.data.forfragan.status === 'aterkallad')
+        v.notera('snöplan: ja kom för sent',
+          `${who} svarade ja på pass ${f.pass_id} men platsen var tagen`);
+      // I skrivögonblicket ska ett ja alltid ha blivit en bokning. Senare
+      // kan den tas bort av den som lägger schemat, så kontrollen görs här
+      // och inte som en invariant över databasen.
+      //
+      // Svaret bär passets läge, och det läses i stället för databasen:
+      // läskopplingen hit är en egen WAL-läsare och såg ibland sekunden
+      // före, vilket gav falska fynd på bokningar som fanns.
+      if (
+        r.ok && ja && r.data.forfragan.status === 'accepterad'
+        && !(r.data.pass?.bemanning || []).some((b) => b.medlem_id === r.data.forfragan.medlem_id)
+      )
+        v.notera('snöplan: ja utan bokning',
+          `${who} sa ja till pass ${f.pass_id} men står inte i passets bemanning`, r.data);
+    }
+  }
+
+  // --- Andra omgången, för det som fortfarande saknas ---------------------
+  if (!p.oppet && d % 6 === 4) {
+    v.somm('annika');
+    const brist = await v.gor('GET', '/api/snoplan/underskott', undefined, { fårMisslyckas: true });
+    if (!brist.ok) return;
+    const luckor = (brist.data.pass || brist.data || []).filter((x) => x.saknas > 0).slice(0, 2);
+    for (const l of luckor)
+      await v.gor('POST', `/api/snoplan/pass/${l.id}/forfragan`, { omgang: 2 }, { fårMisslyckas: true });
+  }
+}
+
+/**
+ * Uthyrningen: avtal, utlämning och retur.
+ *
+ * Utrustning som är ute men inte återlämnad är klubbens pengar som står
+ * hemma hos någon. Grenen var osimulerad, så varken förseningarna eller
+ * bokföringen av hyran provades över en hel säsong.
+ */
+async function uthyrningen(v, d, idag, p) {
+  // Prislistan är grupperad: en post per utrustning och åldersgrupp, med
+  // tiderna under sig. Priset man hyr på är `tider[n].id`.
+  if (p.oppet) {
+    const lista = await v.gor('GET', '/api/uthyrning/prislista', undefined, { fårMisslyckas: true });
+    const priser = (lista.data?.grupper || []).flatMap((g) => g.tider || []);
+    if (!priser.length) {
+      v.notera('uthyrning: tom prislista', 'inget går att hyra', lista.data);
+      return;
+    }
+    // Ett par avtal per öppen dag. Både dagshyror och längre – det är de
+    // långa som hinner bli försenade.
+    for (let i = 0; i < 1 + Math.floor(slump() * 2); i++) {
+      v.somm(valj(['karin', 'helena']));
+      const avtal = await v.gor('POST', '/api/uthyrning/avtal', {
+        namn: valj(['Gäst Gästsson', 'Familjen Ek', 'Lina Berg', 'Tomas Vik']),
+        mobil: '0700000000',
+        betalsatt: valj(['swish', 'kort', 'kontant']),
+        rader: [{ hyrespris_id: valj(priser).id, antal: 1 + Math.floor(slump() * 2) }],
+      }, { fårMisslyckas: true });
+      if (!avtal.ok) continue;
+      const id = avtal.data.id;
+      // SMS stängs av: simuleringen ska inte låtsas skicka något.
+      // Returdatumet.
+      //
+      // Simuleringens dagar räknas framåt från i dag, medan servern räknar
+      // försening mot sin riktiga klocka. En hyra med returdatum i
+      // simuleringens framtid kan därför aldrig bli försenad, hur länge den
+      // än ligger kvar. För att grenen ska provas alls sätts var tionde
+      // hyra till ett datum som redan passerat på riktigt – det är den
+      // utrustning som stod kvar sedan före säsongen.
+      const senast = ibland(0.1) ? dag(-(2 + Math.floor(slump() * 10))) : idag;
+      const ute = await v.gor('POST', `/api/uthyrning/avtal/${id}/utlamning`,
+        { sms: false, retur_senast: senast }, { fårMisslyckas: true });
+      if (!ute.ok) continue;
+      // De flesta kommer tillbaka samma dag. Några gör det inte, och det är
+      // de som ska synas i kassans lista över försenade.
+      if (ibland(0.75))
+        await v.gor('POST', `/api/uthyrning/avtal/${id}/retur`, {}, { fårMisslyckas: true });
+    }
+  }
+
+  // Det som blivit kvar hos någon lämnas tillbaka dagen eller dagarna efter.
+  if (ibland(0.5)) {
+    v.somm('karin');
+    // Bara det som faktiskt skulle ha kommit tillbaka. En veckohyra som
+    // lämnas igen dagen efter provar varken förseningen eller brickan –
+    // och det var precis vad som hände innan den här raden fanns.
+    const kvar = v.db.prepare(
+      `SELECT id FROM hyresavtal
+        WHERE status IN ('ute','forsenad')
+          AND (retur_senast IS NULL OR substr(retur_senast, 1, 10) <= ?)
+        ORDER BY utlamnad_tid LIMIT 2`).all(idag);
+    for (const a of kvar)
+      if (ibland(0.6)) await v.gor('POST', `/api/uthyrning/avtal/${a.id}/retur`, {}, { fårMisslyckas: true });
+  }
+
+  // Personalen tittar igenom det som är ute. Listan ska gå att läsa varje
+  // dag utan att spricka – den är uthyrningens enda överblick.
+  if (d % 4 === 0) {
+    v.somm('helena');
+    const kassa = await v.gor('GET', '/api/uthyrning/kassa', undefined, { fårMisslyckas: true });
+    if (kassa.ok) {
+      const ute = (kassa.data.ute || []).filter((a) => a.status === 'ute');
+      if (ute.length > 12)
+        v.notera('uthyrning: mycket ute', `${ute.length} avtal är ute samtidigt`, { antal: ute.length });
+    }
+  }
+}
+
 async function styrelsen(v, d, idag) {
   const cykel = d % 30;
 

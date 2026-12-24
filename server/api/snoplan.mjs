@@ -9,7 +9,7 @@ import { RANG } from '../auth.mjs';
 import { minstRoll } from '../behorighet.mjs';
 import { instans } from '../foreningar.mjs';
 import { skicka } from '../epost.mjs';
-import { kandidater, lage, NIVAER, passUrFonster } from '../snoplan.mjs';
+import { kandidater, krockar, lage, NIVAER, passUrFonster } from '../snoplan.mjs';
 import { prognos } from '../vader.mjs';
 import { bool, datum, ettAv, fel, heltal, num, rutt, svar, tidpunkt, txt } from '../http.mjs';
 import { idag, nu, passTimmar, plusDagar } from '../tid.mjs';
@@ -393,7 +393,18 @@ export const rutter = [
     })
   ),
 
-  /** Ja blir en bokning. Nej blir ett nej – och visar om passet nu larmar. */
+  /**
+   * Ja blir en bokning. Nej blir ett nej – och visar om passet nu larmar.
+   *
+   * Mellan frågan och svaret kan passet ha blivit fullt: någon bokade sig
+   * själv i rutnätet under tiden. Förut skrevs bokningen ändå, rakt förbi
+   * behovet, och resultatet blev tre personer på ett pass för två medan ett
+   * annat fönster gapade tomt. Hon hade dessutom ingen aning – hennes ja såg
+   * ut att ha gått igenom.
+   *
+   * Nu dras frågan tillbaka i stället, med skälet utskrivet. Det är det
+   * sanna svaret: hon hann svara ja, men platsen fanns inte längre.
+   */
   rutt('POST', '/api/snoplan/forfragningar/:id/svar', 'medlem', ({ res, param, kropp, medlem }) => {
     const f = en('SELECT * FROM forfragan WHERE id=?', param.id);
     if (!f) throw fel(404, 'Förfrågan finns inte');
@@ -401,29 +412,65 @@ export const rutter = [
     if (f.status !== 'skickad') throw fel(409, 'Förfrågan är redan besvarad');
     const ja = !!kropp.ja;
     return transaktion(() => {
-      uppdatera('forfragan', f.id, {
-        status: ja ? 'accepterad' : 'avbojd',
-        svarad: nu(),
-        kommentar: txt(kropp.kommentar),
-      });
+      const passet = en('SELECT * FROM pass WHERE id=?', f.pass_id);
+      let fullt = false;
+
       if (ja) {
-        const pass = en('SELECT * FROM pass WHERE id=?', f.pass_id);
-        const krock = en(
-          `SELECT p.datum, p.start FROM bokning b JOIN pass p ON p.id=b.pass_id
+        // Krocken mäts som överlapp, inte som samma starttid.
+        //
+        // Förut jämfördes `datum` och `start` med likhet. Två pass som
+        // överlappade – 06:00–10:00 och 09:30–13:30 samma dag – gick därför
+        // båda igenom, och simuleringen hittade det på dag 47: samma person
+        // stod på två positioner klockan halv tio en lördag morgon.
+        // kandidater() räknade rätt redan när frågan skickades; det var bara
+        // den här spärren som räknade fel när svaret kom.
+        const krock = alla(
+          `SELECT p.datum, p.start, p.slut, pos.namn FROM bokning b
+             JOIN pass p ON p.id=b.pass_id
+             JOIN position pos ON pos.id=p.position_id
             WHERE b.medlem_id=? AND b.status IN ('bokad','tilldelad','narvarande')
-              AND p.datum=? AND p.start=?`,
-          medlem.id, pass.datum, pass.start
-        );
-        if (krock) throw fel(409, 'Du är redan bokad på ett pass som krockar');
+              AND p.datum=? AND p.id<>?`,
+          medlem.id, passet.datum, passet.id
+        ).find((annat) => krockar(annat, passet));
+        if (krock)
+          throw fel(409, `Du är redan bokad på ${krock.namn} ${krock.start}–${krock.slut} samma dag`);
+
         const fanns = en('SELECT * FROM bokning WHERE pass_id=? AND medlem_id=?', f.pass_id, medlem.id);
-        if (fanns) uppdatera('bokning', fanns.id, { status: 'bokad', kalla: 'forfragan' });
-        else spara('bokning', { pass_id: f.pass_id, medlem_id: medlem.id, status: 'bokad', kalla: 'forfragan' });
+        const bokade = en(
+          `SELECT count(*) AS n FROM bokning
+            WHERE pass_id=? AND status IN ('bokad','tilldelad','narvarande')`,
+          f.pass_id
+        ).n;
+        // Den som redan står på passet räknas in i siffran ovan och ska
+        // förstås inte stängas ute av sig själv.
+        const redanMin = fanns && ['bokad', 'tilldelad', 'narvarande'].includes(fanns.status);
+        fullt = !redanMin && bokade >= passet.behov;
+
+        if (!fullt) {
+          if (fanns) uppdatera('bokning', fanns.id, { status: 'bokad', kalla: 'forfragan' });
+          else spara('bokning', { pass_id: f.pass_id, medlem_id: medlem.id, status: 'bokad', kalla: 'forfragan' });
+        }
       }
+
+      uppdatera('forfragan', f.id, {
+        status: ja ? (fullt ? 'aterkallad' : 'accepterad') : 'avbojd',
+        svarad: nu(),
+        kommentar: fullt
+          ? 'Passet blev fullt innan svaret kom fram.'
+          : txt(kropp.kommentar),
+      });
+
       const pass = en(
         `SELECT p.*, pos.namn AS position FROM pass p JOIN position pos ON pos.id=p.position_id WHERE p.id=?`,
         f.pass_id
       );
-      svar(res, 200, { forfragan: en('SELECT * FROM forfragan WHERE id=?', f.id), pass: passlage([pass])[0] });
+      svar(res, 200, {
+        forfragan: en('SELECT * FROM forfragan WHERE id=?', f.id),
+        pass: passlage([pass])[0],
+        varning: fullt
+          ? 'Någon annan hann ta passet innan ditt svar kom fram – du står inte på det. Tack ändå.'
+          : null,
+      });
     });
   }),
 

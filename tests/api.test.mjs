@@ -399,3 +399,112 @@ test('min sida visar en sak i taget, och rätt sak', async () => {
   assert.ok(Array.isArray(m.kommande));
   assert.ok(Array.isArray(m.mina_arenden));
 });
+
+test('ett ja som kommer för sent ger inget överbokat pass', async () => {
+  // Mellan frågan och svaret kan någon ha bokat sig själv i rutnätet.
+  // Förut skrevs bokningen ändå, rakt förbi behovet: tre personer på ett
+  // pass för två, medan ett annat fönster gapade tomt. Och hon fick inget
+  // veta – hennes ja såg ut att ha gått igenom.
+  const pos = db.en("SELECT id FROM position WHERE nyckel='snolaggning'");
+  const pass = db.spara('pass', {
+    datum: dag(30), start: '22:00', slut: '02:00',
+    position_id: pos.id, behov: 1, slag: 'natt', publicerad: 1,
+  });
+  const ida = db.en("SELECT id FROM medlem WHERE anvandarnamn='ida'");
+  const ove = db.en("SELECT id FROM medlem WHERE anvandarnamn='ove'");
+  const fraga = db.spara('forfragan', { pass_id: pass, medlem_id: ove.id, omgang: 1 });
+
+  // Ida tar passet under tiden frågan ligger obesvarad hos Ove.
+  db.spara('bokning', { pass_id: pass, medlem_id: ida.id, status: 'bokad', kalla: 'sjalv' });
+
+  await ok('POST', '/api/logga-in', { anvandarnamn: 'ove', losenord: 'hemligt' });
+  const svar = await ok('POST', `/api/snoplan/forfragningar/${fraga}/svar`, { ja: true });
+  assert.equal(svar.forfragan.status, 'aterkallad', 'frågan dras tillbaka i stället för att ljuga');
+  assert.match(svar.forfragan.kommentar, /fullt/);
+  assert.match(svar.varning, /hann ta passet/, 'och Ove får veta det');
+
+  const aktiva = db.alla(
+    "SELECT * FROM bokning WHERE pass_id=? AND status IN ('bokad','tilldelad','narvarande')", pass);
+  assert.equal(aktiva.length, 1, 'passet har fortfarande en person, inte två');
+  assert.equal(aktiva[0].medlem_id, ida.id);
+
+  db.kor('DELETE FROM forfragan WHERE id=?', fraga);
+  db.kor('DELETE FROM bokning WHERE pass_id=?', pass);
+  db.kor('DELETE FROM pass WHERE id=?', pass);
+  await ok('POST', '/api/logga-in', { anvandarnamn: 'chef', losenord: 'hemligt' });
+});
+
+test('ett ja i tid blir en bokning som vanligt', async () => {
+  const pos = db.en("SELECT id FROM position WHERE nyckel='snolaggning'");
+  const pass = db.spara('pass', {
+    datum: dag(31), start: '22:00', slut: '02:00',
+    position_id: pos.id, behov: 1, slag: 'natt', publicerad: 1,
+  });
+  const ove = db.en("SELECT id FROM medlem WHERE anvandarnamn='ove'");
+  const fraga = db.spara('forfragan', { pass_id: pass, medlem_id: ove.id, omgang: 1 });
+
+  await ok('POST', '/api/logga-in', { anvandarnamn: 'ove', losenord: 'hemligt' });
+  const svar = await ok('POST', `/api/snoplan/forfragningar/${fraga}/svar`, { ja: true });
+  assert.equal(svar.forfragan.status, 'accepterad');
+  assert.equal(svar.varning, null);
+  const b = db.en('SELECT * FROM bokning WHERE pass_id=? AND medlem_id=?', pass, ove.id);
+  assert.equal(b.status, 'bokad');
+  assert.equal(b.kalla, 'forfragan', 'bokningen bär varifrån den kom');
+
+  db.kor('DELETE FROM forfragan WHERE id=?', fraga);
+  db.kor('DELETE FROM bokning WHERE pass_id=?', pass);
+  db.kor('DELETE FROM pass WHERE id=?', pass);
+  await ok('POST', '/api/logga-in', { anvandarnamn: 'chef', losenord: 'hemligt' });
+});
+
+test('ett ja tackar nej när det krockar, även delvis', async () => {
+  // Krocken mättes förut som samma starttid. Två pass som överlappade –
+  // 06:00–10:00 och 09:30–13:30 samma dag – gick därför båda igenom, och
+  // samma person stod på två positioner klockan halv tio en lördag morgon.
+  // kandidater() räknade rätt redan när frågan skickades; det var spärren
+  // när svaret kom som räknade fel.
+  const pos = db.en("SELECT id FROM position WHERE nyckel='snolaggning'");
+  const tidigt = db.spara('pass', {
+    datum: dag(32), start: '06:00', slut: '10:00',
+    position_id: pos.id, behov: 1, slag: 'dag', publicerad: 1,
+  });
+  const senare = db.spara('pass', {
+    datum: dag(32), start: '09:30', slut: '13:30',
+    position_id: pos.id, behov: 1, slag: 'dag', publicerad: 1,
+  });
+  const ove = db.en("SELECT id FROM medlem WHERE anvandarnamn='ove'");
+  const f1 = db.spara('forfragan', { pass_id: tidigt, medlem_id: ove.id, omgang: 1 });
+  const f2 = db.spara('forfragan', { pass_id: senare, medlem_id: ove.id, omgang: 1 });
+
+  await ok('POST', '/api/logga-in', { anvandarnamn: 'ove', losenord: 'hemligt' });
+  await ok('POST', `/api/snoplan/forfragningar/${f1}/svar`, { ja: true });
+  const krock = await anrop('POST', `/api/snoplan/forfragningar/${f2}/svar`, { ja: true });
+  assert.equal(krock.status, 409);
+  assert.match(krock.kropp.fel, /redan bokad/);
+  assert.match(krock.kropp.fel, /06:00–10:00/, 'felet säger vilket pass som krockar');
+
+  const aktiva = db.alla(
+    `SELECT b.id FROM bokning b JOIN pass p ON p.id=b.pass_id
+      WHERE b.medlem_id=? AND p.datum=? AND b.status IN ('bokad','tilldelad','narvarande')`,
+    ove.id, dag(32));
+  assert.equal(aktiva.length, 1, 'bara ett av passen blev en bokning');
+  // Och frågan står kvar obesvarad: hon kan svara nej, eller någon annan kan få den.
+  assert.equal(db.en('SELECT status FROM forfragan WHERE id=?', f2).status, 'skickad');
+
+  db.kor('DELETE FROM forfragan WHERE id IN (?,?)', f1, f2);
+  db.kor('DELETE FROM bokning WHERE pass_id IN (?,?)', tidigt, senare);
+  db.kor('DELETE FROM pass WHERE id IN (?,?)', tidigt, senare);
+  await ok('POST', '/api/logga-in', { anvandarnamn: 'chef', losenord: 'hemligt' });
+});
+
+test('ett nattpass över midnatt krockar inte med gårdagens morgon', async () => {
+  // `spann()` lägger till ett dygn när slutet inte är efter starten. Utan
+  // det vore 20:00–02:00 arton timmar baklänges, och ett nattpass skulle
+  // krocka med nästan allt den dagen.
+  const { krockar } = await import('../server/snoplan.mjs');
+  const natt = { datum: '2027-01-10', start: '20:00', slut: '02:00' };
+  assert.equal(krockar(natt, { datum: '2027-01-10', start: '09:00', slut: '16:00' }), false);
+  assert.equal(krockar(natt, { datum: '2027-01-10', start: '22:00', slut: '04:00' }), true);
+  assert.equal(krockar(natt, { datum: '2027-01-11', start: '00:00', slut: '06:00' }), false,
+    'en dygnsgräns till är en egen ändring, inte den här');
+});

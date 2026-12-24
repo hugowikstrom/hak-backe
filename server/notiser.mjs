@@ -87,8 +87,20 @@ export function notiser(medlem, forening) {
     const order = en(
       `SELECT count(*) AS n FROM kundorder WHERE status IN ('ny','betald','tillagas','klar')`
     ).n;
+    // `bokad` = förhandsanmält besök som ska plockas fram. Dessutom det som
+    // är ute och passerat sitt returdatum: statusen `forsenad` skrivs aldrig
+    // av någon kodväg, så räknades bara den hamnade en försenad uthyrning
+    // utanför varje siffra i systemet. Se forsenadeDagar() i api/uthyrning.
     const hyror = pa('uthyrning')
       ? en(`SELECT count(*) AS n FROM hyresavtal WHERE status IN ('bokad','forsenad')`).n
+        + en(
+          `SELECT count(*) AS n FROM hyresavtal
+            WHERE status IN ('bokad','ute','forsenad')
+              AND retur_senast IS NOT NULL
+              AND substr(retur_senast, 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+              AND substr(retur_senast, 1, 10) < date('now','localtime')
+              AND status <> 'forsenad'`
+        ).n
       : 0;
     satt('luckan', order + hyror);
   }

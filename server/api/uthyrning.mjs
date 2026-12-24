@@ -62,22 +62,49 @@ export function sparaGast(avtal_id, g) {
   });
 }
 
+/**
+ * Är utrustningen försenad, och hur länge?
+ *
+ * Räknas fram, inte sparad. Statusen `forsenad` fanns i värdemängden men
+ * skrevs aldrig av någon kodväg: `retur_senast` kunde passera med två
+ * veckor utan att något hände någonstans. Avtalet låg kvar som `ute` i en
+ * lista sorterad på när det skapades, och notissiffran för luckan räknade
+ * `('bokad','forsenad')` – alltså inte `ute`. Ett par skidor värda flera
+ * tusen stod i någons garage och ingenting i systemet sa det.
+ *
+ * Ett härlett fält i stället för ett nattjobb: det blir sant i samma
+ * sekund som datumet passerar, och det finns inget att glömma att köra.
+ */
+export const forsenadeDagar = (a) => {
+  if (!a?.retur_senast || !UTE.includes(a.status)) return 0;
+  // Fältet är fritext med flit: "i dag 17:00" är ett fullgott besked till
+  // kunden i luckan. Bara det som faktiskt är ett datum går att räkna på.
+  const sista = String(a.retur_senast).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(sista) || sista >= idag()) return 0;
+  const ms = new Date(`${idag()}T12:00:00`) - new Date(`${sista}T12:00:00`);
+  return Math.max(0, Math.round(ms / 86400000));
+};
+
 export const hamtaAvtal = (id) => {
   const a = en('SELECT * FROM hyresavtal WHERE id=?', id);
-  return a
-    ? {
-        ...a,
-        rader: alla('SELECT * FROM hyresrad WHERE avtal_id=? ORDER BY id', id),
-        gaster: alla('SELECT * FROM hyresgast WHERE avtal_id=? ORDER BY id', id),
-        belopp: kronor(a.belopp_ore),
-      }
-    : null;
+  if (!a) return null;
+  const dagar = forsenadeDagar(a);
+  return {
+    ...a,
+    rader: alla('SELECT * FROM hyresrad WHERE avtal_id=? ORDER BY id', id),
+    gaster: alla('SELECT * FROM hyresgast WHERE avtal_id=? ORDER BY id', id),
+    belopp: kronor(a.belopp_ore),
+    forsenad: dagar > 0,
+    forsenad_dagar: dagar,
+  };
 };
 
 const publiktAvtal = (a) => ({
   nummer: a.nummer,
   swish: betalning({ belopp_ore: a.belopp_ore, meddelande: `HAK ${a.nummer}` }),
   status: a.status,
+  forsenad: !!a.forsenad,
+  forsenad_dagar: a.forsenad_dagar || 0,
   belopp_ore: a.belopp_ore,
   belopp: kronor(a.belopp_ore),
   betald: !!a.betald_tid,
@@ -244,7 +271,14 @@ export const rutter = [
     const ft = UTE.map(() => '?').join(',');
     return svar(res, 200, {
       datum: dag,
-      ute: alla(`SELECT * FROM hyresavtal WHERE status IN (${ft}) ORDER BY skapad`, ...UTE).map((a) => hamtaAvtal(a.id)),
+      // Försenade först. Den som står i luckan ska se vad som inte kommit
+      // tillbaka innan hon ser dagens hyror.
+      ute: alla(`SELECT * FROM hyresavtal WHERE status IN (${ft}) ORDER BY skapad`, ...UTE)
+        .map((a) => hamtaAvtal(a.id))
+        .sort((x, y) => y.forsenad_dagar - x.forsenad_dagar || String(x.skapad).localeCompare(String(y.skapad))),
+      forsenade: alla(`SELECT * FROM hyresavtal WHERE status IN (${ft}) ORDER BY retur_senast`, ...UTE)
+        .map((a) => hamtaAvtal(a.id))
+        .filter((a) => a.forsenad),
       dagens: alla('SELECT * FROM hyresavtal WHERE date(skapad)=? ORDER BY skapad DESC', dag).map((a) => hamtaAvtal(a.id)),
       summa: kronor(
         en(`SELECT coalesce(sum(belopp_ore),0) AS s FROM hyresavtal WHERE date(skapad)=? AND status<>'avbruten'`, dag).s
