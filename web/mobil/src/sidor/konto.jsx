@@ -1,13 +1,12 @@
 // Konto, appläge och hjälp.
+import { useState } from 'react';
 import { api } from '../api.js';
 import { useJag } from '../app.jsx';
 import { laddaRonder, synka } from '../ko.js';
-import { Bricka, Marke, useHamta, useInstallera, useNat, useNotis, Vanta } from '../delar.jsx';
-
-const ROLLNAMN = {
-  medlem: 'Medlem', backansvarig: 'Backansvarig',
-  anlaggningsansvarig: 'Anläggningsansvarig', admin: 'Administratör',
-};
+import {
+  BekraftaArk, BOKNINGSSTATUS, Bricka, fargen, Marke, namnet, ROLLNAMN, useHamta,
+  useInstallera, useNat, useNotis, Vanta,
+} from '../delar.jsx';
 
 export function Konto() {
   const jag = useJag();
@@ -22,6 +21,11 @@ export function Konto() {
   const kvar = ronder.filter((r) => !r.avslutad).length;
   const installerad = window.matchMedia('(display-mode: standalone)').matches;
   const installera = useInstallera();
+  const [loggaUtFraga, sattLoggaUtFraga] = useState(false);
+  const loggaUt = async () => {
+    await api.skapa('/api/logga-ut');
+    location.reload();
+  };
 
   return (
     <>
@@ -84,7 +88,7 @@ export function Konto() {
                   .map((p) => (
                     <div key={`${p.datum}${p.start}${p.position}`} className="rad-mellan" style={{ padding: '6px 0', borderBottom: '1px solid var(--ram)' }}>
                       <span className="liten"><strong>{p.position}</strong> · {p.datum} {p.start}–{p.slut}</span>
-                      <Bricka>{p.status}</Bricka>
+                      <Bricka farg={fargen(BOKNINGSSTATUS, p.status)}>{namnet(BOKNINGSSTATUS, p.status)}</Bricka>
                     </div>
                   ))}
               </div>
@@ -151,18 +155,20 @@ export function Konto() {
               Öppna hela backsystemet
             </a>
           )}
-          <button
-            className="fara"
-            onClick={async () => {
-              if (kvar && !confirm(`${kvar} ronder är inte skickade. Logga ut ändå?`)) return;
-              await api.skapa('/api/logga-ut');
-              location.reload();
-            }}
-          >
+          <button className="fara" onClick={() => (kvar ? sattLoggaUtFraga(true) : loggaUt())}>
             Logga ut
           </button>
         </div>
       </section>
+      {loggaUtFraga && (
+        <BekraftaArk
+          titel="Logga ut ändå?"
+          text={`${kvar} ${kvar === 1 ? 'rond är' : 'ronder är'} inte skickade. De ligger kvar i telefonen, men ingen annan ser dem förrän du loggar in igen och de synkas.`}
+          knapp="Logga ut"
+          stang={() => sattLoggaUtFraga(false)}
+          bekrafta={loggaUt}
+        />
+      )}
       <p className="liten svagare mitten">Backis Rond · Härnösands Alpina Klubb</p>
     </>
   );

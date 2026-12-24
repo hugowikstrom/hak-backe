@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { lasKortfoto } from '../../../delad/kortfoto.js';
+import { narNara } from '../../../delad/tid.js';
 
 const kronor = (ore) => `${(ore / 100).toLocaleString('sv-SE')} kr`;
 
@@ -317,7 +318,7 @@ function Kvittot({ nummer, orderkod }) {
           <p>
             <strong>{aktivt.namn}</strong>
             <br />
-            Gäller till {aktivt.giltig_till.slice(0, 16)}
+            Gäller till {narNara(aktivt.giltig_till)}
           </p>
         ) : (
           <p>Inget giltigt liftkort på kortet.</p>

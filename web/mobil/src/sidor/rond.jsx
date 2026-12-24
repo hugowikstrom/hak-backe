@@ -24,6 +24,10 @@ export function Rond({ vy, ronder }) {
     return i < 0 ? 0 : i;
   });
   const [avvikelse, sattAvvikelse] = useState(null);
+  // "Ej tillämplig" bad om motiveringen i en `window.prompt`: en osminkad
+  // systemruta med pyttesmå knappar, mitt i en rond som görs utomhus med
+  // vantar. Avvikelsen – samma slags fråga – hade redan ett bottenark.
+  const [ejTillamplig, sattEjTillamplig] = useState(null);
   const [avsluta, sattAvsluta] = useState(false);
   const [lamnar, sattLamnar] = useState(false);
 
@@ -102,10 +106,7 @@ export function Rond({ vy, ronder }) {
           svar={rond.svar[punkt.id]}
           svara={svara}
           avvik={() => sattAvvikelse(punkt)}
-          ejTillamplig={() => {
-            const skal = prompt('Varför går kontrollen inte att utföra?');
-            if (skal?.trim()) svara({ ej_tillampligt: true, motivering: skal.trim(), bockad: false });
-          }}
+          ejTillamplig={() => sattEjTillamplig({ punkt, gaVidare: true })}
           bak={() => sattIndex(Math.max(0, index - 1))}
           fram={nasta}
         />
@@ -133,11 +134,7 @@ export function Rond({ vy, ronder }) {
                   if (kvar >= 0) sattIndex(kvar);
                 }}
                 avvik={() => sattAvvikelse(p)}
-                ejTillamplig={() => {
-                  const skal = prompt('Varför går kontrollen inte att utföra?');
-                  if (skal?.trim())
-                    svara({ ej_tillampligt: true, motivering: skal.trim(), bockad: false }, false);
-                }}
+                ejTillamplig={() => sattEjTillamplig({ punkt: p, gaVidare: false })}
               />
             );
           })}
@@ -162,6 +159,25 @@ export function Rond({ vy, ronder }) {
             sattAvvikelse(null);
             notis('Avvikelse noterad – blir ett ärende när ronden avslutas.');
             nasta();
+          }}
+        />
+      )}
+
+      {ejTillamplig && (
+        <EjTillampligArk
+          punkt={ejTillamplig.punkt}
+          svar={rond.svar[ejTillamplig.punkt.id]}
+          stang={() => sattEjTillamplig(null)}
+          spara={(motivering) => {
+            sattSvar(rond.lokalId, ejTillamplig.punkt.id, {
+              ej_tillampligt: true,
+              motivering,
+              bockad: false,
+            });
+            synka().catch(() => {});
+            const vidare = ejTillamplig.gaVidare;
+            sattEjTillamplig(null);
+            if (vidare) nasta();
           }}
         />
       )}
@@ -368,11 +384,11 @@ function Punktkort({ punkt, index, antal, svar, svara, avvik, ejTillamplig, bak,
       <div className="rad-mellan">
         <span className="rakning">Punkt {index + 1} av {antal}</span>
         {punkt.sakerhetskritisk ? (
-          <span className="bricka rod">säkerhetskontroll</span>
+          <span className="bricka fara">säkerhet</span>
         ) : !punkt.obligatorisk ? (
           <span className="bricka">frivillig</span>
         ) : null}
-        {svar?.avvikelse && <span className="bricka rod">avvikelse</span>}
+        {svar?.avvikelse && <span className="bricka fara">avvikelse</span>}
         {svar?.ej_tillampligt && <span className="bricka">ej tillämplig</span>}
       </div>
       <div className="fraga">{punkt.text}</div>
@@ -438,6 +454,45 @@ function Punktkort({ punkt, index, antal, svar, svara, avvik, ejTillamplig, bak,
         <button className="tom" onClick={fram}>Hoppa över ›</button>
       </div>
     </div>
+  );
+}
+
+/**
+ * Motiveringen till att en kontroll inte går att utföra.
+ *
+ * Samma form som AvvikelseArk med flit: samma fråga ställd på samma sätt,
+ * med knappar man träffar med vante på. Motiveringen är obligatorisk –
+ * "ej tillämplig" utan skäl är ett hål i dokumentationen, inte ett svar.
+ */
+function EjTillampligArk({ punkt, svar, stang, spara }) {
+  const [skal, sattSkal] = useState(svar?.motivering ?? '');
+  const duger = skal.trim().length >= 3;
+  return (
+    <Ark
+      titel="Går inte att utföra"
+      stang={stang}
+      fot={
+        <>
+          <button onClick={stang}>Avbryt</button>
+          <button className="primar" disabled={!duger} onClick={() => spara(skal.trim())}>
+            Spara
+          </button>
+        </>
+      }
+    >
+      <p className="liten svag" style={{ margin: 0 }}>{punkt.text}</p>
+      <Omrade
+        etikett="Varför går kontrollen inte att utföra?"
+        varde={skal}
+        satt={sattSkal}
+        placeholder="T.ex. lansen är demonterad för service."
+        autoFocus
+      />
+      <div className="meddelande info">
+        Skälet följer med i ronden. Den som läser protokollet i efterhand ska
+        kunna se varför punkten står tom.
+      </div>
+    </Ark>
   );
 }
 

@@ -6,7 +6,7 @@
 // fungerar.
 import { useState } from 'react';
 import { api } from '../api.js';
-import { useJag } from '../app.jsx';
+import { Lank, useJag } from '../app.jsx';
 import { Bricka, Falt, Kort, Lada, Text, Tomt, useHamta, useNotis, Val, Vanta } from '../delar/bitar.jsx';
 import { Tabell } from '../delar/tabell.jsx';
 import { tidpunkt } from '../nytta.js';
@@ -302,7 +302,7 @@ function Detalj({ id, uppdaterad }) {
         </Kort>
       ) : (
         <div className="meddelande ok">
-          Åtgärdas i ärende #{i.arende_id}. <a href="/arenden">Till ärendena</a>
+          Åtgärdas i ärende #{i.arende_id}. <Lank till={`/arenden?id=${i.arende_id}`}>Till ärendet</Lank>
         </div>
       )}
 

@@ -112,6 +112,12 @@ button.lank { background: none; border: 0; color: var(--klubb); font: inherit; f
 .bricka.ok { background: var(--klubb-mjuk); color: var(--klubb); }
 .bricka.varning { background: var(--varning-mjuk); color: var(--varning); }
 .bricka.info { background: var(--info-mjuk); color: var(--info); border-color: transparent; }
+/* Samma färgord som i de andra klienterna – en delad ordlista som renderar
+   `fara` ska göra det rött också i gästens vy. Se tests/brickfarg. */
+.bricka.fara { background: var(--fara-mjuk); color: var(--fara); }
+.bricka.natt { background: var(--natt-mjuk); color: var(--natt); }
+.bricka.lila { background: var(--lila-mjuk); color: var(--lila); }
+.bricka.klubb { background: var(--klubb-mjuk); color: var(--klubb); }
 .meddelande { padding: 12px 14px; border-radius: var(--radie-s); font-size: 14px; margin-bottom: 12px; }
 .meddelande.fel { background: var(--fara-mjuk); color: var(--fara); }
 .meddelande.ok { background: var(--klubb-mjuk); color: var(--klubb); }

@@ -664,3 +664,24 @@ test('den öppna projektsidan röjer inte vem som lämnat en idé', async () => 
   assert.ok(!text.includes('skapad_av_id'), 'inlämnarens id får inte följa med');
   assert.ok(!/"anteckning":"[^"]/.test(text), 'det interna svaret får inte följa med');
 });
+
+test('kontrollvyn är ett klubbval, inte ett val per telefon', async () => {
+  // Vyn valdes förut av `localStorage` i varje telefon. Den har ett eget
+  // ordförråd – ett ärende heter "avvikelse" och får numret D000123 i
+  // stället för #123 – så två personer i samma klubb kunde ha olika ord för
+  // samma post utan att någon av dem visste om det.
+  await loggaIn('tranare');
+  const som_tranare = await ok('GET', '/api/forening/installningar');
+  assert.equal(som_tranare.kontrollvy, false, 'av som standard');
+  // En vanlig medlem får läsa men inte bestämma.
+  const nekad = await anrop('PUT', '/api/forening/installningar', { kontrollvy: true });
+  assert.ok(nekad.status >= 400, `tränaren skulle nekas men fick ${nekad.status}`);
+
+  await loggaIn('chefen');
+  assert.equal((await ok('PUT', '/api/forening/installningar', { kontrollvy: true })).kontrollvy, true);
+  // Och klienten får veta det i samma svar som allt annat om föreningen.
+  const plattform = await ok('GET', '/api/plattform');
+  assert.equal(plattform.forening.kontrollvy, true, 'mobilen läser valet ur /api/plattform');
+  assert.equal((await ok('PUT', '/api/forening/installningar', { kontrollvy: false })).kontrollvy, false);
+  assert.equal((await ok('GET', '/api/plattform')).forening.kontrollvy, false);
+});

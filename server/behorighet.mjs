@@ -298,7 +298,12 @@ export const ARBETSYTOR = {
   uthyrning: {
     namn: 'Uthyrningen',
     beskrivning: 'Utrustning ut och in, och dagens hyror',
-    sidor: ['luckan', 'kassa', 'planbok', 'ideer', 'nytt', 'projekt', 'mina'],
+    // `liftkort` är med för att kompetensen `uthyrning` ger behörigheten
+    // liftkort: den som blippat kort hela dagen ska kunna slå upp ett kort
+    // vid datorn efteråt. Mobilens Svep-flik följer behörigheten och dök
+    // upp – webbens meny gjorde det inte, och sidan gick bara att nå genom
+    // att skriva /liftkort för hand.
+    sidor: ['luckan', 'kassa', 'liftkort', 'planbok', 'ideer', 'nytt', 'projekt', 'mina'],
   },
   ekonomi: {
     namn: 'Kassören',

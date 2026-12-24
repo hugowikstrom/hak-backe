@@ -10,7 +10,7 @@ import { api, hamtaMedCache } from '../api.js';
 import { minstRoll, useJag, useModul, useRuta } from '../app.jsx';
 import { Jourknapp } from '../jour.jsx';
 import { nyRond, synka } from '../ko.js';
-import { Bricka, Post, Tomt, useHamta, useNotis, Vanta } from '../delar.jsx';
+import { ARENDESTATUS, Bricka, fargen, KORTSTATUS, namnet, Post, Tomt, useHamta, useNotis, Vanta } from '../delar.jsx';
 
 const DAGNAMN = ['söndag', 'måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag'];
 
@@ -53,8 +53,8 @@ function MittLiftkort() {
                     : 'Inget giltigt liftkort'}
                 </div>
               </div>
-              <Bricka farg={p.status !== 'aktivt' ? 'fara' : giltiga.length ? 'ok' : 'varning'}>
-                {p.status !== 'aktivt' ? p.status : giltiga.length ? 'gäller' : 'tomt'}
+              <Bricka farg={p.status !== 'aktivt' ? fargen(KORTSTATUS, p.status) : giltiga.length ? 'ok' : 'varning'}>
+                {p.status !== 'aktivt' ? namnet(KORTSTATUS, p.status) : giltiga.length ? 'gäller' : 'tomt'}
               </Bricka>
             </div>
           );
@@ -353,7 +353,7 @@ export function Mitt() {
               <div key={a.id} className="passrad liten">
                 <span className="txt">
                   <strong>{a.titel}</strong>
-                  <span className="svag">{a.status}</span>
+                  <span className="svag">Ärende {a.id} · {namnet(ARENDESTATUS, a.status)}</span>
                 </span>
               </div>
             ))}

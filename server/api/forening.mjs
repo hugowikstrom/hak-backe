@@ -3,6 +3,7 @@ import { alla, en, kor, spara, uppdatera } from '../db.mjs';
 import { far, minstRoll, STYRELSEN, UPPDRAG, uppdragFor } from '../behorighet.mjs';
 import { revidera } from '../bokforing.mjs';
 import { datum, ettAv, fel, heltal, kravTxt, rutt, svar, txt } from '../http.mjs';
+import { installning, sattInstallning } from '../planbok.mjs';
 
 export const sektioner = () =>
   alla('SELECT * FROM sektion ORDER BY ordning, namn').map((s) => ({
@@ -185,6 +186,32 @@ export const rutter = [
     });
     revidera({ medlem, handelse: `gav uppdraget ${slag}`, objekt: m.namn });
     svar(res, 201, en('SELECT * FROM uppdrag WHERE id=?', id));
+  }),
+
+  /**
+   * Klubbens gränssnittsval.
+   *
+   * Kontrollvyn är med flit ett klubbval. Den har ett eget ordförråd –
+   * "avvikelse" i stället för ärende, numret D000123 i stället för #123 –
+   * och låg förut i telefonens `localStorage`. Två personer i samma klubb
+   * kunde därför ha olika ord för samma post utan att någon av dem visste
+   * om det, och "kolla D000123" gick inte att slå upp vid datorn.
+   */
+  rutt('GET', '/api/forening/installningar', 'medlem', ({ res }) =>
+    svar(res, 200, { kontrollvy: installning('kontrollvy') === '1' })
+  ),
+
+  rutt('PUT', '/api/forening/installningar', '@behorighetsstyrning', ({ res, kropp, medlem }) => {
+    if (kropp.kontrollvy !== undefined) {
+      sattInstallning('kontrollvy', kropp.kontrollvy ? '1' : '0');
+      revidera({
+        medlem,
+        handelse: 'ändrade inställning',
+        objekt: 'kontrollvy',
+        detalj: kropp.kontrollvy ? 'på' : 'av',
+      });
+    }
+    svar(res, 200, { kontrollvy: installning('kontrollvy') === '1' });
   }),
 
   rutt('DELETE', '/api/forening/uppdrag/:id', '@medlemsregister', ({ res, param, medlem }) => {

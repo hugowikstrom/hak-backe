@@ -5,7 +5,7 @@ import { useJag } from '../app.jsx';
 import { Bricka, Flikar, Kort, Lada, Nyckeltal, Ruta, Text, Tomt, useHamta, useNotis, Val, Vanta } from '../delar/bitar.jsx';
 import { Tabell } from '../delar/tabell.jsx';
 import { Tilltraden } from './tilltrade.jsx';
-import { idag, minstRoll, ROLLNAMN } from '../nytta.js';
+import { idag, minstRoll, namnet, ROLLNAMN, UPPDRAGSNAMN } from '../nytta.js';
 
 const far = (jag, b) => (jag.behorigheter || []).includes(b);
 
@@ -43,6 +43,7 @@ export function Forening() {
           ...(far(jag, 'behorighetsstyrning') || minstRoll(jag, 'backansvarig')
             ? [{ nyckel: 'tilltrade', text: 'Tillträden' }]
             : []),
+          ...(far(jag, 'behorighetsstyrning') ? [{ nyckel: 'installningar', text: 'Inställningar' }] : []),
         ]}
         aktiv={flik}
         satt={sattFlik}
@@ -51,7 +52,60 @@ export function Forening() {
       {flik === 'grupper' && <Grupper jag={jag} />}
       {flik === 'styrelse' && <Styrelse jag={jag} />}
       {flik === 'tilltrade' && <Tilltraden jag={jag} />}
+      {flik === 'installningar' && <Installningar />}
     </>
+  );
+}
+
+/**
+ * Klubbens gränssnittsval.
+ *
+ * Kontrollvyn låg förut i telefonens `localStorage` och gick att slå om
+ * under Konto. Den bär ett eget ordförråd – ett ärende heter "avvikelse"
+ * och har numret D000123 i stället för #123 – så två personer i samma
+ * klubb kunde ha olika ord för samma post utan att veta om det. Valet hör
+ * till klubben, och det står här för att det är här klubben beskrivs.
+ */
+function Installningar() {
+  const notis = useNotis();
+  const { data, laddar, uppdatera } = useHamta(() => api.hamta('/api/forening/installningar'));
+  const [arbetar, sattArbetar] = useState(false);
+
+  if (laddar && !data) return <Vanta />;
+
+  const vaxla = async (pa) => {
+    sattArbetar(true);
+    try {
+      await api.spara('/api/forening/installningar', { kontrollvy: pa });
+      notis(pa ? 'Kontrollvyn är på för hela klubben.' : 'Mobilen visar Backis egen vy.');
+      uppdatera();
+    } catch (e) {
+      notis(e.message, 'fel');
+    } finally {
+      sattArbetar(false);
+    }
+  };
+
+  return (
+    <Kort titel="Mobilens vy" undertext="Gäller alla i klubben, inte den här telefonen">
+      <div className="kropp">
+        <label className="kryssrad">
+          <input
+            type="checkbox"
+            checked={!!data.kontrollvy}
+            disabled={arbetar}
+            onChange={(e) => vaxla(e.target.checked)}
+          />
+          Visa kontrollvyn i mobilappen
+        </label>
+        <p className="liten svag">
+          Kontrollvyn har ett eget ordförråd: ett ärende heter <em>avvikelse</em> och får numret
+          D000123 i stället för #123. Den som ringer och säger &quot;kolla D000123&quot; ska bli
+          förstådd vid datorn – därför är det ett klubbval och inte ett val per telefon.
+          Numret visas numera på båda sätten i vyn.
+        </p>
+      </div>
+    </Kort>
   );
 }
 
@@ -145,7 +199,7 @@ function Matrikel({ jag }) {
               visa: (m) =>
                 m.uppdrag?.length ? (
                   <span className="rad" style={{ gap: 3, flexWrap: 'wrap' }}>
-                    {m.uppdrag.map((u) => <span className="chip" key={u.id}>{u.slag}</span>)}
+                    {m.uppdrag.map((u) => <span className="chip" key={u.id}>{namnet(UPPDRAGSNAMN, u.slag)}</span>)}
                   </span>
                 ) : (
                   <span className="svagare">–</span>
@@ -382,7 +436,7 @@ function GruppLada({ id, jag, medlemmar, stang, uppdaterat }) {
         tomtext="Ingen i gruppen ännu."
         kolumner={[
           { falt: 'namn', rubrik: 'Namn', visa: (m) => <strong>{m.namn}</strong> },
-          { falt: 'roll', rubrik: 'Roll', visa: (m) => <Bricka farg={m.roll === 'tranare' ? 'info' : ''}>{m.roll}</Bricka> },
+          { falt: 'roll', rubrik: 'Roll', visa: (m) => <Bricka farg={m.roll === 'tranare' ? 'info' : ''}>{namnet(ROLLNAMN, m.roll)}</Bricka> },
           { falt: 'epost', rubrik: 'E-post' },
           { falt: 'telefon', rubrik: 'Telefon' },
           ...(far(jag, 'traning')
@@ -496,7 +550,7 @@ function Styrelse({ jag }) {
                   <button
                     className="liten fara"
                     onClick={async () => {
-                      if (!confirm(`Ta bort uppdraget ${u.slag} för ${u.namn}?`)) return;
+                      if (!confirm(`Ta bort uppdraget ${namnet(UPPDRAGSNAMN, u.slag)} för ${u.namn}?`)) return;
                       await api.tabort(`/api/forening/uppdrag/${u.id}`);
                       uppdrag.uppdatera();
                       forening.uppdatera();

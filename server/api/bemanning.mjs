@@ -373,14 +373,60 @@ export const rutter = [
     });
   }),
 
+  /**
+   * "Jag kan inte de här dagarna."
+   *
+   * Otillgängligheten är det enda sättet en medlem kan säga nej i förväg,
+   * och den måste därför betyda något även när hon redan står på ett pass.
+   * Förut gjorde den inte det: bokningen blev kvar, rutnätet visade henne
+   * som bemannad, och ingen fick veta något. Hon trodde att hon hade sagt
+   * ifrån; backansvarig trodde att passet var täckt. Den som upptäckte det
+   * var den som stod ensam i backen.
+   *
+   * Nu avbokas hennes egna pass i perioden, och svaret säger vilka. Ett hål
+   * i schemat syns i rutnätet och i luckräkningen – en person som inte
+   * kommer gör det inte.
+   *
+   * Den som bokar *in* någon över en otillgänglighet hindras av bokaIn();
+   * bara den som får lägga schemat kan köra över det, och då är det ett
+   * medvetet beslut av en människa som vet.
+   */
   rutt('POST', '/api/bemanning/otillganglighet', 'medlem', ({ res, kropp, medlem }) => {
-    const id = spara('otillganglighet', {
-      medlem_id: heltal(kropp.medlem_id) && minstRoll(medlem, 'backansvarig') ? heltal(kropp.medlem_id) : medlem.id,
-      fran: datum(kropp.fran, 'Från') || (() => { throw fel(400, 'Från krävs'); })(),
-      till: datum(kropp.till, 'Till') || datum(kropp.fran, 'Från'),
-      orsak: txt(kropp.orsak, 200),
+    const for_id =
+      heltal(kropp.medlem_id) && minstRoll(medlem, 'backansvarig') ? heltal(kropp.medlem_id) : medlem.id;
+    const fran = datum(kropp.fran, 'Från') || (() => { throw fel(400, 'Från krävs'); })();
+    const till = datum(kropp.till, 'Till') || fran;
+    if (till < fran) throw fel(400, 'Till kan inte vara före Från.');
+    const orsak = txt(kropp.orsak, 200);
+
+    const ut = transaktion(() => {
+      const id = spara('otillganglighet', { medlem_id: for_id, fran, till, orsak });
+      const krockar = alla(
+        `SELECT b.id, p.datum, p.start, p.slut, pos.namn AS position
+           FROM bokning b
+           JOIN pass p ON p.id = b.pass_id
+           JOIN position pos ON pos.id = p.position_id
+          WHERE b.medlem_id = ? AND b.status IN (${aktivaFragetecken})
+            AND p.datum BETWEEN ? AND ?
+          ORDER BY p.datum, p.start`,
+        for_id, ...AKTIVA, fran, till
+      );
+      for (const k of krockar)
+        uppdatera('bokning', k.id, {
+          status: 'avbokad',
+          tid: nu(),
+          kommentar: orsak ? `Avbokad: ${orsak}` : 'Avbokad – otillgänglig',
+        });
+      return { ...en('SELECT * FROM otillganglighet WHERE id=?', id), avbokade: krockar };
     });
-    svar(res, 201, en('SELECT * FROM otillganglighet WHERE id=?', id));
+
+    svar(res, 201, {
+      ...ut,
+      varning: ut.avbokade.length
+        ? `Du stod på ${ut.avbokade.length} ${ut.avbokade.length === 1 ? 'pass' : 'pass'} i perioden. `
+          + `${ut.avbokade.length === 1 ? 'Det är' : 'De är'} avbokade och syns nu som ${ut.avbokade.length === 1 ? 'en lucka' : 'luckor'} i schemat.`
+        : null,
+    });
   }),
 
   rutt('DELETE', '/api/bemanning/otillganglighet/:id', 'medlem', ({ res, param, medlem }) => {

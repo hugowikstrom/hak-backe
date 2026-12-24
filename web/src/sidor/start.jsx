@@ -6,8 +6,9 @@ import { Lank, useJag, usePlattform, useSidor } from '../app.jsx';
 import { Bricka, Kort, Linjegraf, Matare, Nyckeltal, Prioritetsbricka, Statusbricka, Tomt, useHamta, Vanta } from '../delar/bitar.jsx';
 import { Tabell } from '../delar/tabell.jsx';
 import {
-  idag, initialer, INTERVALL, KLARTECKEN, klockslag, langDatum, plusDagar, procent,
-  prognosstund, prognostimme, sedan, tal, tidpunkt, UTRUSTNINGSTYP,
+  BETALSATT, BOKNINGSSTATUS, fargen, idag, initialer, INTERVALL, KLARTECKEN, klockslag,
+  langDatum, namnet, ORDERSTATUS, plusDagar, procent, prognosstund, prognostimme, sedan,
+  tal, tidpunkt, UTRUSTNINGSTYP,
 } from '../nytta.js';
 
 /**
@@ -338,7 +339,11 @@ function Kiosken() {
         under={`${langDatum(idag())} · beställningar och försäljning`}
         knappar={
           <>
-            <Lank till="/kassa" className="knapp primar">Till kassan</Lank>
+            {/* Luckan är personalens arbetsyta, Kassa är administrationen.
+                Den som står i luckan ska inte behöva leta förbi sortiment
+                och plånböcker för att hitta kön. */}
+            <Lank till="/luckan" className="knapp primar">Till luckan</Lank>
+            <Lank till="/kassa" className="knapp">Kassa och sortiment</Lank>
             <a className="knapp" href="/fik/" target="_blank" rel="noreferrer">Gästens vy</a>
           </>
         }
@@ -364,8 +369,8 @@ function Kiosken() {
               { falt: 'rader', rubrik: 'Beställning', sortlos: true, visa: (o) => o.rader.map((r) => `${r.antal}× ${r.namn}`).join(', ') },
               { falt: 'plats', rubrik: 'Var' },
               { falt: 'belopp', rubrik: 'Summa', sifra: true },
-              { falt: 'betald_tid', rubrik: 'Betalt', visa: (o) => (o.betald_tid ? <Bricka farg="ok">{o.betalsatt}</Bricka> : <Bricka farg="fara">nej</Bricka>) },
-              { falt: 'status', rubrik: 'Status', visa: (o) => <Bricka farg={o.status === 'klar' ? 'ok' : 'varning'}>{o.status}</Bricka> },
+              { falt: 'betald_tid', rubrik: 'Betalt', visa: (o) => (o.betald_tid ? <Bricka farg="ok">{namnet(BETALSATT, o.betalsatt)}</Bricka> : <Bricka farg="fara">Ej betald</Bricka>) },
+              { falt: 'status', rubrik: 'Status', visa: (o) => <Bricka farg={fargen(ORDERSTATUS, o.status)}>{namnet(ORDERSTATUS, o.status)}</Bricka> },
               { falt: 'skapad', rubrik: 'Inne', visa: (o) => <span className="liten svag">{sedan(o.skapad)}</span> },
             ]}
           />
@@ -421,7 +426,9 @@ function Uthyrningen() {
         under={`${langDatum(idag())} · utrustning ut och in`}
         knappar={
           <>
-            <Lank till="/kassa" className="knapp primar">Till uthyrningen</Lank>
+            {/* Etiketten hette "Till uthyrningen" och gick till Kassa. */}
+            <Lank till="/luckan" className="knapp primar">Till luckan</Lank>
+            <Lank till="/kassa" className="knapp">Kassa och avtal</Lank>
             <a className="knapp" href="/fik/uthyrning" target="_blank" rel="noreferrer">Gästens vy</a>
           </>
         }
@@ -793,7 +800,7 @@ function Medlemmen() {
                     <strong>{p.position}</strong>
                     <div className="liten svag">{langDatum(p.datum)} {p.start}–{p.slut}</div>
                   </span>
-                  <Bricka farg={p.status === 'tilldelad' ? 'lila' : 'info'}>{p.status}</Bricka>
+                  <Bricka farg={fargen(BOKNINGSSTATUS, p.status)}>{namnet(BOKNINGSSTATUS, p.status)}</Bricka>
                 </li>
               ))}
             </ul>

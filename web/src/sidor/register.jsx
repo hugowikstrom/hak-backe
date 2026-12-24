@@ -4,7 +4,7 @@ import { api } from '../api.js';
 import { useJag } from '../app.jsx';
 import { Bricka, Flikar, Kort, Lada, Ruta, Text, Tomt, useHamta, useNotis, Val, Vanta } from '../delar/bitar.jsx';
 import { Tabell } from '../delar/tabell.jsx';
-import { minstRoll, ROLLNAMN, tal, UTRUSTNINGSTYP } from '../nytta.js';
+import { ARENDESTATUS, minstRoll, namnet, ROLLNAMN, tal, UTRUSTNINGSTYP } from '../nytta.js';
 
 export function Register() {
   const [flik, sattFlik] = useState('medlemmar');
@@ -633,7 +633,7 @@ function Platshistorik({ plats }) {
         ) : (
           arenden_plats.map((a) => (
             <div key={a.id} className="liten">
-              <strong>#{a.id}</strong> {a.titel} <span className="svag">· {a.status}</span>
+              <strong>#{a.id}</strong> {a.titel} <span className="svag">· {namnet(ARENDESTATUS, a.status)}</span>
             </div>
           ))
         )}
@@ -649,7 +649,7 @@ function Platshistorik({ plats }) {
         ) : (
           arenden_maskin.map((a) => (
             <div key={a.id} className="liten">
-              <strong>#{a.id}</strong> {a.titel} <span className="svag">· {a.status}</span>
+              <strong>#{a.id}</strong> {a.titel} <span className="svag">· {namnet(ARENDESTATUS, a.status)}</span>
             </div>
           ))
         )}

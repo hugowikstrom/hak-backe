@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import {
-  ALLVARLIGHET, ARENDESTATUS, ARENDETYP, klockan, nar, useHamta, UTRUSTNINGSSTATUS,
+  ALLVARLIGHET, ARENDESTATUS, ARENDETYP, klockan, namnet, nar, useHamta, UTRUSTNINGSSTATUS,
   UTRUSTNINGSTYP, Vanta,
 } from '../delar.jsx';
 import { Ikon } from './skal.jsx';
@@ -130,7 +130,7 @@ export function Enhet({ vy, ga }) {
           {avvikelser.length
             ? avvikelser.map((a) => (
                 <button key={a.id} className="rad" onClick={() => ga('avvikelse', { arende: a })}>
-                  <span className="txt"><strong>{a.titel}</strong><small>Prio {a.prioritet} · {ARENDESTATUS[a.status] || a.status}</small></span>
+                  <span className="txt"><strong>{a.titel}</strong><small>Prio {a.prioritet} · {namnet(ARENDESTATUS, a.status)}</small></span>
                   <span aria-hidden="true">›</span>
                 </button>
               ))
@@ -259,7 +259,7 @@ export function Avvikelsekort({ a, bild, onClick }) {
       onClick={onClick}>
       <div className="nrrad">
         <Ikon namn="nyckel" storlek={19} />
-        <span className="nr">#D{String(a.id).padStart(6, '0')}</span>
+        <span className="nr">#D{String(a.id).padStart(6, '0')} <span className="kv-aven">· ärende {a.id}</span></span>
       </div>
       <h3>{a.titel}</h3>
       {plats && <div className="objekt">{plats}</div>}
@@ -296,13 +296,13 @@ export function Avvikelse({ vy }) {
   return (
     <>
       <article className="kv-arende avvikelse" style={{ borderRightColor: PRIOFARG[a.prioritet] }}>
-        <div className="nrrad"><span className="nr">D{String(a.id).padStart(6, '0')}</span>
+        <div className="nrrad"><span className="nr">D{String(a.id).padStart(6, '0')} <span className="kv-aven">· ärende {a.id}</span></span>
           <span className="tid">{klockan(a.skapad)}</span></div>
         <h3>{a.titel}</h3>
         {a.beskrivning && <div className="objekt">{a.beskrivning}</div>}
         {a.bild && <img className="kv-foto" src={`/api/bilder/${a.bild}`} alt="Foto på avvikelsen" />}
         <div className="fot">
-          Prio {a.prioritet} · {ARENDESTATUS[a.status] || a.status} · {ALLVARLIGHET[a.allvarlighet] || a.allvarlighet}
+          Prio {a.prioritet} · {namnet(ARENDESTATUS, a.status)} · {namnet(ALLVARLIGHET, a.allvarlighet)}
         </div>
       </article>
 

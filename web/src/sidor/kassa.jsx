@@ -4,31 +4,13 @@ import { api } from '../api.js';
 import { useJag } from '../app.jsx';
 import { Bricka, Flikar, Kort, Lada, Nyckeltal, Text, Tomt, useHamta, useNotis, Val, Vanta } from '../delar/bitar.jsx';
 import { Tabell } from '../delar/tabell.jsx';
-import { klockslag, minstRoll, sedan, tidpunkt } from '../nytta.js';
+import {
+  BETALSATT, BETALSATT_KASSA, fargen, HYRSTATUS, klockslag, minstRoll, namnet,
+  ORDERSTATUS as STATUS, sedan, tidpunkt, valen,
+} from '../nytta.js';
 import { rabattbelopp } from '../../delad/rabatt.js';
 
-const STATUS = {
-  ny: { namn: 'Ny', farg: 'varning' },
-  betald: { namn: 'Betald', farg: 'info' },
-  tillagas: { namn: 'Tillagas', farg: 'varning' },
-  klar: { namn: 'Klar', farg: 'ok' },
-  hamtad: { namn: 'Hämtad', farg: '' },
-  avbruten: { namn: 'Avbruten', farg: '' },
-};
-const HYRSTATUS = {
-  bokad: { namn: 'Bokad', farg: 'varning' },
-  ute: { namn: 'Ute', farg: 'info' },
-  aterlamnad: { namn: 'Återlämnad', farg: 'ok' },
-  forsenad: { namn: 'Försenad', farg: 'fara' },
-  avbruten: { namn: 'Avbruten', farg: '' },
-};
-const BETALSATT = [
-  { varde: 'swish', text: 'Swish' },
-  { varde: 'kort', text: 'Kort' },
-  { varde: 'kontant', text: 'Kontant' },
-  { varde: 'planbok', text: 'Plånbok' },
-  { varde: 'ej_betald', text: 'Ej betald' },
-];
+
 
 export function Kassa() {
   const [flik, sattFlik] = useState('fik');
@@ -116,7 +98,7 @@ function Fiket() {
                   <div className="rad-mellan">
                     <div className="rad">
                       <span className="stortal" style={{ fontSize: 22 }}>{o.nummer}</span>
-                      <Bricka farg={STATUS[o.status]?.farg}>{STATUS[o.status]?.namn || o.status}</Bricka>
+                      <Bricka farg={fargen(STATUS, o.status)}>{namnet(STATUS, o.status)}</Bricka>
                       {o.betald_tid ? <Bricka farg="ok">Betald {o.betalsatt}</Bricka> : <Bricka farg="fara">Obetald</Bricka>}
                       {o.kanal === 'qr' && <Bricka>QR</Bricka>}
                       {o.plats && <Bricka>{o.plats}</Bricka>}
@@ -144,7 +126,7 @@ function Fiket() {
                         varde=""
                         tomtext={o.uppgiven_tid ? 'Kvittera swishen …' : 'Kvittera betalning …'}
                         satt={(v) => v && andra(o, { betalsatt: v, status: 'betald' })}
-                        poster={BETALSATT.filter((b) => b.varde !== 'ej_betald')}
+                        poster={valen(BETALSATT).filter((b) => BETALSATT_KASSA.includes(b.varde) && b.varde !== 'ej_betald')}
                       />
                     )}
                     {o.status !== 'tillagas' && o.status !== 'klar' && (
@@ -181,7 +163,7 @@ function Fiket() {
               { falt: 'belopp', rubrik: 'Summa', sifra: true },
               { falt: 'betalsatt', rubrik: 'Betalt', visa: (o) => (o.betald_tid ? o.betalsatt : <Bricka farg="fara">nej</Bricka>) },
               { falt: 'kanal', rubrik: 'Kanal' },
-              { falt: 'status', rubrik: 'Status', visa: (o) => <Bricka farg={STATUS[o.status]?.farg}>{STATUS[o.status]?.namn}</Bricka> },
+              { falt: 'status', rubrik: 'Status', visa: (o) => <Bricka farg={fargen(STATUS, o.status)}>{namnet(STATUS, o.status)}</Bricka> },
             ]}
           />
         </Kort>
@@ -310,7 +292,7 @@ function SaljLada({ meny, stang, klar }) {
     >
       <div className="faltrad">
         <Text etikett="Sök vara" varde={sok} satt={sattSok} autoFocus />
-        <Val etikett="Betalsätt" varde={betalsatt} satt={sattBetalsatt} tomtext={null} poster={BETALSATT} />
+        <Val etikett="Betalsätt" varde={betalsatt} satt={sattBetalsatt} tomtext={null} poster={valen(BETALSATT).filter((b) => BETALSATT_KASSA.includes(b.varde))} />
         {betalsatt === 'planbok' && (
           <Val
             etikett="Vem betalar"
@@ -483,7 +465,7 @@ function UthyrningsKassa() {
               { falt: 'rader', rubrik: 'Utrustning', sortlos: true, visa: (a) => a.rader.map((r) => `${r.antal}× ${r.namn}`).join(', ') },
               { falt: 'belopp', rubrik: 'Summa', sifra: true },
               { falt: 'betald_tid', rubrik: 'Betalt', visa: (a) => (a.betald_tid ? <Bricka farg="ok">{a.betalsatt}</Bricka> : <Bricka farg="fara">nej</Bricka>) },
-              { falt: 'status', rubrik: 'Status', visa: (a) => <Bricka farg={HYRSTATUS[a.status]?.farg}>{HYRSTATUS[a.status]?.namn}</Bricka> },
+              { falt: 'status', rubrik: 'Status', visa: (a) => <Bricka farg={fargen(HYRSTATUS, a.status)}>{namnet(HYRSTATUS, a.status)}</Bricka> },
               { falt: 'retur_senast', rubrik: 'Åter senast' },
             ]}
           />
@@ -503,7 +485,7 @@ function UthyrningsKassa() {
             { falt: 'skapad', rubrik: 'Tid', visa: (a) => <span className="num">{klockslag(a.skapad)}</span> },
             { falt: 'namn', rubrik: 'Kund', visa: (a) => a.namn || a.mobil || '–' },
             { falt: 'belopp', rubrik: 'Summa', sifra: true },
-            { falt: 'status', rubrik: 'Status', visa: (a) => <Bricka farg={HYRSTATUS[a.status]?.farg}>{HYRSTATUS[a.status]?.namn}</Bricka> },
+            { falt: 'status', rubrik: 'Status', visa: (a) => <Bricka farg={fargen(HYRSTATUS, a.status)}>{namnet(HYRSTATUS, a.status)}</Bricka> },
           ]}
         />
       </Kort>
@@ -551,7 +533,7 @@ function AvtalLada({ avtal, stang, uppdaterat, andra }) {
               varde=""
               tomtext="Kvittera betalning …"
               satt={(v) => v && andra(avtal, { betalsatt: v }).then(uppdaterat)}
-              poster={BETALSATT.filter((b) => b.varde !== 'ej_betald')}
+              poster={valen(BETALSATT).filter((b) => BETALSATT_KASSA.includes(b.varde) && b.varde !== 'ej_betald')}
             />
           )}
           <span className="vaxa" />
@@ -573,7 +555,7 @@ function AvtalLada({ avtal, stang, uppdaterat, andra }) {
       }
     >
       <div className="rad hopp">
-        <Bricka farg={HYRSTATUS[avtal.status]?.farg}>{HYRSTATUS[avtal.status]?.namn}</Bricka>
+        <Bricka farg={fargen(HYRSTATUS, avtal.status)}>{namnet(HYRSTATUS, avtal.status)}</Bricka>
         <Bricka>{avtal.belopp}</Bricka>
         {avtal.betald_tid ? <Bricka farg="ok">Betald {avtal.betalsatt}</Bricka> : <Bricka farg="fara">Obetald</Bricka>}
         {avtal.mobil && <Bricka>{avtal.mobil}</Bricka>}

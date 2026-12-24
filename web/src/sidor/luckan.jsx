@@ -18,7 +18,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { usePlattform } from '../app.jsx';
 import { Kort, Lada, Text, Tomt, useHamta, useNotis, Vanta } from '../delar/bitar.jsx';
-import { far } from '../nytta.js';
+import { far, idag, langDatum } from '../nytta.js';
 
 const kronor = (ore) => `${((ore || 0) / 100).toLocaleString('sv-SE')} kr`;
 
@@ -121,6 +121,15 @@ function Fiket() {
 
   return (
     <>
+      {/* Luckan var den enda menysidan utan rubrik: ordet "Luckan" – som
+          bara finns i personalens ordförråd – stod ingenstans på sidan som
+          heter det, och den som kom från menyn kände inte igen sig. */}
+      <div className="sidhuvud">
+        <div>
+          <h1>Luckan</h1>
+          <div className="undertext">Beställningar som väntar · {langDatum(idag())}</div>
+        </div>
+      </div>
       <div className="luckotopp">
         <Lage
           poster={[
@@ -408,6 +417,15 @@ function Uthyrningen() {
 
   return (
     <>
+      {/* Luckan var den enda menysidan utan rubrik: ordet "Luckan" – som
+          bara finns i personalens ordförråd – stod ingenstans på sidan som
+          heter det, och den som kom från menyn kände inte igen sig. */}
+      <div className="sidhuvud">
+        <div>
+          <h1>Luckan</h1>
+          <div className="undertext">Beställningar som väntar · {langDatum(idag())}</div>
+        </div>
+      </div>
       <div className="luckotopp">
         <Lage
           poster={[

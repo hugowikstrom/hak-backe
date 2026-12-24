@@ -203,6 +203,9 @@ html.kontrollvy { color-scheme: light; }
  * klassen och är grön och klistrad – den färgen hade smittat hit. */
 .kv-arende .nrrad { padding: 12px 14px 6px; display: flex; align-items: center; gap: 8px; }
 .kv-arende .nr { color: #1a73c7; font-size: .92rem; font-weight: 600; }
+/* Husets eget nummer bredvid vyns: "kolla D000123" ska gå att slå upp som
+   ärende 123 vid datorn. Samma post, två nummer, inte två poster. */
+.kv-aven { color: var(--kv-svag); font-weight: 400; }
 .kv-arende .tid { margin-left: auto; color: var(--kv-svag); font-size: .86rem; }
 .kv-arende h3 { margin: 0; padding: 0 14px; font-size: 1.1rem; font-weight: 700; }
 .kv-arende .objekt { padding: 2px 14px 12px; color: var(--kv-svag); font-size: 1rem; }

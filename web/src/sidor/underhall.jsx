@@ -11,7 +11,7 @@ import {
 } from '../delar/bitar.jsx';
 import { Tabell } from '../delar/tabell.jsx';
 import { Arshjul as Hjul } from '../delar/hjul.jsx';
-import { idag, kortDatum } from '../nytta.js';
+import { ALLVARLIGHET, idag, kortDatum, namnet } from '../nytta.js';
 
 const kronor = (ore) => `${Math.round((ore || 0) / 100).toLocaleString('sv-SE')} kr`;
 
@@ -910,7 +910,7 @@ function Dokumentresultat({ r, klar }) {
                 <Kryss key={i} pa={valda.anmarkningar.includes(i)} satt={() => vaxla('anmarkningar', i)}>
                   {a.text}{' '}
                   <span className="svag">
-                    · {a.allvarlighet}
+                    · {namnet(ALLVARLIGHET, a.allvarlighet)}
                     {a.atgardas_senast ? ` · senast ${a.atgardas_senast}` : ''}
                   </span>
                 </Kryss>

@@ -499,6 +499,9 @@ ul.lista { margin: 0; padding: 0; }
 }
 .notis > div.fel { border-left-color: var(--fara); }
 .notis > div.ok { border-left-color: var(--ok); }
+/* En varning är inte ett fel men den ska inte se ut som ett kvitto heller:
+   "dina tre pass är avbokade" är något man behöver hinna läsa. */
+.notis > div.varning { border-left-color: var(--varning); }
 @keyframes in { from { opacity: 0; transform: translateY(6px); } }
 .tasta { font-family: var(--mono); font-size: 10.5px; border: 1px solid var(--ram-stark); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; background: var(--bak-2); color: var(--text-svag); }
 

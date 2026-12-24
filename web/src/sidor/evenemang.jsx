@@ -13,7 +13,7 @@ import { api } from '../api.js';
 import { Lank } from '../app.jsx';
 import { Bricka, Falt, Kort, Lada, Text, Tomt, useHamta, useNotis, Val, Vanta } from '../delar/bitar.jsx';
 import { Tabell } from '../delar/tabell.jsx';
-import { idag, langDatum } from '../nytta.js';
+import { BETALSATT, idag, langDatum, namnet } from '../nytta.js';
 
 const SLAG = {
   lager: { namn: 'Läger', farg: '' },
@@ -22,10 +22,6 @@ const SLAG = {
   mote: { namn: 'Möte', farg: 'svag' },
 };
 const STATUS = { planerat: 'Planerat', oppet: 'Öppet', genomfort: 'Genomfört', installt: 'Inställt' };
-const BETALSATT = {
-  planbok: 'Plånboken', swish: 'Swish', kort: 'Kort', kontant: 'Kontant', faktura: 'Faktura',
-};
-
 /** "12–15 februari" blir läsbart; en enda dag ska inte visas som ett spann. */
 const nar = (e) => {
   const d = (v) => langDatum(String(v).slice(0, 10));
@@ -164,7 +160,7 @@ function Evenemangskort({ e, arrangor, saldo_ore, oppna, uppdatera, notis }) {
     <article className={`evenemangskort${gammalt ? ' blek' : ''}`}>
       <header>
         <Bricka farg={SLAG[e.slag]?.farg}>{SLAG[e.slag]?.namn || e.slag}</Bricka>
-        {e.status !== 'oppet' && <Bricka farg={e.status === 'installt' ? 'fara' : 'svag'}>{STATUS[e.status]}</Bricka>}
+        {e.status !== 'oppet' && <Bricka farg={e.status === 'installt' ? 'fara' : ''}>{STATUS[e.status]}</Bricka>}
         <button className="tom liten" onClick={oppna}>Detaljer</button>
       </header>
 
@@ -309,7 +305,7 @@ function Detalj({ id, arrangor, stang, andrat }) {
                   falt: 'betald_tid', rubrik: 'Avgift',
                   visa: (a) =>
                     a.betald_tid ? (
-                      <Bricka farg="ok">{BETALSATT[a.betalsatt] || 'Betald'}</Bricka>
+                      <Bricka farg="ok">{a.betalsatt ? namnet(BETALSATT, a.betalsatt) : 'Betald'}</Bricka>
                     ) : arrangor ? (
                       <div className="knapprad">
                         <button className="liten" onClick={() => ange(a, 'swish')}>Swish</button>

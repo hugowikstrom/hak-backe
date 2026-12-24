@@ -68,6 +68,9 @@ export function Arenden({ ga }) {
                 <span className="nr">
                   #{r.slag === 'avvikelse' ? 'D' : r.slag === 'kontroll' ? 'C' : 'S'}
                   {String(r.id).padStart(6, '0')}
+                  {/* Samma post heter #123 vid datorn. Utan översättningen
+                      går "kolla D000123" inte att slå upp i backsystemet. */}
+                  {r.slag === 'avvikelse' && <span className="kv-aven"> · ärende {r.id}</span>}
                 </span>
                 <span className="tid">Senast ändrat: {String(r.tid).slice(0, 10)}</span>
               </div>

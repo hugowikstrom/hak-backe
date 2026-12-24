@@ -280,7 +280,7 @@ function Ideer({ del, uppdatera, jag }) {
               <header>
                 <strong>{i.skapad_av || 'Medlem'}</strong>
                 <span className="liten svag">{String(i.skapad).slice(0, 10)}</span>
-                {i.inspelad ? <Bricka farg="svag">inspelad</Bricka> : null}
+                {i.inspelad ? <Bricka farg="info">inspelad</Bricka> : null}
                 {i.egen && <Bricka farg="info">din</Bricka>}
               </header>
               <p>{i.text}</p>

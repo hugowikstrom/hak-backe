@@ -7,8 +7,8 @@ import { Tabell } from '../delar/tabell.jsx';
 import { Prognos } from '../delar/prognos.jsx';
 import { Uppmatt } from '../delar/uppmatt.jsx';
 import {
-  grader, initialer, KLARTECKEN, klarteckenLokalt, klockslag, minstRoll, sedan, tal,
-  tidpunkt, UTRUSTNINGSTYP, wetbulbLokalt,
+  grader, initialer, KLARTECKEN, klarteckenLokalt, klockslag, minstRoll, namnet, sedan,
+  SNOKVALITET, tal, tidpunkt, UTRUSTNINGSTYP, wetbulbLokalt,
 } from '../nytta.js';
 
 const TOM = {
@@ -270,7 +270,7 @@ export function Snolaggning() {
             { falt: 'vattentryck', rubrik: 'Vatten bar', sifra: true, ...faltRedigering('vattentryck', matningar, jag) },
             { falt: 'lufttryck', rubrik: 'Luft bar', sifra: true, ...faltRedigering('lufttryck', matningar, jag) },
             { falt: 'vind_styrka', rubrik: 'Vind', sifra: true, visa: (r) => `${tal(r.vind_styrka)} ${r.vind_riktning || ''}` },
-            { falt: 'snokvalitet', rubrik: 'Snö', visa: (r) => (r.snokvalitet ? <Bricka farg={r.snokvalitet === 'blot' ? 'varning' : ''}>{r.snokvalitet}</Bricka> : '–') },
+            { falt: 'snokvalitet', rubrik: 'Snö', visa: (r) => (r.snokvalitet ? <Bricka farg={r.snokvalitet === 'blot' ? 'varning' : ''}>{namnet(SNOKVALITET, r.snokvalitet)}</Bricka> : '–') },
             { falt: 'anteckning', rubrik: 'Anteckning' },
             { falt: 'av', rubrik: 'Av', visa: (r) => <span className="initial" title={r.av}>{initialer(r.av)}</span> },
           ]}

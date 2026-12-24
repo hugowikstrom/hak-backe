@@ -10,6 +10,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { aktuellForening, medSkal, oppna, ROT } from './db.mjs';
+import { installning } from './planbok.mjs';
 
 const REGISTER = process.env.HAK_FORENINGSREGISTER || join(ROT, 'data', 'foreningar.json');
 
@@ -147,6 +148,21 @@ export function instans(falt, reserv = null) {
   return v === undefined || v === null || v === '' ? reserv : v;
 }
 
+/**
+ * Är kontrollvyn påslagen för föreningen?
+ *
+ * Läses genom en försiktig import: `publikForening` anropas också innan
+ * databasen är öppnad (i prov och vid uppstart), och en inställning som
+ * inte går att läsa ska ge standardvärdet, inte ett undantag.
+ */
+function kontrollvyPa() {
+  try {
+    return installning('kontrollvy') === '1';
+  } catch {
+    return false;
+  }
+}
+
 /** Det klienten behöver veta om föreningen den pratar med. */
 export const publikForening = (f) => ({
   nyckel: f.nyckel,
@@ -156,4 +172,6 @@ export const publikForening = (f) => ({
   plats: f.plats,
   profil: f.profil,
   swish: !!f.swish,
+  // Klubbens val av mobilvy, inte telefonens. Se STANDARD i planbok.mjs.
+  kontrollvy: kontrollvyPa(),
 });

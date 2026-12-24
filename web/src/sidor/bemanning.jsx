@@ -5,8 +5,8 @@ import { useJag } from '../app.jsx';
 import { Bricka, Kort, Lada, Matare, Nyckeltal, Ruta, Text, Tomt, useHamta, useNotis, Val, Vanta } from '../delar/bitar.jsx';
 import { Tabell } from '../delar/tabell.jsx';
 import {
-  arHelg, DAGNAMN, idag, initialer, kortDatum, langDatum, manadsdag, minstRoll,
-  PASSLAG, plusDagar, procent, tal, veckodag,
+  arHelg, BOKNINGSSTATUS, DAGNAMN, fargen, idag, initialer, kortDatum, langDatum, manadsdag,
+  minstRoll, namnet, PASSLAG, plusDagar, procent, tal, valen, veckodag,
 } from '../nytta.js';
 
 const AKTIVA = ['bokad', 'tilldelad', 'narvarande'];
@@ -497,14 +497,14 @@ function PassLada({ pass, far, jag, medlemmar, stang, uppdaterat }) {
                     onChange={(e) => gor(() => api.spara(`/api/bemanning/bokningar/${b.id}`, { status: e.target.value }))}
                     style={{ width: 130 }}
                   >
-                    <option value="bokad">Bokad</option>
-                    <option value="tilldelad">Tilldelad</option>
-                    <option value="narvarande">Närvarande</option>
-                    <option value="uteblev">Uteblev</option>
-                    <option value="avbokad">Avbokad</option>
+                    {valen(BOKNINGSSTATUS).map((v) => (
+                      <option key={v.varde} value={v.varde}>{v.text}</option>
+                    ))}
                   </select>
                 ) : (
-                  <Bricka>{b.status}</Bricka>
+                  // Läsaren fick förut `tilldelad` medan den som fick ändra
+                  // fick "Tilldelad" i rullgardinen intill. Samma ordlista nu.
+                  <Bricka farg={fargen(BOKNINGSSTATUS, b.status)}>{namnet(BOKNINGSSTATUS, b.status)}</Bricka>
                 )}
                 {(far || b.medlem_id === jag.id) && (
                   <button className="liten fara" onClick={() => gor(() => api.tabort(`/api/bemanning/bokningar/${b.id}`), 'Bokningen borttagen.')}>

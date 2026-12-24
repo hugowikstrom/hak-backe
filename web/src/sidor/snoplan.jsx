@@ -9,9 +9,14 @@ import {
   Bricka, Falt, Flikar, Kort, Lada, Nyckeltal, Text, Tomt, useHamta, useNotis, Val, Vanta,
 } from '../delar/bitar.jsx';
 import { Tabell } from '../delar/tabell.jsx';
-import { kortDatum, tal } from '../nytta.js';
+import {
+  fargen, FONSTERSTATUS, FORFRAGAN, kortDatum, kortnamnet, namnet, tal, TILLGANGLIGHET,
+} from '../nytta.js';
 
-const NIVAFARG = { garna: 'ok', kanske: 'info', vid_brist: 'varning', nej: '' };
+// Samma tillgänglighetsnivå renderades förut på fyra sätt på den här sidan:
+// en engångsöversättning gav brickan `garna`, nyckeltalet sa "Reserver" och
+// tabellen "Reserv vid personalbrist". Brickan tar kortnamnet (plats för ett
+// ord), tabellen hela namnet – men ur samma ordlista.
 const klockan = (t) => (t || '').slice(11, 16);
 const dagOchTid = (t) => `${kortDatum((t || '').slice(0, 10))} ${klockan(t)}`;
 
@@ -121,7 +126,7 @@ function Fonster() {
                 sortlos: true,
                 visa: (p) =>
                   p.sparat ? (
-                    <Bricka farg={p.sparat.status === 'planerat' ? 'ok' : ''}>{p.sparat.status}</Bricka>
+                    <Bricka farg={fargen(FONSTERSTATUS, p.sparat.status)}>{namnet(FONSTERSTATUS, p.sparat.status)}</Bricka>
                   ) : (
                     <button onClick={() => ta(p)}>Ta det här fönstret</button>
                   ),
@@ -146,7 +151,7 @@ function Fonster() {
               { falt: 'till', rubrik: 'Till', visa: (p) => dagOchTid(p.till) },
               { falt: 'lagsta_wetbulb', rubrik: 'Wetbulb', sifra: true, visa: (p) => (p.lagsta_wetbulb != null ? `${tal(p.lagsta_wetbulb)} °C` : '–') },
               { falt: 'pass', rubrik: 'Pass', sifra: true },
-              { falt: 'status', rubrik: 'Status', visa: (p) => <Bricka farg={p.status === 'planerat' ? 'ok' : 'varning'}>{p.status}</Bricka> },
+              { falt: 'status', rubrik: 'Status', visa: (p) => <Bricka farg={fargen(FONSTERSTATUS, p.status)}>{namnet(FONSTERSTATUS, p.status)}</Bricka> },
               {
                 falt: 'id',
                 rubrik: '',
@@ -449,8 +454,8 @@ function Kandidater({ pass, klar }) {
                 {x.gjort_timmar != null ? `${Math.round(x.gjort_timmar)} h i säsongen` : ''}
               </span>
             </span>
-            <Bricka farg={NIVAFARG[x.niva]}>{x.niva === 'vid_brist' ? 'reserv' : x.niva}</Bricka>
-            {x.fragad && <Bricka farg={x.fragad === 'accepterad' ? 'ok' : x.fragad === 'avbojd' ? 'fara' : 'varning'}>{x.fragad}</Bricka>}
+            <Bricka farg={fargen(TILLGANGLIGHET, x.niva)}>{kortnamnet(TILLGANGLIGHET, x.niva)}</Bricka>
+            {x.fragad && <Bricka farg={fargen(FORFRAGAN, x.fragad)}>{namnet(FORFRAGAN, x.fragad)}</Bricka>}
           </label>
         ))}
       </Kort>
@@ -501,8 +506,8 @@ function Tillganglighet() {
           <Kort tat>
             <div className="rad gap-16 hopp">
               <Nyckeltal etikett="Svarat" varde={svarade.length} />
-              <Nyckeltal etikett="Vill gärna" varde={svarade.filter((s) => s.niva === 'garna').length} farg="ok" />
-              <Nyckeltal etikett="Reserver" varde={svarade.filter((s) => s.niva === 'vid_brist').length} />
+              <Nyckeltal etikett={kortnamnet(TILLGANGLIGHET, 'garna')} varde={svarade.filter((s) => s.niva === 'garna').length} farg="ok" />
+              <Nyckeltal etikett={kortnamnet(TILLGANGLIGHET, 'vid_brist')} varde={svarade.filter((s) => s.niva === 'vid_brist').length} />
               <Nyckeltal etikett="Har inte svarat" varde={saknas.length} farg={saknas.length ? 'varning' : 'ok'} />
             </div>
           </Kort>
@@ -521,9 +526,7 @@ function Tillganglighet() {
                   falt: 'niva',
                   rubrik: 'Nivå',
                   visa: (s) => (
-                    <Bricka farg={NIVAFARG[s.niva]}>
-                      {t.data.nivaer.find((n) => n.nyckel === s.niva)?.namn || s.niva}
-                    </Bricka>
+                    <Bricka farg={fargen(TILLGANGLIGHET, s.niva)}>{namnet(TILLGANGLIGHET, s.niva)}</Bricka>
                   ),
                 },
                 { falt: 'nattpass', rubrik: 'Natt', visa: (s) => (s.nattpass ? 'ja' : 'nej') },

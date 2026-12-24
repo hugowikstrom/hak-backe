@@ -8,6 +8,7 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import { Falt, useHamta, useNotis, Val } from './bitar.jsx';
+import { matvarde } from '../nytta.js';
 
 export function Bekrafta({ post, klar }) {
   const notis = useNotis();
@@ -70,8 +71,10 @@ export function Bekrafta({ post, klar }) {
 
       {!!Object.keys(f.matvarden || {}).length && (
         <div className="meddelande info">
+          {/* Kolumnnamnet och siffran utan enhet går inte att granska, och
+              det här är just det steg där en människa ska granska. */}
           Mätvärden ur talet sparas som manuellt rapporterade:{' '}
-          {Object.entries(f.matvarden).map(([n, v]) => `${n} ${v}`).join(', ')}
+          {Object.entries(f.matvarden).map(([n, v]) => matvarde(n, v)).join(', ')}
         </div>
       )}
 

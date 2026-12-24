@@ -4,7 +4,7 @@ import { api } from '../api.js';
 import { Lank, useJag } from '../app.jsx';
 import { Bricka, Kort, Matare, Nyckeltal, Text, Tomt, useHamta, useNotis, Vanta } from '../delar/bitar.jsx';
 import { Tabell } from '../delar/tabell.jsx';
-import { idag, INSATSSLAG, kortDatum, langDatum, PASSLAG, procent, ROLLNAMN, tal, UPPDRAGSNAMN } from '../nytta.js';
+import { BOKNINGSSTATUS, fargen, idag, INSATSSLAG, KORTSTATUS, kortDatum, langDatum, namnet, PASSLAG, procent, ROLLNAMN, tal, UPPDRAGSNAMN } from '../nytta.js';
 
 /**
  * Varför jag ser det jag ser.
@@ -84,8 +84,8 @@ function MittLiftkort() {
                   : 'Inget giltigt liftkort'}
               </div>
             </div>
-            <Bricka farg={p.status === 'aktivt' ? (giltiga.length ? 'ok' : 'varning') : 'fara'}>
-              {p.status === 'aktivt' ? (giltiga.length ? 'gäller' : 'tomt') : p.status}
+            <Bricka farg={p.status === 'aktivt' ? (giltiga.length ? 'ok' : 'varning') : fargen(KORTSTATUS, p.status)}>
+              {p.status === 'aktivt' ? (giltiga.length ? 'gäller' : 'tomt') : namnet(KORTSTATUS, p.status)}
             </Bricka>
           </div>
         );
@@ -108,9 +108,13 @@ export function Mina() {
 
   const gor = async (fn, meddelande) => {
     try {
-      await fn();
+      const r = await fn();
       mina.uppdatera();
-      if (meddelande) notis(meddelande);
+      // Servern svarar ibland med en varning som är viktigare än kvittot:
+      // att en otillgänglighet avbokade pass man redan stod på, till
+      // exempel. Den ska inte tystas av ett "Sparat.".
+      if (r?.varning) notis(r.varning, 'varning');
+      else if (meddelande) notis(meddelande);
     } catch (e) {
       notis(e.message, 'fel');
     }
@@ -193,7 +197,7 @@ export function Mina() {
             { falt: 'datum', rubrik: 'Datum', visa: (p) => <span className="num">{langDatum(p.datum)}</span> },
             { falt: 'start', rubrik: 'Tid', visa: (p) => <span className="num">{p.start}–{p.slut}</span> },
             { falt: 'position', rubrik: 'Position', visa: (p) => <strong>{p.position}</strong> },
-            { falt: 'status', rubrik: 'Status', visa: (p) => <Bricka farg={p.status === 'tilldelad' ? 'lila' : 'info'}>{p.status}</Bricka> },
+            { falt: 'status', rubrik: 'Status', visa: (p) => <Bricka farg={fargen(BOKNINGSSTATUS, p.status)}>{namnet(BOKNINGSSTATUS, p.status)}</Bricka> },
           ]}
         />
       </Kort>
@@ -231,7 +235,7 @@ export function Mina() {
                 onClick={() =>
                   gor(
                     () => api.skapa('/api/bemanning/otillganglighet', { fran: nyFran, till: nyTill, orsak }),
-                    'Sparat.'
+                    'Sparat. Du är markerad otillgänglig de dagarna.'
                   ).then(() => sattOrsak(''))
                 }
               >
@@ -290,7 +294,7 @@ export function Mina() {
               { falt: 'datum', rubrik: 'Datum', visa: (p) => <span className="num">{langDatum(p.datum)}</span> },
               { falt: 'start', rubrik: 'Tid', visa: (p) => <span className="num">{p.start}–{p.slut}</span> },
               { falt: 'position', rubrik: 'Position' },
-              { falt: 'status', rubrik: 'Status', visa: (p) => <Bricka farg={p.status === 'narvarande' ? 'ok' : ''}>{p.status}</Bricka> },
+              { falt: 'status', rubrik: 'Status', visa: (p) => <Bricka farg={fargen(BOKNINGSSTATUS, p.status)}>{namnet(BOKNINGSSTATUS, p.status)}</Bricka> },
             ]}
           />
         </Kort>

@@ -38,14 +38,21 @@ export function App() {
   const [medlem, sattMedlem] = useState(undefined);
   const [forening, sattForening] = useState(null);
   const [moduler, sattModuler] = useState([]);
-  // Värdnamnet väljer vy. Ett sparat val vinner, så att den som hittat
-  // hit från fel adress slipper leta tillbaka.
-  const [kontrollvy] = useState(() => {
-    // ?kontroll=1 i adressen vinner över allt och sparas – det är så
-    // vyn demonstreras och filmas utan att byta värdnamn.
+  // Vilken vy appen visar är ett **klubbval**, inte ett telefonval. Det
+  // låg förut bara i `localStorage`: två personer i samma klubb kunde ha
+  // olika ord för samma post ("avvikelse D000123" mot "ärende 123") utan
+  // att någon av dem visste om det, och valet gick att slå om av misstag
+  // under Konto. Nu bär föreningen det (`forening.kontrollvy`), och det
+  // sparade värdet är bara en cache så att första målningen blir rätt
+  // innan /api/plattform hunnit svara.
+  //
+  // `?kontroll=1` i adressen vinner fortfarande över allt och sparas – det
+  // är så vyn demonstreras och filmas utan att byta värdnamn.
+  const [kontrollvy, sattKontrollvy] = useState(() => {
     const fran = new URLSearchParams(window.location.search).get('kontroll');
     if (fran !== null) {
       localStorage.setItem('hak-kontrollvy', fran === '1' ? '1' : '0');
+      localStorage.setItem('hak-kontrollvy-tvingad', '1');
       return fran === '1';
     }
     const sparat = localStorage.getItem('hak-kontrollvy');
@@ -78,6 +85,12 @@ export function App() {
       .then((d) => {
         sattForening(d.forening);
         sattModuler((d.moduler || []).map((m) => m.nyckel ?? m));
+        // Klubbens val vinner över det sparade, utom när adressen tvingat
+        // fram en vy för en demonstration.
+        if (d.forening?.kontrollvy !== undefined && localStorage.getItem('hak-kontrollvy-tvingad') !== '1') {
+          localStorage.setItem('hak-kontrollvy', d.forening.kontrollvy ? '1' : '0');
+          sattKontrollvy(!!d.forening.kontrollvy);
+        }
       })
       .catch(() => {});
   }, []);

@@ -124,6 +124,42 @@ test('otillgänglighet blockerar bokning', async () => {
   assert.match(r.kropp.fel, /otillgänglig/);
 });
 
+test('en otillgänglighet avbokar passen man redan stod på', async () => {
+  // Förut blev bokningen kvar. Rutnätet visade henne som bemannad, hon
+  // trodde att hon hade sagt ifrån, och den som upptäckte det var den som
+  // stod ensam i backen. Ett hål i schemat syns; en person som inte kommer
+  // gör det inte.
+  const dag = PASSDAGAR[3] || PASSDAGAR[PASSDAGAR.length - 1];
+  const pos = db.spara('position', { nyckel: 'provpos', namn: 'Provposition' });
+  const pass = db.spara('pass',
+    { datum: dag, start: '09:00', slut: '16:00', position_id: pos, behov: 1, slag: 'dag', publicerad: 1 });
+  await ok('POST', `/api/bemanning/pass/${pass}/boka`, {});
+  assert.equal(db.en('SELECT status FROM bokning WHERE pass_id=?', pass).status, 'bokad');
+
+  const svar = await ok('POST', '/api/bemanning/otillganglighet',
+    { fran: dag, till: dag, orsak: 'Bortrest' });
+  assert.equal(svar.avbokade.length, 1, 'svaret säger vilka pass som föll bort');
+  assert.equal(svar.avbokade[0].datum, dag);
+  assert.match(svar.varning, /avbokade/, 'och säger det i klartext');
+  const efter = db.en('SELECT status, kommentar FROM bokning WHERE pass_id=?', pass);
+  assert.equal(efter.status, 'avbokad');
+  assert.match(efter.kommentar, /Bortrest/, 'orsaken följer med så att planeraren förstår hålet');
+
+  // Städa upp: passet ska inte störa de andra proven.
+  db.kor('DELETE FROM bokning WHERE pass_id=?', pass);
+  db.kor('DELETE FROM pass WHERE id=?', pass);
+  db.kor('DELETE FROM position WHERE id=?', pos);
+  db.kor("DELETE FROM otillganglighet WHERE orsak='Bortrest'");
+});
+
+test('en otillgänglighet utan krockar säger inget om avbokningar', async () => {
+  const svar = await ok('POST', '/api/bemanning/otillganglighet',
+    { fran: dag(120), till: dag(121), orsak: 'Semester' });
+  assert.deepEqual(svar.avbokade, []);
+  assert.equal(svar.varning, null, 'ingen varning när inget hände');
+  db.kor("DELETE FROM otillganglighet WHERE orsak='Semester'");
+});
+
 test('"lediga" innehåller bara pass medlemmen faktiskt kan boka', async () => {
   // Ida är inloggad, bokad på PASSDAGAR[0] och har anmält sig otillgänglig
   // PASSDAGAR[1]. Passen nedan ligger med flit bortom autoplaneringens

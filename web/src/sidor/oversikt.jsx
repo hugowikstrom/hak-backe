@@ -235,7 +235,7 @@ export function Oversikt() {
               ))}
             </ul>
           ) : (
-            <Tomt>Inga pågående körningar.</Tomt>
+            <Tomt>Inga pågående ronder.</Tomt>
           )}
         </Kort>
 

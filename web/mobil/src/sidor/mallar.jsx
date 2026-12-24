@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { api, hamtaMedCache } from '../api.js';
 import {
-  Ark, Bricka, flertal, INTERVALL, Omrade, Post, Segment, Text, Tomt, useHamta, useNotis, UTRUSTNINGSTYP, Val, Vanta,
+  Ark, BekraftaArk, Bricka, flertal, INTERVALL, Omrade, Post, Segment, Text, Tomt, useHamta, useNotis, UTRUSTNINGSTYP, Val, Vanta,
 } from '../delar.jsx';
 
 const TOM_MALL = {
@@ -76,6 +76,7 @@ function MallArk({ mall, typer, omraden, stang, klar }) {
   const [punkter, sattPunkter] = useState(mall.punkter || []);
   const [punkt, sattPunkt] = useState(null);
   const [sparar, sattSparar] = useState(false);
+  const [taBortFraga, sattTaBortFraga] = useState(false);
   const satt = (k) => (v) => sattF((g) => ({ ...g, [k]: v }));
 
   const flytta = (i, steg) =>
@@ -110,7 +111,7 @@ function MallArk({ mall, typer, omraden, stang, klar }) {
   };
 
   const taBort = async () => {
-    if (!confirm(`Ta bort "${f.namn}"?`)) return;
+    sattTaBortFraga(false);
     try {
       const r = await api.tabort(`/api/checklistor/mallar/${mall.id}`);
       klar(r.borttagen ? 'Checklistan är borttagen.' : `Checklistan har ${r.korningar} ronder i historiken och gjordes vilande i stället.`);
@@ -225,8 +226,18 @@ function MallArk({ mall, typer, omraden, stang, klar }) {
       {!mall.ny && (
         <div className="knapprad">
           <button onClick={kopiera}>Kopiera</button>
-          <button className="fara" onClick={taBort}>Ta bort</button>
+          <button className="fara" onClick={() => sattTaBortFraga(true)}>Ta bort</button>
         </div>
+      )}
+
+      {taBortFraga && (
+        <BekraftaArk
+          titel="Ta bort checklistan?"
+          text={`"${f.namn}" försvinner ur listan. Har den ronder i historiken görs den vilande i stället – historiken rörs aldrig.`}
+          knapp="Ta bort"
+          stang={() => sattTaBortFraga(false)}
+          bekrafta={taBort}
+        />
       )}
 
       {punkt && (

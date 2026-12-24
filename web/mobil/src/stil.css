@@ -135,6 +135,12 @@ a { color: var(--klubb); }
 .bricka.varning { background: var(--varning-mjuk); color: var(--varning); }
 .bricka.fara { background: var(--fara-mjuk); color: var(--fara); }
 .bricka.info { background: var(--info-mjuk); color: var(--info); border-color: transparent; }
+/* Husets färger är gemensamma för alla tre klienterna: en bricka märkt med
+   en färg stilmallen inte känner ritas neutral, och ett nattpass som ser ut
+   som ett dagpass är ett besked som gick förlorat. Se tests/brickfarg. */
+.bricka.natt { background: var(--natt-mjuk); color: var(--natt); border-color: transparent; }
+.bricka.lila { background: var(--lila-mjuk); color: var(--lila); border-color: transparent; }
+.bricka.klubb { background: var(--klubb-mjuk); color: var(--klubb); border-color: transparent; }
 .brickrad { display: flex; gap: 6px; flex-wrap: wrap; }
 
 /* ---------- 5 Knappar ---------- */

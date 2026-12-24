@@ -41,67 +41,18 @@ export const heltal = (v) => (v == null ? '–' : Math.round(v).toString());
 export const grader = (v) => (v == null ? '–' : `${tal(v)} °C`);
 export const procent = (v) => (v == null ? '–' : `${Math.round(v)} %`);
 
-export const PRIORITET = {
-  1: { namn: 'Akut', farg: 'fara' },
-  2: { namn: 'Hög', farg: 'varning' },
-  3: { namn: 'Normal', farg: '' },
-  4: { namn: 'Låg', farg: '' },
-};
-export const ALLVARLIGHET = {
-  sakerhetsrisk: 'Säkerhetsrisk',
-  driftstopp: 'Driftstopp',
-  begransar: 'Begränsar',
-  kosmetisk: 'Kosmetisk',
-};
-export const ARENDESTATUS = {
-  ny: { namn: 'Ny', farg: 'info' },
-  bekraftad: { namn: 'Bekräftad', farg: 'lila' },
-  pagar: { namn: 'Pågår', farg: 'varning' },
-  vantar: { namn: 'Väntar', farg: '' },
-  atgardad: { namn: 'Åtgärdad', farg: 'ok' },
-  stangd: { namn: 'Stängd', farg: '' },
-};
-export const ARENDETYP = { fel: 'Fel', brist: 'Brist', forbattring: 'Förbättring', risk: 'Risk' };
-export const UTRUSTNINGSTYP = {
-  lans: 'Lans', flakt: 'Fläkt', pumpstation: 'Pumpstation', kompressor: 'Kompressor',
-  lift: 'Lift', band: 'Band', pistmaskin: 'Pistmaskin', ovrigt: 'Övrigt',
-};
-export const INTERVALL = {
-  vid_start: 'Vid start', per_pass: 'Per pass', dagligen: 'Dagligen',
-  veckovis: 'Veckovis', sasong: 'Säsong',
-};
-export const ROLLNAMN = {
-  medlem: 'Medlem',
-  volontar: 'Volontär',
-  tranare: 'Tränare',
-  backansvarig: 'Backansvarig',
-  anlaggningsansvarig: 'Anläggningsansvarig',
-  admin: 'Administratör',
-};
-/** Spegling av UPPDRAG i server/behorighet.mjs, för att kunna visa namnet. */
-export const UPPDRAGSNAMN = {
-  ordforande: 'Ordförande',
-  vice_ordforande: 'Vice ordförande',
-  kassor: 'Kassör',
-  sekreterare: 'Sekreterare',
-  ledamot: 'Styrelseledamot',
-  suppleant: 'Suppleant',
-  valberedning: 'Valberedning',
-  revisor: 'Revisor',
-  sektionsansvarig: 'Sektionsansvarig',
-  tranare: 'Tränare',
-  volontar: 'Volontär',
-  backansvarig: 'Backansvarig',
-  anlaggningsansvarig: 'Anläggningsansvarig',
-};
-export const PASSLAG = { dag: 'Dag', kvall: 'Kväll', natt: 'Natt' };
-export const KLARTECKEN = {
-  utmarkt: 'Utmärkt', mycket_bra: 'Mycket bra', bra: 'Bra', ok: 'OK',
-  marginellt: 'Marginellt', nej: 'Nej', okant: 'Okänt',
-};
-export const INSATSSLAG = {
-  pass: 'Pass', snolaggning: 'Snöläggning', arbetsdag: 'Arbetsdag', ovrigt: 'Övrigt',
-};
+// Ordlistorna bor i web/delad/ordlista.js: mobilen och kiosken visar samma
+// värden för samma människor, och tre avskrifter av samma tabell glider
+// isär. `begransar` hann bli "Begränsar" här och "Begränsar driften" i
+// mobilen innan de slogs ihop.
+export {
+  ALLVARLIGHET, ARENDESTATUS, ARENDETYP, BETALSATT, BETALSATT_KASSA, BOKNINGSSTATUS, fargen, flertal,
+  FONSTERSTATUS, FORFRAGAN, HYRSTATUS, INSATSSLAG, INTERVALL, KLARTECKEN, KORTSTATUS,
+  kortnamnet, LIFTKORTSTATUS, MATFALT, matvarde, MEDLEMSKATEGORI, namnet, ORDERSTATUS,
+  ORDERSTATUS_GAST, PASSLAG, PRIORITET, ROLLNAMN, SNOKVALITET, TILLGANGLIGHET,
+  UPPDRAGSNAMN, UTLAGGSSTATUS, UTLAGGSSTATUS_MIN, UTRUSTNINGSSTATUS, UTRUSTNINGSTYP,
+  UTRUSTNINGSTYP_FLERTAL, valen,
+} from '../delad/ordlista.js';
 // Rollerna bor i delad kod: mobilen och kiosken behöver samma svar, och
 // tre avskrifter av samma tabell glider isär. Se web/delad/roller.js.
 export { far, minstRoll, RANG } from '../delad/roller.js';

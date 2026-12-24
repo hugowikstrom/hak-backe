@@ -252,3 +252,63 @@ test('luckan hör till kiosken och kräver kassabehörighet', async () => {
   assert.ok(ARBETSYTOR.kiosk.sidor.includes('luckan'));
   assert.ok(ARBETSYTOR.uthyrning.sidor.includes('luckan'));
 });
+
+// ---------------------------------------------------------------------------
+// Arbetsytorna är en elfte behörighetskälla, och den är handskriven
+// ---------------------------------------------------------------------------
+//
+// `behorighet.mjs` räknar fyra additiva källor – roll, uppdrag, kompetens,
+// grupp – och skickar ut ett färdigt `roll_niva`. `ARBETSYTOR` hänger inte
+// ihop med dem: den är en lista som någon skrivit för hand, och när en sida
+// faller ur den säger servern ja medan menyn inte visar vägen. Det är den
+// tystaste sorten av fel, för den drabbade får ingen felkod att fråga om.
+//
+// Tre har hittats i efterhand: `projekt` fanns i ingen yta alls, `jour`
+// saknades i medlemmens, och uthyrningskompetensen gav behörigheten
+// `liftkort` utan att ytan bar sidan.
+
+test('varje sida i varje modul hör till minst en arbetsyta', async () => {
+  const { MODULDATA } = await import('../server/moduldata.mjs');
+  const { ARBETSYTOR } = await import('../server/behorighet.mjs');
+  // `start` och `hjalp` visas alltid, utanför ytan (web/src/app.jsx).
+  const ALLTID = new Set(['start', 'hjalp', 'oversikt']);
+  const iYta = new Set(Object.values(ARBETSYTOR).flatMap((y) => y.sidor));
+  const hemlosa = [];
+  for (const m of MODULDATA)
+    for (const s of m.sidor || [])
+      if (!ALLTID.has(s.nyckel) && !iYta.has(s.nyckel)) hemlosa.push(`${m.nyckel}/${s.nyckel}`);
+  assert.deepEqual(
+    hemlosa,
+    [],
+    `Sidan svarar men står inte i någon meny och syns inte i Ctrl+K:\n  ${hemlosa.join('\n  ')}`
+  );
+});
+
+test('varje sida i en arbetsyta finns på riktigt', async () => {
+  const { MODULDATA } = await import('../server/moduldata.mjs');
+  const { ARBETSYTOR } = await import('../server/behorighet.mjs');
+  const finns = new Set([
+    ...MODULDATA.flatMap((m) => (m.sidor || []).map((s) => s.nyckel)),
+    'start', 'hjalp', 'mina',
+  ]);
+  const spoken = [];
+  for (const [yta, d] of Object.entries(ARBETSYTOR))
+    for (const sida of d.sidor) if (!finns.has(sida)) spoken.push(`${yta}: ${sida}`);
+  assert.deepEqual(spoken, [], `Menyrad utan sida bakom:\n  ${spoken.join('\n  ')}`);
+});
+
+test('en behörighet som öppnar en sida har en yta som bär den', async () => {
+  const { ARBETSYTOR, BEHORIGHETER } = await import('../server/behorighet.mjs');
+  // Kompetensen `uthyrning` ger behörigheten `liftkort`; då ska
+  // uthyrningsytan också bära sidan, annars finns sidan men inte vägen dit.
+  assert.ok(
+    BEHORIGHETER.liftkort.kompetens?.includes('uthyrning'),
+    'Förutsättningen för provet har ändrats – läs om BEHORIGHETER.liftkort'
+  );
+  assert.ok(
+    ARBETSYTOR.uthyrning.sidor.includes('liftkort'),
+    'Uthyrningsvärden får blippa kort men hittade inte sidan i menyn.'
+  );
+  assert.ok(ARBETSYTOR.medlem.sidor.includes('projekt'), 'Projektsidan var osynlig för alla inloggade.');
+  assert.ok(ARBETSYTOR.medlem.sidor.includes('jour'), 'Jouransvarig hittade inte Jour i menyn.');
+});

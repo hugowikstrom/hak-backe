@@ -1,4 +1,9 @@
-// Checklistor: starta och genomföra körningar, och för ansvariga: bygga mallar.
+// Checklistor: starta och genomföra ronder, och för ansvariga: bygga mallar.
+//
+// Ett ord för objektet och ett för mallen: en **rond** är ett tillfälle
+// någon gick igenom en **checklista**. Samma sak hette förut rond i
+// mobilen, körning här och kontroll i kontrollvyn, och en backansvarig
+// kunde därför inte säga "gå till ronderna" och bli förstådd.
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { useJag } from '../app.jsx';
@@ -21,7 +26,7 @@ export function Checklistor() {
   const lage = useHamta(() => api.hamta('/api/checklistor/lage'));
 
   const flikar = [
-    { nyckel: 'korningar', text: 'Körningar' },
+    { nyckel: 'korningar', text: 'Ronder' },
     { nyckel: 'mallar', text: minstRoll(jag, 'backansvarig') ? 'Mallar (redigera)' : 'Mallar' },
   ];
 
@@ -33,7 +38,7 @@ export function Checklistor() {
           <div className="undertext">Rutiner per lans, fläkt, område och för backansvarig</div>
         </div>
         <div className="knapprad">
-          <button className="primar" onClick={() => sattStarta({})}>Starta checklista</button>
+          <button className="primar" onClick={() => sattStarta({})}>Starta rond</button>
         </div>
       </div>
 
@@ -56,13 +61,13 @@ export function Checklistor() {
               }
             }}
           />
-          <Kort titel="Senaste körningar" tat>
+          <Kort titel="Senaste ronderna" tat>
           {korningar.laddar && !korningar.data ? (
             <Vanta />
           ) : (
             <Tabell
               rader={korningar.data || []}
-              tomtext="Inga körningar ännu."
+              tomtext="Inga ronder ännu."
               vidKlick={(k) => sattKorningId(k.id)}
               vald={korningId}
               kolumner={[
@@ -248,7 +253,7 @@ function StartaLada({ forval, mallar, utrustning, omraden, stang, klar }) {
 
   return (
     <Lada
-      titel="Starta checklista"
+      titel="Starta rond"
       stang={stang}
       fot={
         <>
@@ -310,7 +315,7 @@ function KorningLada({ id, stang, notis }) {
     }
   };
 
-  if (laddar && !k) return <Lada titel="Checklista" stang={stang}><Vanta /></Lada>;
+  if (laddar && !k) return <Lada titel="Rond" stang={stang}><Vanta /></Lada>;
 
   const klara = k.punkter.filter((p) => p.bockad || p.varde != null || p.svarstext).length;
   const avvikelser = k.punkter.filter((p) => p.avvikelse).length;

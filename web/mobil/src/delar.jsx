@@ -87,6 +87,28 @@ export function Ark({ titel, children, fot, stang }) {
   );
 }
 
+/**
+ * Bekräftelse i husets form i stället för `window.confirm`.
+ *
+ * Systemrutan har pyttesmå knappar, följer inte appens tema och ser olika
+ * ut i installerat PWA-läge på olika plattformar. Den som står ute med
+ * vantar måste ta av vanten för att träffa "OK".
+ */
+export const BekraftaArk = ({ titel, text, knapp = 'Ja', farg = 'fara', stang, bekrafta }) => (
+  <Ark
+    titel={titel}
+    stang={stang}
+    fot={
+      <>
+        <button onClick={stang}>Avbryt</button>
+        <button className={farg} onClick={bekrafta}>{knapp}</button>
+      </>
+    }
+  >
+    <p style={{ margin: 0 }}>{text}</p>
+  </Ark>
+);
+
 const NotisKontext = createContext(() => {});
 export const useNotis = () => useContext(NotisKontext);
 
@@ -193,45 +215,16 @@ export function useNat() {
   return pa;
 }
 
-export const INTERVALL = {
-  vid_start: 'Vid start', per_pass: 'Per pass', dagligen: 'Dagligen',
-  veckovis: 'Veckovis', sasong: 'Säsong',
-};
-export const UTRUSTNINGSTYP = {
-  lans: 'Lans', flakt: 'Fläkt', pumpstation: 'Pumpstation', kompressor: 'Kompressor',
-  lift: 'Lift', band: 'Band', pistmaskin: 'Pistmaskin', ovrigt: 'Övrigt',
-};
-// Databasens värden är utan diakriter och gemena; folk läser dem inte.
-export const ARENDESTATUS = {
-  ny: 'Ny', bekraftad: 'Bekräftad', pagar: 'Pågår', vantar: 'Väntar',
-  atgardad: 'Åtgärdad', stangd: 'Stängd',
-};
-export const ALLVARLIGHET = {
-  sakerhetsrisk: 'Säkerhetsrisk', driftstopp: 'Driftstopp',
-  begransar: 'Begränsar driften', kosmetisk: 'Kosmetisk',
-};
-export const ARENDETYP = { fel: 'Fel', brist: 'Brist', forbattring: 'Förbättring', risk: 'Risk' };
-export const UTRUSTNINGSSTATUS = { drift: 'I drift', service: 'På service', ur_drift: 'Ur drift' };
-
-export const UTRUSTNINGSTYP_FLERTAL = {
-  lans: 'lansar', flakt: 'fläktar', pumpstation: 'pumpstationer', kompressor: 'kompressorer',
-  lift: 'liftar', band: 'band', pistmaskin: 'pistmaskiner', ovrigt: 'enheter',
-};
-export const flertal = (typ) => UTRUSTNINGSTYP_FLERTAL[typ] || `${(UTRUSTNINGSTYP[typ] || typ).toLowerCase()}ar`;
-export const klockan = (t) =>
-  t ? new Date(String(t).replace(' ', 'T')).toLocaleString('sv-SE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-/**
- * Som klockan(), men utan tid när värdet bara är ett datum. En tankning
- * registrerad på "2026-10-29" skedde inte 01:00 – den saknar klockslag,
- * och att hitta på ett är värre än att utelämna det.
- */
-export const nar = (t) => {
-  if (!t) return '';
-  const s = String(t);
-  if (s.length <= 10)
-    return new Date(`${s}T12:00`).toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' });
-  return klockan(s);
-};
+// Ordlistorna bor i web/delad/ordlista.js. Mobilen hade sin egen avskrift
+// och den hade hunnit glida: `begransar` sa "Begränsar driften" här och
+// "Begränsar" på webben, och utläggens `godkand` hade olika brickfärg.
+export {
+  ALLVARLIGHET, ARENDESTATUS, ARENDETYP, BOKNINGSSTATUS, fargen, flertal, INTERVALL,
+  KLARTECKEN, KORTSTATUS, kortnamnet, LIFTKORTSTATUS, MATFALT, matvarde, namnet, PASSLAG,
+  PRIORITET, ROLLNAMN, SNOKVALITET, TILLGANGLIGHET, UPPDRAGSNAMN, UTLAGGSSTATUS_MIN,
+  UTRUSTNINGSSTATUS, UTRUSTNINGSTYP, UTRUSTNINGSTYP_FLERTAL, valen,
+} from '../../delad/ordlista.js';
+export { klockan, nar, narNara } from '../../delad/tid.js';
 export const sedan = (t) => {
   if (!t) return '';
   const min = (Date.now() - new Date(String(t).replace(' ', 'T')).getTime()) / 60000;

@@ -9,6 +9,7 @@
 // att ladda hem hela filen först. Se server/api/hjalp.mjs.
 import { useState } from 'react';
 import { api } from '../api.js';
+import { Lank } from '../app.jsx';
 import { Kort, Tomt, useHamta, Vanta } from '../delar/bitar.jsx';
 
 const minuter = (sekunder) => {
@@ -95,7 +96,7 @@ export function Hjalp() {
 
       <Kort titel="Hittar du inte svaret?">
         <p className="svag" style={{ margin: 0 }}>
-          Lämna en fråga i <a href="/ideer">idélådan</a> – den går till styrelsen, och svaret blir
+          Lämna en fråga i <Lank till="/ideer">idélådan</Lank> – den går till styrelsen, och svaret blir
           ofta ett tillägg i nästa genomgång.
         </p>
       </Kort>

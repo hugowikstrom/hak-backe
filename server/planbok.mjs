@@ -20,6 +20,11 @@ const STANDARD = {
   medlemsrabatt_procent: '10',
   rabatterade_kategorier: 'mat,dryck,fika,godis',
   planbok_min_insattning: '10000',
+  // Vilken vy mobilen visar. Det är ett klubbval och inte ett per-telefon-val:
+  // kontrollvyn kallar ett ärende "avvikelse" och numrerar det D000123 medan
+  // backsystemet säger "ärende 123". Två ordförråd i samma klubb gör att
+  // backansvarig inte kan säga vad hen menar i telefon.
+  kontrollvy: '0',
 };
 
 export function installning(nyckel) {

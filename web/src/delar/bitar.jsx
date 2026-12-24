@@ -214,7 +214,9 @@ export const Notiser = ({ children }) => {
   const visa = useCallback((text, slag = 'ok') => {
     const id = Math.random().toString(36).slice(2);
     satt((k) => [...k, { id, text, slag }]);
-    setTimeout(() => satt((k) => k.filter((n) => n.id !== id)), slag === 'fel' ? 7000 : 3500);
+    // En varning som försvinner på 3,5 sekunder är en varning ingen läste.
+    const livstid = slag === 'fel' ? 7000 : slag === 'varning' ? 9000 : 3500;
+    setTimeout(() => satt((k) => k.filter((n) => n.id !== id)), livstid);
   }, []);
   return (
     <NotisKontext.Provider value={visa}>
