@@ -1229,9 +1229,15 @@ async function underhallet(v, d, idag, p) {
       : null;
     const timmar = u ? Math.round(((u.drifttimmar || 0) + 20 + slump() * 60) * 10) / 10 : undefined;
 
-    const fore = a.serviceplan_id
-      ? v.db.prepare('SELECT senast_utford FROM serviceplan WHERE id=?').get(a.serviceplan_id)
-      : null;
+    // Planen läses över API:t, inte ur `v.db`: läskopplingen ser i WAL-läge
+    // ibland sekunden före skrivningen, och det är provets fel och inte
+    // appens. Samma väg före och efter, så jämförelsen är rättvis.
+    const planen = async () => {
+      if (!a.serviceplan_id) return null;
+      const r = await v.gor('GET', '/api/underhall/planer', undefined, { fårMisslyckas: true, tyst: true });
+      return (r.data?.planer || []).find((p) => p.id === a.serviceplan_id) ?? null;
+    };
+    const fore = await planen();
 
     const gjort = await v.gor('POST', `/api/underhall/atgarder/${a.id}/utford`, {
       utford: idag,
@@ -1242,8 +1248,11 @@ async function underhallet(v, d, idag, p) {
     }, { fårMisslyckas: true });
 
     if (gjort.ok && a.serviceplan_id) {
-      const efter = v.db.prepare('SELECT senast_utford FROM serviceplan WHERE id=?').get(a.serviceplan_id);
-      if (efter.senast_utford === fore?.senast_utford)
+      const efter = await planen();
+      // Står planen stilla med flit säger rutten det själv: en service som
+      // bokförs bakåt i tiden får inte dra tillbaka nästa förfall, och då
+      // kommer en varning i svaret. Det är avsett och inget fynd.
+      if (efter && efter.senast_utford === fore?.senast_utford && !gjort.data?.varning)
         v.notera('underhåll: planen flyttades inte fram',
           `${a.namn} utfördes men planen står kvar på ${efter.senast_utford}`,
           { plan: a.serviceplan_id, fore: fore?.senast_utford, efter: efter.senast_utford });
@@ -1267,10 +1276,17 @@ async function underhallet(v, d, idag, p) {
       const ut = await v.gor('POST', `/api/underhall/reservdelar/${r.id}/uttag`,
         { antal: 1, anteckning: 'Till service' }, { fårMisslyckas: true });
       if (ut.ok) {
-        const efter = v.db.prepare('SELECT lager FROM reservdel WHERE id=?').get(r.id);
-        if (efter && efter.lager >= r.lager)
+        // Svarets egen rad, inte databasen. `v.db` är en annan koppling och
+        // ser i WAL-läge ibland sekunden före skrivningen – den läsningen
+        // larmade om ett uttag som hade gått igenom, och det är provet som
+        // hade fel. Det här är dessutom det värde klienten faktiskt visar.
+        const efter = ut.data?.reservdel?.lager;
+        if (efter === undefined)
+          v.notera('underhåll: uttaget svarade utan reservdel',
+            `${r.namn}: inget reservdel-fält i svaret`, ut.data);
+        else if (efter >= r.lager)
           v.notera('underhåll: uttaget sänkte inte saldot',
-            `${r.namn}: ${r.lager} före, ${efter.lager} efter`, { fore: r.lager, efter: efter.lager });
+            `${r.namn}: ${r.lager} före, ${efter} efter`, { fore: r.lager, efter });
       }
     }
   }
