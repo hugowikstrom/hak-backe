@@ -36,6 +36,21 @@ export const NARVAROLAGEN = ['narvarande', 'anmalt_forhinder', 'franvarande'];
 export const UTFALL = ['bifall', 'avslag', 'bordlagt', 'aterremiss'];
 export const BESLUTSSTATUS = ['oppet', 'pagar', 'klart', 'avskrivet'];
 
+export const UTFALLNAMN = {
+  bifall: 'Bifall', avslag: 'Avslag', bordlagt: 'Bordlagt', aterremiss: 'Återremiss',
+};
+
+/**
+ * Fälten som ÄR protokollet, till skillnad från uppföljningen av det.
+ *
+ * Listan står här och inte inne i rutten för att den är en regel och inte
+ * en detalj: den avgör vem som får skriva vad, och den ska gå att läsa på
+ * ett ställe. `ansvarig_id` och `deadline` står med flit utanför – de är
+ * inte vad som beslutades utan vem som gör det, och det klarnar ofta
+ * efter mötet.
+ */
+export const LYDELSEFALT = ['paragraf', 'rubrik', 'text', 'utfall', 'rostning', 'belopp_ore'];
+
 export const SLAGNAMN = {
   styrelse: 'Styrelsemöte',
   arsmote: 'Årsmöte',
@@ -481,8 +496,22 @@ export const rutter = [
   /**
    * Ändra ett beslut.
    *
-   * Lydelsen är låst när protokollet är justerat; uppföljningen är det
-   * aldrig. Delningen är hela skälet till att besluten är egna rader.
+   * Två saker lever i samma rad och lyder under olika regler:
+   *
+   *   LYDELSEN – paragrafen, rubriken, texten, utfallet, röstningen och
+   *   beloppet – är protokollet. Den skrivs av den som för protokollet,
+   *   och inte alls när protokollet är justerat.
+   *
+   *   UPPFÖLJNINGEN – status och vad som faktiskt gjordes – är den
+   *   ansvariges, alltid. Att behöva be sekreteraren bocka av sitt eget
+   *   beslut är precis den omväg som gör att beslutslistan slutar stämma.
+   *
+   * Delningen är hela skälet till att besluten är egna rader. Att den var
+   * fel åt andra hållet kostade: eftersom `egen` hoppade över kravSkriva
+   * och lydelsefälten bara var spärrade av justeringen, kunde den som fått
+   * ansvar för ett beslut skriva om vad styrelsen beslutade – rubriken,
+   * texten, utfallet och beloppet – så länge protokollet inte hunnit
+   * justeras. Ansvaret för en uppgift är inte rätten att formulera om den.
    */
   rutt('PUT', '/api/moten/beslut/:id', 'medlem', ({ res, param, kropp, medlem }) => {
     const b = en('SELECT * FROM beslut WHERE id=?', param.id);
@@ -490,11 +519,20 @@ export const rutter = [
     const m = b.mote_id ? motesrad(b.mote_id) : null;
     const justerat = m?.status === 'justerat';
 
-    // Uppföljningen får den ansvarige själv sköta. Att behöva be
-    // sekreteraren bocka av sitt eget beslut är precis den omväg som gör
-    // att beslutslistan slutar stämma.
     const egen = b.ansvarig_id === medlem.id;
-    if (!egen) kravSkriva(medlem);
+    const skriver = farSkriva(medlem);
+    if (!egen && !skriver)
+      throw fel(403, 'Du följer upp de beslut du har ansvar för. Övriga ändras av sekreteraren eller ordföranden.');
+
+    // Rör anropet lydelsen alls? Frågan ställs före allt annat, för svaret
+    // avgör vilken spärr som gäller.
+    const rorLydelsen = LYDELSEFALT.some((f) => kropp[f] !== undefined);
+    if (rorLydelsen && !skriver)
+      throw fel(403,
+        'Beslutets lydelse är protokollet och skrivs av sekreteraren eller ordföranden. '
+        + 'Du kan följa upp beslutet: sätta läge och skriva vad som gjordes.');
+    if (rorLydelsen && justerat)
+      throw fel(409, 'Protokollet är justerat. Beslutets lydelse kan inte ändras, bara följas upp.');
 
     const status = ettAv(kropp.status, BESLUTSSTATUS, 'Status');
     const falt = {
@@ -503,28 +541,47 @@ export const rutter = [
       klart_tid: status === 'klart' ? (b.klart_tid || nu()) : status ? null : undefined,
       uppdaterad: nu(),
     };
-    // Lydelsen, utfallet, ansvaret och datumet hör till protokollet.
-    if (!justerat) {
+    const utfall = ettAv(kropp.utfall, UTFALL, 'Utfall');
+    if (rorLydelsen) {
       Object.assign(falt, {
         paragraf: kropp.paragraf === undefined ? undefined : txt(kropp.paragraf, 20),
         rubrik: kropp.rubrik === undefined ? undefined : kravTxt(kropp.rubrik, 'Rubrik', 200),
         text: kropp.text === undefined ? undefined : txt(kropp.text, 8000),
-        utfall: ettAv(kropp.utfall, UTFALL, 'Utfall') ?? undefined,
+        utfall: utfall ?? undefined,
         rostning: kropp.rostning === undefined ? undefined : txt(kropp.rostning, 80),
         belopp_ore: kropp.belopp_ore === undefined ? undefined : (heltal(kropp.belopp_ore) ?? null),
       });
-    } else if (!egen && (kropp.rubrik !== undefined || kropp.text !== undefined || kropp.utfall !== undefined)) {
-      throw fel(409, 'Protokollet är justerat. Beslutets lydelse kan inte ändras, bara följas upp.');
     }
     // Ansvarig och deadline får sättas även efteråt: styrelsen beslutar
     // ofta "ordföranden får i uppdrag att…" och vem det blir i praktiken
-    // klarnar efter mötet. Det ändrar inte vad som beslutades.
-    if (!egen) {
+    // klarnar efter mötet. Det ändrar inte vad som beslutades, och därför
+    // är de inte låsta av justeringen – men de sätts av den som för
+    // protokollet och inte av den som skulle slippa uppgiften.
+    if (skriver) {
       if (kropp.ansvarig_id !== undefined) falt.ansvarig_id = heltal(kropp.ansvarig_id) ?? null;
       if (kropp.deadline !== undefined) falt.deadline = datum(kropp.deadline, 'Deadline') ?? null;
     }
+
+    // Ett förslag som avslås eller bordläggs mitt i mötet slutar vara en
+    // uppgift. POST sätter avskrivet på utfallet men PUT gjorde det inte,
+    // och ett avslaget förslag låg kvar i beslutslistan som något någon
+    // skulle göra. Går det andra vägen – avslaget rättas till bifall –
+    // ska det bevakas igen. Har anroparen sagt något om status själv får
+    // det stå; den som skriver vet bättre än regeln.
+    const avskrivande = utfall ? ['bordlagt', 'avslag'].includes(utfall) : null;
+    let foljd = null;
+    if (!status && avskrivande === true && ['oppet', 'pagar'].includes(b.status)) {
+      falt.status = 'avskrivet';
+      foljd = `${UTFALLNAMN[utfall]} – beslutet är avskrivet och bevakas inte längre som en uppgift.`;
+    } else if (!status && avskrivande === false && b.status === 'avskrivet') {
+      falt.status = 'oppet';
+      falt.klart_tid = null;
+      foljd = `${UTFALLNAMN[utfall]} – beslutet är öppnat igen och står i beslutslistan.`;
+    }
+
     uppdatera('beslut', b.id, falt);
-    svar(res, 200, berikaBeslut(en('SELECT * FROM beslut WHERE id=?', b.id)));
+    const ut = berikaBeslut(en('SELECT * FROM beslut WHERE id=?', b.id));
+    svar(res, 200, foljd ? { ...ut, varning: foljd } : ut);
   }),
 
   rutt('DELETE', '/api/moten/beslut/:id', 'medlem', ({ res, param, medlem }) => {
@@ -606,10 +663,24 @@ export const rutter = [
 const dagarTill = (d) =>
   Math.round((new Date(`${d}T00:00:00`) - new Date(`${idag()}T00:00:00`)) / 86400000);
 
-/** Nästa paragrafnummer i mötet: "§ 1", "§ 2", … */
+/**
+ * Nästa paragrafnummer i mötet: "§ 1", "§ 2", …
+ *
+ * Räknas ur den högsta paragraf som redan står i protokollet, inte ur
+ * antalet rader. Antalet gav dubbletter så fort ett beslut tagits bort:
+ * tre beslut minus det mittersta är två rader, och nästa blev "§ 3" en
+ * gång till. Två paragrafer med samma nummer i samma protokoll gör
+ * hänvisningen "enligt § 3" obrukbar, och det är hänvisningen som är hela
+ * poängen med att numrera.
+ *
+ * Paragrafen är text, för "§ 12 b" förekommer. Därför läses det ledande
+ * talet ut och bokstaven lämnas i fred.
+ */
 function nastaParagraf(mote_id) {
-  const n = en('SELECT count(*) AS n FROM beslut WHERE mote_id=?', mote_id).n;
-  return `§ ${n + 1}`;
+  const hogsta = alla('SELECT paragraf FROM beslut WHERE mote_id=?', mote_id)
+    .map((b) => Number(String(b.paragraf || '').match(/\d+/)?.[0] ?? 0))
+    .reduce((a, b) => Math.max(a, b), 0);
+  return `§ ${hogsta + 1}`;
 }
 
 /**

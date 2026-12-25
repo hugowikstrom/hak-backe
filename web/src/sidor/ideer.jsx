@@ -255,10 +255,19 @@ function IdeLada({ ide, farSkicka, stang, uppdaterat }) {
         <span>Idén, som den ska stå i Backlog</span>
         <textarea rows={5} value={f.text} onChange={(e) => satt('text')(e.target.value)} />
       </label>
+      {/* Fältet hette "Styrelsens anteckning" och lät som en intern rad.
+          Det är samma kolumn som projektsidan publicerar under rubriken
+          "Svar" för varje inloggad medlem – inklusive den som lämnade
+          idén. Ett fält som betyder två saker på två sidor skrivs förr
+          eller senare som det ena och läses som det andra. */}
       <label className="falt">
-        <span>Styrelsens anteckning</span>
+        <span>Svar till den som lämnat idén</span>
         <textarea rows={2} value={f.anteckning} onChange={(e) => satt('anteckning')(e.target.value)} />
       </label>
+      <p className="liten svag" style={{ marginTop: -4 }}>
+        Syns för inlämnaren. Lämnades idén på projektsidan syns svaret där för inloggade
+        medlemmar — skriv det som ett svar och inte som en intern anteckning.
+      </p>
       {farSkicka && ide.status !== 'skickad' && (
         <Val
           etikett="Backlogprojekt"

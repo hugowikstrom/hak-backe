@@ -1423,3 +1423,11 @@ table.data tr.sakerhetsrad { background: color-mix(in srgb, var(--fara) 5%, tran
   background: var(--text); opacity: .7;
 }
 .beloppsfalt { width: 90px; text-align: right; }
+
+/* Beslutets lydelse, ordagrant. Läses och ändras inte – därför ett citat
+   och inte ett fält. */
+.beslutstext {
+  margin: 10px 0; padding: 9px 12px; border-left: 3px solid var(--ram-stark);
+  background: var(--bak-2); border-radius: 0 var(--radie) var(--radie) 0;
+  font-size: 13.5px; line-height: 1.5; white-space: pre-wrap;
+}

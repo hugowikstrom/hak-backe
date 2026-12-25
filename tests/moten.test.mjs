@@ -405,3 +405,83 @@ test('ett ojusterat protokoll säger att det är ett utkast', async () => {
   const txt = await sekr.ok('GET', `/api/moten/${ID.arsmote}/protokoll.txt`);
   assert.match(txt, /UTKAST/);
 });
+
+// ---------------------------------------------------------------------------
+// Lydelsen mot uppföljningen
+// ---------------------------------------------------------------------------
+
+test('den ansvarige följer upp sitt beslut men skriver inte om vad som beslutades', async () => {
+  const mote = await sekr.ok('POST', '/api/moten', { datum: dagar(12) });
+  const m = await sekr.ok('POST', `/api/moten/${mote.id}/beslut`, {
+    rubrik: 'Köp av pump',
+    text: 'Styrelsen beslutar att köpa en pump för 20 000 kr.',
+    ansvarig_id: ID.vera, belopp_ore: 2000000, deadline: dagar(20),
+  });
+  const id = m.nytt_beslut;
+
+  // Uppföljningen är hennes.
+  const upp = await vera.ok('PUT', `/api/moten/beslut/${id}`, {
+    status: 'pagar', uppfoljning: 'Offert begärd från två leverantörer.',
+  });
+  assert.equal(upp.status, 'pagar');
+
+  // Lydelsen är det inte – inte heller på ett ojusterat protokoll.
+  for (const falt of [
+    { rubrik: 'Köp av snöskoter' },
+    { text: 'Styrelsen beslutar att köpa en skoter.' },
+    { belopp_ore: 20000000 },
+    { utfall: 'avslag' },
+    { paragraf: '§ 99' },
+  ]) {
+    const r = await vera.anrop('PUT', `/api/moten/beslut/${id}`, falt);
+    assert.equal(r.status, 403, `${Object.keys(falt)[0]} skulle vägras men gav ${r.status}`);
+    assert.match(r.kropp.fel, /lydelse/);
+  }
+  const kvar = await sekr.ok('GET', `/api/moten/${mote.id}`);
+  const b = kvar.beslut.find((x) => x.id === id);
+  assert.equal(b.rubrik, 'Köp av pump', 'lydelsen står kvar');
+  assert.equal(b.belopp_ore, 2000000);
+
+  // Och hon flyttar inte sitt eget slutdatum.
+  await vera.ok('PUT', `/api/moten/beslut/${id}`, { deadline: dagar(300) });
+  const efter = (await sekr.ok('GET', `/api/moten/${mote.id}`)).beslut.find((x) => x.id === id);
+  assert.equal(efter.deadline, dagar(20), 'slutdatumet sätts av den som för protokollet');
+});
+
+test('ett avslag mitt i mötet slutar vara en uppgift, och säger det', async () => {
+  const mote = await sekr.ok('POST', '/api/moten', { datum: dagar(12) });
+  const m = await sekr.ok('POST', `/api/moten/${mote.id}/beslut`, {
+    rubrik: 'Ny hemsida', ansvarig_id: ID.lennart, deadline: dagar(30),
+  });
+  const id = m.nytt_beslut;
+  assert.ok((await ordf.ok('GET', '/api/moten/beslut')).beslut.some((b) => b.id === id));
+
+  const av = await sekr.ok('PUT', `/api/moten/beslut/${id}`, { utfall: 'avslag' });
+  assert.equal(av.status, 'avskrivet', 'ett avslaget förslag är ingen uppgift');
+  assert.match(av.varning, /avskrivet/);
+  assert.ok(!(await ordf.ok('GET', '/api/moten/beslut')).beslut.some((b) => b.id === id));
+
+  // Och rättas avslaget till bifall ska det bevakas igen.
+  const ater = await sekr.ok('PUT', `/api/moten/beslut/${id}`, { utfall: 'bifall' });
+  assert.equal(ater.status, 'oppet');
+  assert.match(ater.varning, /öppnat igen/);
+  assert.ok((await ordf.ok('GET', '/api/moten/beslut')).beslut.some((b) => b.id === id));
+
+  // Säger sekreteraren själv vad statusen ska vara går det före regeln.
+  const eget = await sekr.ok('PUT', `/api/moten/beslut/${id}`, { utfall: 'avslag', status: 'pagar' });
+  assert.equal(eget.status, 'pagar');
+  assert.equal(eget.varning, undefined);
+});
+
+test('paragrafnumren krockar inte när ett beslut tagits bort', async () => {
+  const mote = await sekr.ok('POST', '/api/moten', { datum: dagar(12) });
+  const a = await sekr.ok('POST', `/api/moten/${mote.id}/beslut`, { rubrik: 'Ett' });
+  const b = await sekr.ok('POST', `/api/moten/${mote.id}/beslut`, { rubrik: 'Två' });
+  await sekr.ok('POST', `/api/moten/${mote.id}/beslut`, { rubrik: 'Tre' });
+  await sekr.ok('DELETE', `/api/moten/beslut/${b.nytt_beslut}`);
+  const efter = await sekr.ok('POST', `/api/moten/${mote.id}/beslut`, { rubrik: 'Fyra' });
+  const paragrafer = efter.beslut.map((x) => x.paragraf);
+  assert.deepEqual(paragrafer, ['§ 1', '§ 3', '§ 4']);
+  assert.equal(new Set(paragrafer).size, paragrafer.length, 'två beslut får inte dela paragraf');
+  assert.ok(a.nytt_beslut);
+});

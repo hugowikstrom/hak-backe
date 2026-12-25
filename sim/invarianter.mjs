@@ -934,6 +934,93 @@ export function kontrollera(db) {
       ));
   }
 
+  // --- Besluten ------------------------------------------------------------
+
+  if (finns('beslut')) {
+    ut.push(kontroll(
+      'inga två beslut delar paragraf i samma protokoll',
+      'Hänvisningen "enligt § 3" är hela poängen med att numrera. Två paragrafer med samma '
+        + 'nummer i samma protokoll gör den obrukbar, och numreringen räknade länge rader i '
+        + 'stället för paragrafer – en borttagning räckte för en dubblett.',
+      q(`SELECT mote_id, paragraf, count(*) antal FROM beslut
+          WHERE mote_id IS NOT NULL AND paragraf IS NOT NULL
+          GROUP BY mote_id, paragraf HAVING count(*) > 1`)
+    ));
+
+    ut.push(kontroll(
+      'inget avslaget eller bordlagt förslag bevakas som en uppgift',
+      'Ett avslag är inget någon ska göra. Ligger det kvar som öppet växer beslutslistan med '
+        + 'rader ingen kan bocka av, och då slutar man läsa den.',
+      q(`SELECT id, rubrik, utfall, status FROM beslut
+          WHERE utfall IN ('avslag','bordlagt') AND status IN ('oppet','pagar')`)
+    ));
+
+    ut.push(kontroll(
+      'inget klart beslut saknar tidpunkt',
+      '"Klart" utan när är inte en uppföljning. Revisorn frågar efter datumet, inte efter ordet.',
+      q("SELECT id, rubrik, status, klart_tid FROM beslut WHERE status='klart' AND klart_tid IS NULL")
+    ));
+
+    ut.push(kontroll(
+      'varje beslut pekar på ett möte och en punkt som finns',
+      'Ett beslut utan sitt protokoll går inte att styrka. Pekaren får vara tom – beslut per '
+        + 'capsulam finns – men den får inte peka fel.',
+      q(`SELECT id, mote_id, punkt_id FROM beslut
+          WHERE (mote_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM mote x WHERE x.id = mote_id))
+             OR (punkt_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM motespunkt x WHERE x.id = punkt_id))`)
+    ));
+
+    if (finns('mote'))
+      ut.push(kontroll(
+        'inget justerat protokoll har en beslutspunkt utan beslut',
+        'Justeringen vägras med flit när en beslutspunkt är tom – ett protokoll som säger '
+          + '"beslut" utan att säga vilket är värre än inget. Står en sådan rad kvar har '
+          + 'spärren gått att gå förbi.',
+        q(`SELECT p.id, p.mote_id, p.rubrik FROM motespunkt p JOIN mote m ON m.id=p.mote_id
+            WHERE m.status='justerat' AND p.slag='beslut'
+              AND NOT EXISTS (SELECT 1 FROM beslut b WHERE b.punkt_id = p.id)`)
+      ));
+  }
+
+  // --- Projektsidan ---------------------------------------------------------
+
+  if (finns('projektdel')) {
+    // Att en del i drift SAKNAR datum är inte ett fel – klubbens katalog
+    // har inga datum alls, och sidan ritar brickan "I drift sedan …" bara
+    // när datumet finns. Det som vore fel är ett datum som motsäger
+    // statusen, för då står två påståenden om samma del på samma sida.
+    ut.push(kontroll(
+      'en del med driftsättningsdatum står också i drift',
+      'Sidan ritar "I drift sedan 3 mars" ur datumet och statusbrickan ur statusen. Säger de '
+        + 'olika saker läser medlemmen båda och tror på den som passar.',
+      q("SELECT nyckel, rubrik, status, driftsatt FROM projektdel WHERE driftsatt IS NOT NULL AND status <> 'i_drift'")
+    ));
+
+    // "Ingen del är driftsatt i framtiden" vore en rimlig regel i drift men
+    // går inte att mäta här: simuleringen lever framåt i tiden och skriver
+    // med flit datum som ligger efter dagens. En invariant som bryts av
+    // provets egen klocka lär man sig att bortse från, och då är den värre
+    // än ingen alls.
+
+    ut.push(kontroll(
+      'ingen projektdel är klar innan den är påbörjad',
+      'En tidplan där slutet ligger före starten ritar en stapel baklänges i gantt-vyn, och '
+        + 'visar att datumen skrivits in i fel fält.',
+      q(`SELECT nyckel, rubrik, planerad_start, planerad_klar FROM projektdel
+          WHERE planerad_start IS NOT NULL AND planerad_klar IS NOT NULL
+            AND planerad_klar < planerad_start`)
+    ));
+
+    if (finns('ide'))
+      ut.push(kontroll(
+        'varje idé vid en projektdel pekar på en del som finns',
+        'Idén visas under sin del. Pekar den på en del som tagits bort syns den ingenstans, '
+          + 'och den som lämnade den får aldrig något svar.',
+        q(`SELECT id, projektdel_id FROM ide WHERE projektdel_id IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM projektdel x WHERE x.id = projektdel_id)`)
+      ));
+  }
+
   return ut;
 }
 

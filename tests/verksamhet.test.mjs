@@ -774,3 +774,75 @@ test('en inställd träning räknas inte som sammankomst mot kommunen', async ()
   db.kor('DELETE FROM narvaro WHERE tillfalle_id=?', t.id);
   db.kor('DELETE FROM traningstillfalle WHERE id=?', t.id);
 });
+
+// ---------- projektsidan ----------
+
+test('projektdelens läge går att flytta, men bara av den som äger sidan', async () => {
+  // Statusen sätts en gång när delen sås ur katalogen. Utan den här rutten
+  // kunde den aldrig ändras igen: en del som stod som "Byggs" i maj stod
+  // kvar som "Byggs" i december, för rutten fanns men ingen klient hade en
+  // knapp till den.
+  const sida = await ok('GET', '/api/projekt');
+  const del = sida.delar[0];
+  assert.ok(del, 'katalogen ska vara sådd');
+
+  await loggaIn('medlem');
+  const nej = await anrop('PUT', `/api/projekt/del/${del.nyckel}`, { status: 'i_drift' });
+  assert.equal(nej.status, 403, 'en vanlig medlem flyttar inte projektets läge');
+  assert.equal((await ok('GET', '/api/projekt')).far_andra, false);
+
+  await loggaIn('chefen');
+  assert.equal((await ok('GET', '/api/projekt')).far_andra, true);
+  const efter = await ok('PUT', `/api/projekt/del/${del.nyckel}`, {
+    status: 'provas', planerad_start: '2027-01-10', planerad_klar: '2027-02-20', beslutad: true,
+  });
+  assert.equal(efter.status, 'provas');
+  assert.equal(efter.statusnamn, 'Provas');
+  assert.equal(efter.planerad_start, '2027-01-10');
+  assert.equal(efter.beslutad, 1);
+
+  // Och tidplanen följer med, med beskedet om datumen är beslutade.
+  const plan = await ok('GET', '/api/projekt/tidplan');
+  assert.equal(typeof plan.beslutad, 'boolean', 'en plan utan det ordet läses som ett löfte');
+  assert.ok(plan.delar.some((d) => d.nyckel === del.nyckel && d.planerad_start === '2027-01-10'));
+});
+
+test('svaret på en idé når den som lämnade den, och ingen annan utifrån', async () => {
+  const sida = await ok('GET', '/api/projekt');
+  const del = sida.delar[0];
+
+  await loggaIn('medlem');
+  const ide = await ok('POST', '/api/ideer', {
+    text: 'Det här borde gå att göra från mobilen.',
+    kategori: 'ovrigt',
+    projektdel_id: del.id,
+  });
+
+  // Ingen får svara utom den som äger sidan.
+  const nej = await anrop('POST', `/api/projekt/ide/${ide.id}/svar`, { svar: 'Nej.' });
+  assert.equal(nej.status, 403);
+
+  await loggaIn('chefen');
+  const svarat = await ok('POST', `/api/projekt/ide/${ide.id}/svar`, {
+    svar: 'Tack – vi tar med det till nästa styrelsemöte.',
+    status: 'granskad',
+  });
+  assert.equal(svarat.status, 'granskad');
+
+  // Inlämnaren ser svaret under delen. Det är hela poängen med att svara.
+  await loggaIn('medlem');
+  const min = await ok('GET', `/api/projekt/del/${del.nyckel}`);
+  const sedd = min.ideer.find((i) => i.id === ide.id);
+  assert.ok(sedd, 'idén ska synas under sin del');
+  assert.equal(sedd.egen, true);
+  assert.match(sedd.anteckning, /nästa styrelsemöte/);
+
+  // Men inte den som läser sidan utan konto.
+  utloggad();
+  const oppen = await ok('GET', `/api/projekt/del/${del.nyckel}`);
+  const utifran = oppen.ideer.find((i) => i.id === ide.id);
+  assert.ok(utifran, 'texten är öppen med flit');
+  assert.equal(utifran.anteckning, undefined, 'svaret är inte det');
+  assert.equal(utifran.skapad_av, undefined, 'och inte namnet heller');
+  assert.equal(utifran.egen, false);
+});

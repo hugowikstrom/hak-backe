@@ -198,6 +198,7 @@ async function enDag(v, d) {
   await incidenterna(v, d, idag, p);
   await journalen(v, d, idag, p);
   await enheterna(v, d, idag, p);
+  await projekten(v, d, idag);
 }
 
 // ---------------------------------------------------------------------------
@@ -2161,6 +2162,154 @@ async function enheterna(v, d, idag, p) {
       `GET /api/givare gav ${givare.status} fastän registret är vårt eget`, givare.data);
 }
 
+// ---------------------------------------------------------------------------
+// Projektsidan: den som inte är insatt, och svaret hen ska få
+// ---------------------------------------------------------------------------
+
+/**
+ * Projektsidan har en egenskap ingen annan sida i huset har: den läses
+ * **utan inloggning**, från internet. Allt annat i Backis ligger bakom en
+ * session. Därför simuleras den i två skepnader – den utloggade läsaren
+ * och medlemmen – och det som provas är främst vad som skiljer dem åt.
+ *
+ * Idén är sidans andra halva. Den som lämnar något ska få ett svar, och
+ * svaret är det enda som gör att nästa person orkar lämna något.
+ */
+async function projekten(v, d, idag) {
+  // --- Den utloggade läsaren ---------------------------------------------
+  if (d % 4 === 0) {
+    const sida = await v.anrop('GET', '/api/projekt', undefined, { som: null });
+    if (!sida.ok) {
+      v.notera('projektsidan stängde ute den utloggade',
+        `GET /api/projekt gav ${sida.status}: ${sida.data?.fel ?? ''} – sidan är öppen med flit`, {});
+      return;
+    }
+    if (sida.data.inloggad || sida.data.kan_lamna)
+      v.notera('projektsidan tror att den utloggade är inloggad',
+        'inloggad/kan_lamna ska vara falska utan session',
+        { inloggad: sida.data.inloggad, kan_lamna: sida.data.kan_lamna });
+    if (sida.data.far_andra)
+      v.notera('projektsidan erbjöd redigering utan inloggning', 'far_andra var sant', {});
+
+    // Och delarna, en i taget. Namnet på den som lämnat en idé, och svaret
+    // till hen, hör inte till en sida som nås från internet.
+    for (const del of (sida.data.delar || []).slice(0, 3)) {
+      const r = await v.anrop('GET', `/api/projekt/del/${del.nyckel}`, undefined, { som: null });
+      if (!r.ok) continue;
+      for (const i of r.data.ideer || []) {
+        if (i.skapad_av != null || i.skapad_av_id != null)
+          v.notera('projektsidan bar namn till den utloggade',
+            'En idé på den öppna sidan visade vem som lämnat den',
+            { del: del.nyckel, ide: i.id, skapad_av: i.skapad_av });
+        if (i.anteckning != null)
+          v.notera('projektsidan bar styrelsens svar till den utloggade',
+            'Svaret på en idé lästes utan inloggning', { del: del.nyckel, ide: i.id });
+        if (i.ljudfil != null)
+          v.notera('projektsidan bar inspelningen',
+            'Ljudfilen bär rösten och ska inte lämnas ut med listan', { ide: i.id });
+      }
+    }
+  }
+
+  // --- Medlemmen lämnar en idé -------------------------------------------
+  if (d % 5 === 2) {
+    const vem = valj(['medlem', 'sara', 'ingrid', 'tobias', 'emma']);
+    v.somm(vem);
+    const sida = await v.gor('GET', '/api/projekt', undefined, { fårMisslyckas: true });
+    if (!sida.ok) return;
+    if (!sida.data.kan_lamna)
+      v.notera('medlemmen fick inte lämna en idé',
+        `${vem} är inloggad men kan_lamna är falskt`, {});
+    const del = valj(sida.data.delar || []);
+    if (!del) return;
+    const r = await v.gor('POST', '/api/ideer', {
+      text: `Dag ${d}: ${valj([
+        'Det här borde gå att göra från mobilen.',
+        'Jag hittar inte knappen för det här.',
+        'Kan man se det här utan att logga in?',
+        'Den här delen fungerar bra, behåll den.',
+      ])}`,
+      kategori: 'ovrigt',
+      projektdel_id: del.id,
+      rubrik: del.rubrik,
+    }, { fårMisslyckas: true });
+    if (!r.ok)
+      v.notera('idén gick inte att lämna',
+        `${vem} på delen ${del.nyckel}: ${r.status} ${r.data?.fel ?? ''}`, r.data);
+
+    // Och en medlem utan behörigheten `projekt` flyttar inte delen.
+    if (!v.far(vem, 'projekt')) {
+      const nej = await v.anrop('PUT', `/api/projekt/del/${del.nyckel}`, { status: 'i_drift' });
+      if (nej.ok)
+        v.notera('projektdelen gick att ändra av vem som helst',
+          `${vem} saknar behörigheten projekt men satte status`, { del: del.nyckel });
+      else if (nej.status !== 403)
+        v.notera('fel avslag på projektdel',
+          `Väntade 403, fick ${nej.status}: ${nej.data?.fel ?? ''}`, { del: del.nyckel });
+    }
+  }
+
+  // --- Den som äger sidan svarar och flyttar läget ------------------------
+  if (d % 9 === 4) {
+    const vem = valj(v.med('projekt', ['lotta', 'annika', 'ordforande'])) ?? 'lotta';
+    v.somm(vem);
+
+    // Obesvarade idéer på projektsidan, äldst först. Ett svar som dröjer en
+    // månad är inget svar.
+    const obesvarade = v.db.prepare(
+      `SELECT i.id, i.projektdel_id, p.nyckel
+         FROM ide i JOIN projektdel p ON p.id=i.projektdel_id
+        WHERE i.projektdel_id IS NOT NULL AND (i.anteckning IS NULL OR i.anteckning='')
+        ORDER BY i.id LIMIT 2`).all();
+    for (const i of obesvarade) {
+      const r = await v.gor('POST', `/api/projekt/ide/${i.id}/svar`, {
+        svar: 'Tack – vi tar med det till nästa styrelsemöte.',
+        status: 'granskad',
+      }, { fårMisslyckas: true });
+      if (!r.ok) {
+        v.notera('svaret på idén gick inte att skriva',
+          `${vem}: ${r.status} ${r.data?.fel ?? ''}`, { ide: i.id });
+        continue;
+      }
+      // Svaret ska synas för den som lämnade idén, annars är det inget svar.
+      const del = await v.gor('GET', `/api/projekt/del/${i.nyckel}`, undefined, { fårMisslyckas: true });
+      const sedd = (del.data?.ideer || []).find((x) => x.id === i.id);
+      if (sedd && !sedd.anteckning)
+        v.notera('svaret syntes inte på sidan',
+          'Idén svarades på men delen visar inget svar', { ide: i.id, del: i.nyckel });
+    }
+
+    // Och läget flyttas framåt. Statusen sätts en gång när delen sås och
+    // kunde innan dess aldrig ändras – rutten fanns, ingen knapp ledde dit.
+    const ORDNING = ['ide', 'planerad', 'byggs', 'provas', 'i_drift'];
+    const kandidat = v.db.prepare(
+      "SELECT nyckel, status FROM projektdel WHERE aktiv=1 AND status <> 'i_drift' ORDER BY ordning LIMIT 1")
+      .all()[0];
+    if (kandidat) {
+      const nasta = ORDNING[ORDNING.indexOf(kandidat.status) + 1] || 'i_drift';
+      const r = await v.gor('PUT', `/api/projekt/del/${kandidat.nyckel}`, {
+        status: nasta,
+        planerad_start: dag(d - 20),
+        planerad_klar: dag(d + 30),
+        ...(nasta === 'i_drift' ? { driftsatt: idag } : {}),
+        beslutad: true,
+      }, { fårMisslyckas: true });
+      if (!r.ok)
+        v.notera('projektdelens läge gick inte att flytta',
+          `${vem}: ${r.status} ${r.data?.fel ?? ''}`, { del: kandidat.nyckel, nasta });
+      else if (r.data.status !== nasta)
+        v.notera('statusen tog inte',
+          `Bad om ${nasta}, fick ${r.data.status}`, { del: kandidat.nyckel });
+    }
+
+    // Tidplanen ska gå att läsa, och säga om datumen är beslutade.
+    const plan = await v.gor('GET', '/api/projekt/tidplan', undefined, { fårMisslyckas: true });
+    if (plan.ok && plan.data.beslutad === undefined)
+      v.notera('tidplanen säger inte om den är beslutad',
+        'En plan utan det ordet läses som ett löfte', {});
+  }
+}
+
 async function styrelsen(v, d, idag) {
   const cykel = d % 30;
 
@@ -2290,6 +2439,58 @@ async function styrelsen(v, d, idag) {
         v.notera('beslut utan ansvarig',
           `${utan.length} beslut ligger öppna utan att någon äger dem`,
           { exempel: utan.slice(0, 3).map((b) => b.rubrik) });
+    }
+  }
+
+  // Den som fått ett beslut på sig äger uppföljningen – men inte lydelsen.
+  // Mikael är ledamot: han ser hela protokollet och ska bocka av sitt eget
+  // uppdrag, men vad styrelsen beslutade formulerar han inte om för att
+  // uppgiften blev obekväm. Spärren fanns inte: `egen` hoppade över
+  // skrivkravet och lydelsen var bara låst av justeringen.
+  if (d % 11 === 5) {
+    v.somm('mikael');
+    const lista = await v.gor('GET', '/api/moten/beslut', undefined, { fårMisslyckas: true });
+    const mina = (lista.data?.beslut || []).filter((b) => b.ansvarig === namnFor(v, 'mikael'));
+    if (mina.length) {
+      const b = valj(mina);
+      for (const [falt, varde] of [['rubrik', 'Något helt annat'], ['belopp_ore', 1], ['utfall', 'avslag']]) {
+        const r = await v.anrop('PUT', `/api/moten/beslut/${b.id}`, { [falt]: varde });
+        if (r.ok)
+          v.notera('lydelsen gick att skriva om',
+            `Den ansvarige ändrade beslutets ${falt} utan att föra protokollet`,
+            { beslut: b.id, falt, varde });
+        else if (r.status !== 403)
+          v.notera('fel avslag på lydelseändring',
+            `Väntade 403, fick ${r.status}: ${r.data?.fel ?? ''}`, { beslut: b.id, falt });
+      }
+      // Men uppföljningen ska gå igenom, i samma andetag.
+      const upp = await v.gor('PUT', `/api/moten/beslut/${b.id}`, {
+        status: 'pagar', uppfoljning: 'Påbörjat, återkommer.',
+      }, { fårMisslyckas: true });
+      if (!upp.ok)
+        v.notera('den ansvarige fick inte följa upp sitt beslut',
+          `mikael: ${upp.status} ${upp.data?.fel ?? ''}`, { beslut: b.id });
+    }
+  }
+
+  // Ett förslag avslås ibland i efterhand – protokollet rättas innan det
+  // justeras. Då ska beslutet sluta vara en uppgift. Gjorde det inte:
+  // POST satte avskrivet på utfallet, PUT gjorde det inte, och avslagna
+  // förslag låg kvar i beslutslistan som något någon skulle göra.
+  if (d % 17 === 9) {
+    v.somm('lotta');
+    const oppna = v.db.prepare(
+      `SELECT b.id FROM beslut b JOIN mote m ON m.id=b.mote_id
+        WHERE b.status='oppet' AND b.utfall='bifall' AND m.status <> 'justerat' LIMIT 1`).all();
+    if (oppna.length) {
+      const r = await v.gor('PUT', `/api/moten/beslut/${oppna[0].id}`, { utfall: 'avslag' },
+        { fårMisslyckas: true });
+      if (r.ok && r.data.status !== 'avskrivet')
+        v.notera('avslaget beslut bevakas som uppgift',
+          `Utfallet är avslag men statusen står kvar som ${r.data.status}`, { beslut: oppna[0].id });
+      if (r.ok && !r.data.varning)
+        v.notera('avskrivningen sades inte ut',
+          'Statusen ändrades av utfallet utan att svaret nämnde det', { beslut: oppna[0].id });
     }
   }
 }

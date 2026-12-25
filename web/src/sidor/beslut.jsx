@@ -9,18 +9,17 @@
 // är försenat" före "vad beslutade vi i november".
 import { useState } from 'react';
 import { api } from '../api.js';
-import { useJag } from '../app.jsx';
-import { Bricka, Falt, Kort, Nyckeltal, Text, Tomt, useHamta, useNotis, Val, Vanta } from '../delar/bitar.jsx';
+import { Bricka, Falt, Kort, Lada, Nyckeltal, Text, Tomt, useHamta, useNotis, Val, Vanta } from '../delar/bitar.jsx';
 import { Tabell } from '../delar/tabell.jsx';
-import { idag } from '../nytta.js';
 
 const STATUS = { oppet: 'Öppet', pagar: 'Pågår', klart: 'Klart', avskrivet: 'Avskrivet' };
+const STATUSFARG = { oppet: 'varning', pagar: 'info', klart: 'ok', avskrivet: '' };
 const UTFALL = { bifall: 'Bifall', avslag: 'Avslag', bordlagt: 'Bordlagt', aterremiss: 'Återremiss' };
 
 export function Beslut() {
-  const jag = useJag();
   const notis = useNotis();
   const [visa, sattVisa] = useState('oppna');
+  const [oppet, sattOppet] = useState(null);
   const { data, laddar, uppdatera } = useHamta(
     () => api.hamta(`/api/moten/beslut${visa === 'oppna' ? '' : `?status=${visa}`}`),
     [visa]
@@ -145,6 +144,7 @@ export function Beslut() {
                 visa: (b) => b.belopp || <span className="svagare">–</span>,
               },
             ]}
+            vidKlick={(b) => sattOppet(b)}
             standardsort={{ falt: 'deadline', riktning: 1 }}
           />
         ) : (
@@ -155,6 +155,128 @@ export function Beslut() {
           </Tomt>
         )}
       </Kort>
+
+      {oppet && (
+        <Uppfoljning
+          beslut={oppet}
+          farSkriva={far_skriva}
+          stang={() => sattOppet(null)}
+          klar={() => { sattOppet(null); uppdatera(); }}
+        />
+      )}
     </>
+  );
+}
+
+/**
+ * Att följa upp ett beslut.
+ *
+ * Tabellen visar rubriken; beslutet är texten. Den som ska bocka av
+ * "Inköp av pistmaskinsdäck" behöver se att det stod fyra däck och 42 000
+ * kronor, annars bockas fel sak av. Och framför allt: *vad som gjordes*
+ * går att skriva här. Rutten har tagit emot `uppfoljning` hela tiden, men
+ * ingen ruta frågade efter det, och ett beslut som bara är "Klart" utan
+ * ett ord om hur svarar inte på frågan nästa styrelse ställer.
+ *
+ * Slutdatumet och ansvaret sitter här av samma skäl: sidan räknar upp hur
+ * många beslut som saknar dem, och en siffra man inte kan göra något åt
+ * är en förebråelse och inte ett verktyg.
+ */
+function Uppfoljning({ beslut, farSkriva, stang, klar }) {
+  const notis = useNotis();
+  const medlemmar = useHamta(() => (farSkriva ? api.hamta('/api/medlemmar') : Promise.resolve([])));
+  const [f, sattF] = useState({
+    status: beslut.status,
+    uppfoljning: beslut.uppfoljning || '',
+    deadline: beslut.deadline || '',
+    ansvarig_id: String(beslut.ansvarig_id || ''),
+  });
+  const [sparar, sattSparar] = useState(false);
+  const satt = (k) => (v) => sattF((g) => ({ ...g, [k]: v }));
+
+  const skicka = async () => {
+    sattSparar(true);
+    try {
+      const kropp = { status: f.status, uppfoljning: f.uppfoljning || null };
+      // Lydelsen rör vi aldrig här. Ansvar och slutdatum hör till den som
+      // för protokollet, och servern säger ifrån – men vi ska inte ens
+      // fråga om det vi vet att vi inte får.
+      if (farSkriva) {
+        kropp.deadline = f.deadline || null;
+        kropp.ansvarig_id = f.ansvarig_id ? Number(f.ansvarig_id) : null;
+      }
+      const r = await api.spara(`/api/moten/beslut/${beslut.id}`, kropp);
+      notis(r.varning || 'Uppföljningen är sparad', r.varning ? 'varning' : undefined);
+      klar();
+    } catch (e) {
+      notis(e.message, 'fel');
+    } finally {
+      sattSparar(false);
+    }
+  };
+
+  return (
+    <Lada
+      bred
+      titel={`${beslut.paragraf || 'Beslut'} · ${beslut.rubrik}`}
+      stang={stang}
+      fot={
+        <>
+          <button className="tom" onClick={stang}>Avbryt</button>
+          <span className="vaxa" />
+          <button className="primar" disabled={sparar} onClick={skicka}>
+            {sparar ? 'Sparar …' : 'Spara uppföljning'}
+          </button>
+        </>
+      }
+    >
+      <div className="rad gap-8 hopp">
+        <Bricka farg={STATUSFARG[beslut.status]}>{STATUS[beslut.status]}</Bricka>
+        {beslut.utfall !== 'bifall' && <Bricka farg="varning">{UTFALL[beslut.utfall]}</Bricka>}
+        {beslut.forsenat && <Bricka farg="fara">Försenat</Bricka>}
+        <span className="liten svag">{beslut.motestitel}</span>
+        {beslut.belopp && <Bricka>{beslut.belopp}</Bricka>}
+      </div>
+
+      {/* Beslutets lydelse, ordagrant. Läses, ändras inte. */}
+      {beslut.text && (
+        <blockquote className="beslutstext">{beslut.text}</blockquote>
+      )}
+      {beslut.rostning && <p className="liten svag">Röstning: {beslut.rostning}</p>}
+
+      <Val
+        etikett="Läge"
+        varde={f.status}
+        satt={satt('status')}
+        tomtext={null}
+        poster={Object.entries(STATUS).map(([varde, text]) => ({ varde, text }))}
+      />
+      <Falt etikett="Vad som gjordes">
+        <textarea
+          rows={3}
+          value={f.uppfoljning}
+          onChange={(e) => satt('uppfoljning')(e.target.value)}
+          placeholder="Däcken är monterade och fakturan bokförd."
+        />
+      </Falt>
+      {farSkriva && (
+        <div className="faltrad">
+          <Val
+            etikett="Ansvarig"
+            varde={f.ansvarig_id}
+            satt={satt('ansvarig_id')}
+            tomtext="– ingen –"
+            poster={(medlemmar.data || []).map((m) => ({ varde: String(m.id), text: m.namn }))}
+          />
+          <Text etikett="Klart senast" typ="date" varde={f.deadline} satt={satt('deadline')} />
+        </div>
+      )}
+      {!farSkriva && (
+        <p className="liten svag">
+          Ansvar och slutdatum sätts av sekreteraren eller ordföranden. Behöver datumet
+          flyttas – säg till, så ändras det i protokollet.
+        </p>
+      )}
+    </Lada>
   );
 }

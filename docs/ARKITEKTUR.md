@@ -2049,3 +2049,140 @@ Och ett litet fynd ur samma knapp: datumet skickas som `planerad` när
 åtgärden skapas, så ett ogiltigt värde gav `Planerad ska vara YYYY-MM-DD` —
 ett fältnamn den som fyller i rutan aldrig ser. Rutan säger "Utförd", så
 nejet gör det också nu.
+
+## Lydelsen är inte den ansvariges
+
+Ett beslut är två saker i samma rad. **Lydelsen** – paragrafen, rubriken,
+texten, utfallet, röstningen och beloppet – är protokollet. **Uppföljningen**
+– status och vad som faktiskt gjordes – är den ansvariges. Delningen är hela
+skälet till att besluten är egna rader och inte stycken i ett dokument.
+
+Den var fel åt andra hållet. `PUT /api/moten/beslut/:id` räknade ut `egen =
+b.ansvarig_id === medlem.id` och hoppade då över `kravSkriva()` helt, och
+lydelsefälten var bara spärrade av justeringen. Alltså: den som fått ansvar
+för ett beslut kunde, så länge protokollet inte hunnit justeras, skriva om
+vad styrelsen beslutade. "Köp av pump för 20 000 kr" blev "Köp av snöskoter
+för 200 000 kr", och utfallet blev avslag — av den som helst slapp uppgiften.
+Ansvaret för en uppgift är inte rätten att formulera om den.
+
+Samma rutt hade ett andra ansikte: var protokollet justerat och avsändaren
+den ansvarige, föll lydelseändringen mellan grenarna. Servern svarade 200,
+ändrade ingenting och sa inget om det. Sekreteraren fick 409 för samma sak.
+
+Nu avgörs allt av två frågor, ställda före allting annat: *rör anropet
+lydelsen* (`LYDELSEFALT` i `server/api/moten.mjs`), och *för avsändaren
+protokollet* (`farSkriva`). Rör det lydelsen utan att avsändaren för
+protokollet blir det 403 med beskedet att uppföljningen däremot är hens. Rör
+det lydelsen på ett justerat protokoll blir det 409, oavsett vem som frågar.
+`ansvarig_id` och `deadline` står utanför listan med flit – de är inte vad
+som beslutades utan vem som gör det, och det klarnar ofta efter mötet – men
+de sätts av den som för protokollet, inte av den som skulle slippa uppgiften.
+
+## Avslaget som låg kvar som en uppgift
+
+`POST .../beslut` satte `status: 'avskrivet'` när utfallet var avslag eller
+bordlagt: ett förslag som föll är inget någon ska göra. `PUT` gjorde det
+inte. Rättade sekreteraren protokollet i efterhand – och det är så det går
+till, utfallet skrivs in när punkten är avklarad – låg beslutet kvar som
+öppet i beslutslistan för evigt. En lista som fylls med rader ingen kan
+bocka av slutar man läsa, och då är hela modulen borta.
+
+Nu följer statusen med utfallet, åt båda hållen: avslag eller bordlagt
+skriver av ett öppet beslut, och ett avslag som rättas till bifall öppnar
+det igen. Säger anroparen själv något om status går det före — den som
+skriver vet bättre än regeln. Och svaret bär `varning` med vad som hände,
+samma mönster som avbockningen i underhållet.
+
+## § 3 två gånger
+
+`nastaParagraf()` räknade rader: `count(*) + 1`. Tre beslut minus det
+mittersta är två rader, och nästa blev "§ 3" en gång till. Hänvisningen
+"enligt § 3" är hela poängen med att numrera, och två paragrafer med samma
+nummer i samma protokoll gör den obrukbar. Nu läses det högsta talet ur de
+paragrafer som redan står där — texten lämnas i fred, för "§ 12 b"
+förekommer. En invariant i simuleringen vaktar att inga två beslut i samma
+protokoll delar paragraf.
+
+## Besluten går att följa upp, inte bara bocka av
+
+Beslutssidan visade rubriken och en statusväljare. Två saker saknades, och
+sidan klagade själv på båda: nyckeltalen räknade "Utan ansvarig" och "Utan
+slutdatum" utan att erbjuda något sätt att sätta dem, och rutten hade tagit
+emot `uppfoljning` hela tiden utan att någon ruta frågade efter det.
+
+En rad öppnar nu en låda med beslutets **lydelse som citat** — den som ska
+bocka av "Inköp av pistmaskinsdäck" behöver se att det stod fyra däck och
+42 000 kronor, annars bockas fel sak av — plus läge, *vad som gjordes*, och
+för den som för protokollet även ansvarig och slutdatum. Klienten frågar
+inte om det den vet att den inte får sätta; servern säger ändå ifrån.
+
+## Projektsidan hade tre rutter och ingen knapp
+
+`PUT /api/projekt/del/:nyckel`, `PUT /api/projekt/text/:nyckel` och
+`POST /api/projekt/ide/:id/svar` fanns, hade behörigheten `projekt` och
+nåddes av ingenting. Inga träffar i `web/src`, `web/mobil` eller
+`web/kiosk`. Följderna var två:
+
+En projektdels **status sätts en gång** när delen sås ur katalogen i
+`server/projektdata.mjs`, och `sakerstallProjekt()` skriver med flit aldrig
+över en befintlig rad. Utan en väg till rutten kunde statusen därför aldrig
+ändras igen: en del som stod som "Byggs" i maj stod kvar som "Byggs" i
+december. Detsamma för de fyra datum gantt-vyn ritar — sidan skriver
+"Datumen är förslag tills styrelsen beslutat dem" på en plan som inte gick
+att besluta.
+
+Och **svaret på en idé** gick inte att skriva, trots att sidan renderar det
+under rubriken "Svar" och trots att modulens egen kommentar säger att den
+som lämnat något ska få veta vad det blev av det. Ett svar är det enda som
+gör att nästa person orkar lämna något.
+
+Dellådan har nu "Ändra läget" för den med behörigheten, och varje idé en
+"Svara"-knapp.
+
+## Ett fält, två betydelser
+
+Idélådans ruta hette **"Styrelsens anteckning"**. Projektsidan publicerar
+samma kolumn under rubriken **"Svar"**, för varje inloggad medlem —
+inklusive den som lämnade idén. Ett fält som betyder två saker på två sidor
+skrivs förr eller senare som det ena och läses som det andra, och här var
+det interna ordet det som stod i rutan.
+
+Rutan heter nu "Svar till den som lämnat idén", med en rad om var det syns.
+Samma kolumn, ett ord.
+
+## Projektsidan i simuleringen
+
+Projektsidan har en egenskap ingen annan sida i huset har: den läses **utan
+inloggning**, från internet. Därför kör `projekten()` i `sim/kor.mjs` den i
+två skepnader, och det som provas är främst vad som skiljer dem åt. Den
+utloggade läsaren hämtar sidan och tre delar med `{ som: null }` och
+kontrollerar att ingen idé bär `skapad_av`, `skapad_av_id`, `anteckning`
+eller `ljudfil` — texten är öppen med flit, avsändaren och svaret är det
+inte. Medlemmen lämnar idéer och prövar att flytta en del hon inte äger
+(ska bli 403, inte 500). Den som har `projekt` svarar på de äldsta
+obesvarade idéerna, läser tillbaka delen och kontrollerar att svaret
+faktiskt syns, och flyttar en del ett steg framåt i kedjan
+ide → planerad → byggs → provas → i_drift.
+
+Styrelsetråden fick två vägar till: Mikael, som är ledamot och därmed ser
+hela protokollet men inte får skriva det, försöker skriva om lydelsen på
+sitt eget beslut (ska bli 403) och följa upp det (ska gå igenom); och
+sekreteraren avslår ett bifall i efterhand och kontrollerar att beslutet
+slutar bevakas och att svaret säger det.
+
+Med buggen återinförd rapporterar fyrtio simulerade dagar sex "lydelsen
+gick att skriva om" och bryter dessutom invarianten om avslagna beslut.
+Båda lagren larmar, vilket är poängen med att ha två.
+
+## Nio delar som inte syntes i sin egen tidplan
+
+Gantt-vyn ritar bara delar som har något datum. Klubbens katalog har inga
+datum alls, så diagrammet var tomt — ärligt nog. Men så fort *en* del får
+datum ritas den ensam, och ett diagram som visar en rad när elva är klara
+ser ut som ett projekt där ingenting hänt. Under diagrammet står nu hur
+många delar som inte är ritade och hur många av dem som redan är i drift.
+
+Raden "Datumen är förslag tills styrelsen beslutat dem" stod förut alltid,
+oavsett vad styrelsen gjort. Varje del bär sitt eget `beslutad`, och en
+plan som säger "förslag" om datum som *är* beslutade underminerar precis de
+datum den vill att man ska planera efter. Raden läser nu flaggan.

@@ -12,7 +12,7 @@ import { useEffect, useState } from 'react';
 import { useInspelning } from '../../delad/inspelning.js';
 import { api } from '../api.js';
 import { useJag } from '../app.jsx';
-import { Bricka, Falt, Kort, Lada, Tomt, useHamta, useNotis, Vanta } from '../delar/bitar.jsx';
+import { Bricka, Falt, Kort, Lada, Ruta, Text, Tomt, useHamta, useNotis, Val, Vanta } from '../delar/bitar.jsx';
 import { langDatum } from '../nytta.js';
 
 const STATUSFARG = {
@@ -21,6 +21,16 @@ const STATUSFARG = {
   byggs: 'info',
   provas: 'varning',
   i_drift: 'ok',
+};
+
+// Samma ordning som serverns STATUSAR. Står här och inte hämtas, för
+// dellådan hämtar en del och inte hela sidan.
+const STATUSNAMN = {
+  ide: 'Idé',
+  planerad: 'Planerad',
+  byggs: 'Byggs',
+  provas: 'Provas',
+  i_drift: 'I drift',
 };
 
 export function Projekt() {
@@ -153,6 +163,7 @@ function Delkort({ d, oppna }) {
 
 function Del({ nyckel, stang, andrat, jag }) {
   const { data, laddar, uppdatera } = useHamta(() => api.hamta(`/api/projekt/del/${nyckel}`), [nyckel]);
+  const [andrar, sattAndrar] = useState(false);
 
   if (laddar && !data) return <Lada titel="Hämtar …" stang={stang} bred><Vanta /></Lada>;
   if (!data) return null;
@@ -162,13 +173,27 @@ function Del({ nyckel, stang, andrat, jag }) {
       titel={data.rubrik}
       stang={stang}
       bred
-      fot={<button className="primar" onClick={stang}>Stäng</button>}
+      fot={
+        <>
+          {data.far_andra && (
+            <button onClick={() => sattAndrar((v) => !v)}>
+              {andrar ? 'Dölj läget' : 'Ändra läget'}
+            </button>
+          )}
+          <span className="vaxa" />
+          <button className="primar" onClick={stang}>Stäng</button>
+        </>
+      }
     >
       <div className="rad gap-8 hopp" style={{ marginBottom: 10 }}>
         <Bricka farg={STATUSFARG[data.status]}>{data.statusnamn}</Bricka>
         {data.driftsatt && <Bricka farg="ok">I drift sedan {langDatum(data.driftsatt)}</Bricka>}
         {!data.modul_pa && <Bricka farg="varning">Inte påslagen hos er</Bricka>}
       </div>
+
+      {andrar && (
+        <Lage del={data} klar={() => { sattAndrar(false); uppdatera(); andrat(); }} />
+      )}
 
       {data.film && (
         <video
@@ -190,6 +215,77 @@ function Del({ nyckel, stang, andrat, jag }) {
 
       <Ideer del={data} uppdatera={() => (uppdatera(), andrat())} jag={jag} />
     </Lada>
+  );
+}
+
+/**
+ * Delens läge: status och de datum gantt-vyn ritar.
+ *
+ * Fanns inte förrän nu, och det var ett hål med en följd: statusen sätts
+ * en gång när delen sås ur katalogen och kunde sedan aldrig ändras. En del
+ * som stod som "Byggs" i maj stod kvar som "Byggs" i december, för
+ * rutten fanns men ingen knapp ledde dit. Sidan hävdar på två ställen att
+ * "datumen är förslag tills styrelsen beslutat dem" — nu går det att
+ * besluta dem.
+ */
+function Lage({ del, klar }) {
+  const notis = useNotis();
+  const [f, sattF] = useState({
+    status: del.status,
+    planerad_start: del.planerad_start || '',
+    planerad_klar: del.planerad_klar || '',
+    provas_fran: del.provas_fran || '',
+    driftsatt: del.driftsatt || '',
+    beslutad: !!del.beslutad,
+  });
+  const [sparar, sattSparar] = useState(false);
+  const satt = (k) => (v) => sattF((g) => ({ ...g, [k]: v }));
+
+  const spara = async () => {
+    sattSparar(true);
+    try {
+      await api.spara(`/api/projekt/del/${del.nyckel}`, {
+        status: f.status,
+        planerad_start: f.planerad_start || null,
+        planerad_klar: f.planerad_klar || null,
+        provas_fran: f.provas_fran || null,
+        driftsatt: f.driftsatt || null,
+        beslutad: f.beslutad,
+      });
+      notis('Läget är sparat');
+      klar();
+    } catch (e) {
+      notis(e.message, 'fel');
+    } finally {
+      sattSparar(false);
+    }
+  };
+
+  return (
+    <section className="box-varfor" style={{ marginBottom: 12 }}>
+      <span className="etikett">Läge och tidplan</span>
+      <Val
+        etikett="Status"
+        varde={f.status}
+        satt={satt('status')}
+        tomtext={null}
+        poster={Object.entries(STATUSNAMN).map(([varde, text]) => ({ varde, text }))}
+      />
+      <div className="faltrad">
+        <Text etikett="Planerad start" typ="date" varde={f.planerad_start} satt={satt('planerad_start')} />
+        <Text etikett="Planerad klar" typ="date" varde={f.planerad_klar} satt={satt('planerad_klar')} />
+      </div>
+      <div className="faltrad">
+        <Text etikett="Provas från" typ="date" varde={f.provas_fran} satt={satt('provas_fran')} />
+        <Text etikett="Driftsatt" typ="date" varde={f.driftsatt} satt={satt('driftsatt')} />
+      </div>
+      <Ruta etikett="Datumen är beslutade av styrelsen" pa={f.beslutad} satt={satt('beslutad')} />
+      <div className="knapprad" style={{ marginTop: 8 }}>
+        <button className="primar" disabled={sparar} onClick={spara}>
+          {sparar ? 'Sparar …' : 'Spara läget'}
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -276,25 +372,89 @@ function Ideer({ del, uppdatera, jag }) {
       {del.ideer?.length > 0 && (
         <div className="idelista">
           {del.ideer.map((i) => (
-            <article key={i.id} className={`idepost${i.egen ? ' egen' : ''}`}>
-              <header>
-                <strong>{i.skapad_av || 'Medlem'}</strong>
-                <span className="liten svag">{String(i.skapad).slice(0, 10)}</span>
-                {i.inspelad ? <Bricka farg="info">inspelad</Bricka> : null}
-                {i.egen && <Bricka farg="info">din</Bricka>}
-              </header>
-              <p>{i.text}</p>
-              {i.anteckning && (
-                <div className="svar">
-                  <span className="etikett">Svar</span>
-                  <p>{i.anteckning}</p>
-                </div>
-              )}
-            </article>
+            <Idepost key={i.id} ide={i} farAndra={del.far_andra} uppdatera={uppdatera} />
           ))}
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * En inlämnad idé, och svaret på den.
+ *
+ * Svaret är hela löftet sidan ger: "en människa läser det här". Rutten
+ * POST /api/projekt/ide/:id/svar fanns, men ingen klient hade en knapp
+ * till den, så svarsrutan nedan kunde bara fyllas genom ett anrop för
+ * hand. Den som lämnat en idé såg följaktligen aldrig något svar.
+ */
+function Idepost({ ide, farAndra, uppdatera }) {
+  const notis = useNotis();
+  const [svarar, sattSvarar] = useState(false);
+  const [svar, sattSvar] = useState(ide.anteckning || '');
+  const [sparar, sattSparar] = useState(false);
+
+  const skicka = async () => {
+    if (!svar.trim()) return notis('Skriv ett svar först', 'fel');
+    sattSparar(true);
+    try {
+      await api.skapa(`/api/projekt/ide/${ide.id}/svar`, { svar: svar.trim(), status: 'granskad' });
+      notis('Svaret är sparat och syns för den som lämnade idén');
+      sattSvarar(false);
+      uppdatera();
+    } catch (e) {
+      notis(e.message, 'fel');
+    } finally {
+      sattSparar(false);
+    }
+  };
+
+  return (
+    <article className={`idepost${ide.egen ? ' egen' : ''}`}>
+      <header>
+        <strong>{ide.skapad_av || 'Medlem'}</strong>
+        <span className="liten svag">{String(ide.skapad).slice(0, 10)}</span>
+        {ide.inspelad ? <Bricka farg="info">inspelad</Bricka> : null}
+        {ide.egen && <Bricka farg="info">din</Bricka>}
+        <span className="vaxa" />
+        {farAndra && !svarar && (
+          <button className="liten tom" onClick={() => sattSvarar(true)}>
+            {ide.anteckning ? 'Ändra svaret' : 'Svara'}
+          </button>
+        )}
+      </header>
+      <p>{ide.text}</p>
+      {ide.anteckning && !svarar && (
+        <div className="svar">
+          <span className="etikett">Svar</span>
+          <p>{ide.anteckning}</p>
+        </div>
+      )}
+      {svarar && (
+        <div className="svar">
+          <span className="etikett">Svar</span>
+          <Falt etikett="">
+            <textarea
+              rows={2}
+              value={svar}
+              onChange={(e) => sattSvar(e.target.value)}
+              placeholder="Vi tar med det här till nästa styrelsemöte."
+            />
+          </Falt>
+          <p className="liten svag" style={{ margin: '0 0 6px' }}>
+            Svaret syns för inlämnaren och för inloggade medlemmar här på sidan.
+          </p>
+          <div className="knapprad">
+            <button className="tom liten" onClick={() => { sattSvarar(false); sattSvar(ide.anteckning || ''); }}>
+              Avbryt
+            </button>
+            <button className="primar liten" disabled={sparar} onClick={skicka}>
+              {sparar ? 'Sparar …' : 'Spara svaret'}
+            </button>
+          </div>
+        </div>
+      )}
+    </article>
   );
 }
 
@@ -304,9 +464,20 @@ function Ideer({ del, uppdatera, jag }) {
 
 function Formalia({ delar, inloggad }) {
   const medDatum = delar.filter((d) => d.planerad_start || d.planerad_klar || d.driftsatt);
+  // Gantt ritar bara det som har datum. Står nio delar i drift utan datum
+  // ser diagrammet ut som ett projekt där ingenting hänt ännu – och det är
+  // raka motsatsen till sanningen. Alltså säger vi vad som inte är ritat.
+  const utanDatum = delar.length - medDatum.length;
   return (
     <div className="kolumn" style={{ gap: 14 }}>
       <Gantt delar={medDatum} />
+      {!!utanDatum && !!medDatum.length && (
+        <p className="liten svag" style={{ margin: '-8px 0 0' }}>
+          {utanDatum} {utanDatum === 1 ? 'del har' : 'delar har'} inga datum och syns inte i
+          diagrammet — {delar.filter((d) => d.status === 'i_drift' && !d.driftsatt).length} av dem
+          är redan i drift.
+        </p>
+      )}
       <div>
         <h4>Dokument</h4>
         <p className="liten svag" style={{ margin: '0 0 8px' }}>
@@ -337,6 +508,7 @@ function Gantt({ delar }) {
   if (!delar.length)
     return <Tomt>Tidplanen är inte satt ännu. Datumen beslutas av styrelsen.</Tomt>;
 
+  const obeslutade = delar.filter((d) => !d.beslutad);
   const alla = delar.flatMap((d) => [d.planerad_start, d.planerad_klar, d.provas_fran, d.driftsatt]).filter(Boolean).sort();
   const fran = new Date(alla[0]);
   const till = new Date(alla[alla.length - 1]);
@@ -370,9 +542,22 @@ function Gantt({ delar }) {
           </div>
         );
       })}
-      <p className="liten svag" style={{ margin: '8px 0 0' }}>
-        Datumen är förslag tills styrelsen beslutat dem.
-      </p>
+      {/* Raden stod förut alltid, oavsett vad styrelsen gjort. Varje del
+          bär sitt eget `beslutad`, och en plan som säger "förslag" om
+          datum som ÄR beslutade underminerar de datum den vill att man
+          ska planera efter. */}
+      {obeslutade.length === 0 ? (
+        <p className="liten svag" style={{ margin: '8px 0 0' }}>
+          Datumen är beslutade av styrelsen.
+        </p>
+      ) : (
+        <p className="liten svag" style={{ margin: '8px 0 0' }}>
+          {obeslutade.length === delar.length
+            ? 'Datumen är förslag tills styrelsen beslutat dem.'
+            : `${obeslutade.length} av ${delar.length} ritade delar har datum som styrelsen `
+              + 'ännu inte beslutat — de är förslag.'}
+        </p>
+      )}
     </div>
   );
 }
