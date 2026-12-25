@@ -52,13 +52,24 @@ const ord = (kropp) => new RegExp(`(?<![\\p{L}\\d])(?:${kropp})(?![\\p{L}\\d])`,
 export function normalisera(tal) {
   let t = siffror(String(tal || '').toLowerCase());
   t = t.replace(/[–—−]/g, '-');
+  // "En grad" är temperaturen, inte artikeln.
+  //
+  // `siffror()` lämnar "en" i fred med flit: det är oftare en artikel än
+  // ett tal, och "en kanon" får inte bli "1 kanon". Framför ett gradord är
+  // det ändå alltid talet – ingen säger "en grad" och menar något annat än
+  // en grad. Utan raden föll hela temperaturen bort vid plus och minus en
+  // grad, alltså precis vid den gräns snöläggningen styrs av, och
+  // lufttemperaturen stod tom utan att något sa ifrån. ("en grad av" är
+  // undantaget och lämnas: där är "grad" inte ett mått.)
+  t = t.replace(/(?<![\p{L}\d])en\s+(?=(?:minus|köld|kall)?grad(?!\s*av(?![\p{L}])))/giu, '1 ');
   // "sju komma två" → "7.2". Måste gå före minustecknet.
   t = t.replace(/(\d)\s*komma\s*(\d)/gu, '$1.$2');
   t = t.replace(/(\d),(\d)/gu, '$1.$2');
-  // "minus 7" och "7 minusgrader" är samma sak.
+  // "minus 7" och "7 minusgrader" är samma sak. Singularformerna står med:
+  // "en minusgrad" sägs lika ofta som "två minusgrader".
   t = t.replace(/minus\s*(\d)/gu, '-$1');
-  t = t.replace(/(\d+(?:\.\d+)?)\s*(?:minusgrader|köldgrader|kallgrader)/gu, '-$1 grader');
-  t = t.replace(/(\d+(?:\.\d+)?)\s*grader\s*(?:kallt|kyla|minus)/gu, '-$1 grader');
+  t = t.replace(/(\d+(?:\.\d+)?)\s*(?:minusgrad|köldgrad|kallgrad)(?:er)?/gu, '-$1 grader');
+  t = t.replace(/(\d+(?:\.\d+)?)\s*grad(?:er)?\s*(?:kallt|kyla|minus)/gu, '-$1 grader');
   return t.replace(/\s+/g, ' ').trim();
 }
 

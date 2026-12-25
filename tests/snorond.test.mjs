@@ -46,6 +46,25 @@ test('ordtal blir siffror, också tiotalen', () => {
   assert.equal(siffror('en kanon'), 'en kanon');
 });
 
+test('en grad är en temperatur, en kanon är inte ett tal', () => {
+  // Fyndet kom ur röstprovet: "Plus en grad och nittio procent" gav
+  // luftfuktigheten men ingen temperatur alls. Plus och minus en grad är
+  // den gräns snöläggningen styrs av, och fältet stod tomt utan att något
+  // sa ifrån.
+  assert.equal(normalisera('plus en grad'), 'plus 1 grad');
+  assert.equal(normalisera('minus en grad'), '-1 grad');
+  assert.equal(normalisera('en minusgrad'), '-1 grader');
+  assert.equal(normalisera('en köldgrad'), '-1 grader');
+  assert.deepEqual(lasVarden('Plus en grad och nittio procent luftfuktighet').varden,
+    { lufttemp: 1, luftfukt: 90 });
+  assert.deepEqual(lasVarden('Minus en grad, torrt och fint').varden,
+    { lufttemp: -1, snokvalitet: 'torr' });
+  // Artikeln står kvar överallt annars.
+  assert.equal(normalisera('en kanon gick sönder'), 'en kanon gick sönder');
+  assert.equal(normalisera('en grad av osäkerhet'), 'en grad av osäkerhet');
+  assert.equal(normalisera('i hög grad'), 'i hög grad');
+});
+
 test('minus och komma räknas om till tecken och punkt', () => {
   assert.equal(normalisera('minus sju komma två grader'), '-7.2 grader');
   assert.equal(normalisera('minus 4,5'), '-4.5');

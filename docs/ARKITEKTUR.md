@@ -2186,3 +2186,86 @@ Raden "Datumen är förslag tills styrelsen beslutat dem" stod förut alltid,
 oavsett vad styrelsen gjort. Varje del bär sitt eget `beslutad`, och en
 plan som säger "förslag" om datum som *är* beslutade underminerar precis de
 datum den vill att man ska planera efter. Raden läser nu flaggan.
+
+## Avskriften som kom hem i två delar
+
+Fyra vägar i Backis gör text av tal: snöronden (`POST /api/snorond/tal`),
+mobilens inspelningsknapp (`POST /api/snorond/ljud`), driftjournalen
+(`POST /api/drift/tal`) och idélådan (`POST /api/ideer`). Fram till nu hade
+ingen av dem hört en mänsklig mening. Testsviten skickar tre tusen bytes
+slumpljud mot en stängd STT-router och kontrollerar att bytes kommer fram
+som ljud — rätt prov för rutten, och inget prov alls för örat.
+
+Första riktiga meningen genom kedjan visade varför det behövdes:
+
+```
+" Det har blivit för blött. Plus en grad och 90% luftfuktigh\net, så jag
+ stänger av Lansera i nedre delen och låter de två\n översta stå kvar.\n"
+```
+
+whisper.cpp limmar sina segment med radbrytning, och brytningen faller inte
+alltid mellan två ord. `luftfuktigh` + `et`. `Driv` + `stationen`. `ned` +
+`farten`. Ett halvt ord är värre än ett felhört: det går varken att läsa,
+söka eller tolka, och `jourfraga()` kan inte matcha `jou\nren` — den som bad
+om jouren får inget nummer.
+
+`laga()` i `server/tal.mjs` lagar det, och regeln följer av hur Whisper
+bygger sina tecken: **varje nytt ord bär sitt eget inledande mellanslag.**
+Står det bokstav direkt före OCH direkt efter brytningen är det alltså ett
+ord som delats, och limmas utan mellanrum. Allt annat är en äkta
+segmentgräns och blir ett mellanslag. Rader bevaras inte — ingen av de fyra
+vägarna visar sitt transkript som strofer, och den som läser ronden vill ha
+meningar.
+
+Mätt på idéraden i manuset: ordfelsprocenten föll från 9,1 till 4,5 enbart
+av lagningen. Halva felet var alltså inte hörsel utan hopklistring.
+
+## En grad är en temperatur, en kanon är inte ett tal
+
+Samma röstprov gav ronden *"Plus en grad och nittio procent
+luftfuktighet"*. Tolkningen läste fukten och lämnade temperaturen tom.
+
+`siffror()` i `server/ai.mjs` lämnar med flit "en" i fred: det är oftare en
+artikel än ett tal, och "en kanon" får inte bli "1 kanon". Men framför ett
+gradord är "en" alltid talet — ingen säger "en grad" och menar något annat
+än en grad. Följden var att plus och minus en grad, alltså **precis den
+gräns snöläggningen styrs av**, försvann ur ronden utan att något sa
+ifrån. Fältet stod bara tomt.
+
+`normalisera()` gör nu om "en" till 1 framför `grad`, `minusgrad`,
+`köldgrad` och `kallgrad`, och singularformerna står med i de två reglerna
+efter ("en minusgrad" sägs lika ofta som "två minusgrader"). Undantaget är
+"en grad av", där grad inte är ett mått. Artikeln står kvar överallt annars.
+
+## Röstprovet: vad det mäter och vad det inte mäter
+
+`scripts/rostprov.mjs` talar in `scripts/rostmanus.mjs` med husets egen
+Piper (`127.0.0.1:8082`), lägger ljudet som riktiga wav-filer under
+`data/rostprov/`, och skickar det genom samma STT-router som driften
+använder (`127.0.0.1:8084`). Med `--bas=` går varje rad dessutom hela vägen
+genom den rutt den hör hemma i, så att avskriften mäts som appen sparar
+den.
+
+Manuset är skrivet som **talad** svenska: inga siffror, inga förkortningar,
+inga paragraftecken. Ett manus med "42 000 kr" mäter talsyntesens
+sifferuppläsning i stället för appens öra.
+
+Det som faktiskt mäts, och inte ska övertolkas:
+
+- **Ordfelsprocenten är ett mätvärde på paret Piper + KB-Whisper, inte på
+  mänskligt tal.** Syntesen har sin egen brytning. "pistmaskinen" kommer
+  tillbaka som "pistmarinen" från två olika modeller, alltså är det ljudet
+  som är fel och inte örat. Siffran duger som regressionsmått — samma filer,
+  samma tal, körning efter körning — men den säger inte hur klubben låter.
+- **Att låta en annan modell döma.** Hör `large-v3` ordet rätt är ljudet
+  rätt, och `kb-sv`:s miss är då ett fynd om appens öra. Hör ingen av dem
+  rätt är det manuset eller rösten som ska rättas. Utan den skiljelinjen
+  hamnar man i att finjustera talsyntesens uttal tills Whisper blir nöjd,
+  vilket mäter precis ingenting.
+- **Siffror byter värde tyst.** "minus sju grader" kom tillbaka som
+  "minus 4 grader" i varje körning, från båda modellerna. Det är hela skälet
+  till att ingen mätning uppstår ur talet utan att en människa bekräftat
+  den, och till att transkriptet alltid visas bredvid de tolkade värdena.
+- **"Ring jouren" är det känsligaste yttrandet i hela appen** och tål minst
+  avvikelse: hörs det som "ring våren" uteblir numret. Därför ligger
+  jourknappen kvar i mobilen som knapp, oberoende av rösten.

@@ -15,6 +15,30 @@ const MODELL = process.env.HAK_STT_MODELL || 'kb-sv';
 export const talPa = () => !!URL_STT;
 
 /**
+ * Lagar radbrytningarna whisper.cpp lämnar efter sig.
+ *
+ * Avskriften kommer som segment, och segmenten limmas med radbrytning. Den
+ * brytningen faller inte alltid mellan två ord: ett uppmätt prov gav
+ * "luftfuktigh\net" och "Driv\nstationen" – ord klippta mitt itu. Ett
+ * halvt ord är värre än ett felhört, för det går varken att läsa, söka
+ * eller tolka, och `jourfraga()` kan inte matcha "jou\nren".
+ *
+ * Regeln följer av hur Whisper bygger sina tecken: varje nytt ord bär sitt
+ * eget inledande mellanslag. Står det bokstav direkt före OCH direkt efter
+ * brytningen är det alltså ett ord som delats – då limmas det utan
+ * mellanrum. Allt annat är en riktig segmentgräns och blir ett mellanslag.
+ *
+ * Rader bevaras alltså inte. Ingen av de fyra talvägarna visar sitt
+ * transkript som strofer, och den som läser ronden vill ha meningar.
+ */
+export const laga = (s) =>
+  String(s || '')
+    .replace(/(\p{L})\n(\p{L})/gu, '$1$2')
+    .replace(/\s*\n\s*/g, ' ')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+
+/**
  * Skickar ljudet till routern och får tillbaka ett ordagrant transkript.
  * Faller tillbaka på null – då får idén ligga kvar som ren inspelning.
  */
@@ -28,7 +52,7 @@ export async function transkribera(bytes, filnamn = 'ide.webm') {
     const svar = await fetch(URL_STT, { method: 'POST', body: form, signal: AbortSignal.timeout(180000) });
     if (!svar.ok) throw new Error(`STT svarade ${svar.status}: ${(await svar.text()).slice(0, 200)}`);
     const data = await svar.json();
-    const text = (data.text || data.transcript || '').trim();
+    const text = laga(data.text || data.transcript || '');
     return { text: text || null, fel: text ? null : 'Tomt transkript' };
   } catch (e) {
     return { text: null, fel: String(e.message || e) };
