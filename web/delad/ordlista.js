@@ -123,6 +123,7 @@ export const MATFALT = {
   vattentryck: { namn: 'Vattentryck', enhet: 'bar' },
   lufttryck: { namn: 'Lufttryck', enhet: 'bar' },
   vattenflode: { namn: 'Vattenflöde', enhet: 'l/s' },
+  snodjup: { namn: 'Snödjup', enhet: 'cm' },
 };
 /** "lufttemp", -5 → "Lufttemperatur -5 °C". Siffran utan enhet går inte att granska. */
 export const matvarde = (falt, varde) => {

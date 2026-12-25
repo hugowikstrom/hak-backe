@@ -2,11 +2,12 @@
 import { alla, en, spara, uppdatera } from '../db.mjs';
 import { maskinPa } from '../platser.mjs';
 import { kompletteraMatning, klartecken, wetbulb } from '../snoteknik.mjs';
+import { GRANSER } from '../snorond.mjs';
 import { csv, ettAv, fel, heltal, num, rutt, svar, text, txt } from '../http.mjs';
 import { nu } from '../tid.mjs';
 
 const MATFALT = [
-  'lufttemp', 'luftfukt', 'wetbulb', 'vattenflode', 'vattentryck',
+  'lufttemp', 'luftfukt', 'wetbulb', 'snodjup', 'vattenflode', 'vattentryck',
   'lufttryck', 'barometer', 'vind_styrka',
 ];
 
@@ -22,9 +23,26 @@ const MATNING_SQL = `
 export const matningar = (villkor = '', ...p) =>
   alla(`${MATNING_SQL} ${villkor} ORDER BY m.tid DESC, m.id DESC`, ...p).map(kompletteraMatning);
 
+/**
+ * Rimlighetsgränserna gäller oavsett väg in.
+ *
+ * Ronden har vägrat orimliga värden sedan den byggdes – ett snödjup på 900
+ * centimeter är inte ett mätvärde utan ett tryckfel. Den här rutten tog
+ * emot dem ändå, så samma siffra kunde nekas i mobilen och sparas i
+ * webbformuläret. Gränserna bor i `GRANSER` och läses därifrån, så att det
+ * bara finns en uppsättning att hålla aktuell.
+ */
+function kravRimligt(falt, v) {
+  const g = GRANSER[falt];
+  if (!g || v == null) return v;
+  if (v < g.min || v > g.max)
+    throw fel(400, `${g.namn} ${v} ${g.enhet} ligger utanför det rimliga (${g.min}–${g.max}).`);
+  return v;
+}
+
 function lasMatning(kropp) {
   const data = { };
-  for (const f of MATFALT) if (kropp[f] !== undefined) data[f] = num(kropp[f]);
+  for (const f of MATFALT) if (kropp[f] !== undefined) data[f] = kravRimligt(f, num(kropp[f]));
   return {
     ...data,
     tid: txt(kropp.tid) || undefined,
@@ -82,6 +100,7 @@ export const rutter = [
       { falt: 'tid', rubrik: 'Tid' }, { falt: 'utrustning', rubrik: 'Utrustning' },
       { falt: 'omrade', rubrik: 'Område' }, { falt: 'lufttemp', rubrik: 'Lufttemp °C' },
       { falt: 'luftfukt', rubrik: 'Fukt %' }, { falt: 'wetbulb', rubrik: 'Wetbulb °C' },
+      { falt: 'snodjup', rubrik: 'Snödjup cm' },
       { falt: 'vattenflode', rubrik: 'Vattenflöde l/s' }, { falt: 'vattentryck', rubrik: 'Vattentryck bar' },
       { falt: 'lufttryck', rubrik: 'Lufttryck bar' }, { falt: 'barometer', rubrik: 'Barometer hPa' },
       { falt: 'vind_styrka', rubrik: 'Vind m/s' }, { falt: 'vind_riktning', rubrik: 'Vindriktning' },

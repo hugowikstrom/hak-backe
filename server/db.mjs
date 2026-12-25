@@ -234,6 +234,8 @@ function migrera(db) {
     // då måste raden säga att de står kvar – vilka fält som kopierats och
     // från vilken mätning. En kopierad siffra är inte en mätning, och
     // journalen får aldrig se ut som om någon gått ut och mätt om.
+    // Snödjupet. Mäts på marken, står utanför kopieringen. Se MARKFALT.
+    ['matning', 'snodjup', 'REAL'],
     ['matning', 'kopierat', 'TEXT'],
     ['matning', 'fran_matning_id', 'INTEGER'],
     ['matning', 'kalla', "TEXT NOT NULL DEFAULT 'webb'"],

@@ -13,7 +13,8 @@ import {
 
 const TOM = {
   utrustning_id: '', lufttemp: '', luftfukt: '', vattenflode: '', vattentryck: '',
-  lufttryck: '', barometer: '', vind_styrka: '', vind_riktning: '', snokvalitet: '', anteckning: '',
+  lufttryck: '', barometer: '', vind_styrka: '', vind_riktning: '', snokvalitet: '',
+  snodjup: '', anteckning: '',
 };
 
 export function Snolaggning() {
@@ -124,6 +125,7 @@ export function Snolaggning() {
               <Text etikett="Lufttemp °C" typ="number" step="0.1" varde={form.lufttemp} satt={satt('lufttemp')} />
               <Text etikett="Luftfukt %" typ="number" step="1" varde={form.luftfukt} satt={satt('luftfukt')} />
               <Text etikett="Vattenflöde l/s" typ="number" step="0.1" varde={form.vattenflode} satt={satt('vattenflode')} />
+              <Text etikett="Snödjup cm" typ="number" step="1" varde={form.snodjup} satt={satt('snodjup')} />
             </div>
             <div className="faltrad">
               <Text etikett="Vattentryck bar" typ="number" step="0.1" varde={form.vattentryck} satt={satt('vattentryck')} />
@@ -267,6 +269,7 @@ export function Snolaggning() {
               ),
             },
             { falt: 'vattenflode', rubrik: 'Flöde l/s', sifra: true, ...faltRedigering('vattenflode', matningar, jag) },
+            { falt: 'snodjup', rubrik: 'Snödjup cm', sifra: true, ...faltRedigering('snodjup', matningar, jag) },
             { falt: 'vattentryck', rubrik: 'Vatten bar', sifra: true, ...faltRedigering('vattentryck', matningar, jag) },
             { falt: 'lufttryck', rubrik: 'Luft bar', sifra: true, ...faltRedigering('lufttryck', matningar, jag) },
             { falt: 'vind_styrka', rubrik: 'Vind', sifra: true, visa: (r) => `${tal(r.vind_styrka)} ${r.vind_riktning || ''}` },

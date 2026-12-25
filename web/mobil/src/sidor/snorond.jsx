@@ -23,9 +23,21 @@ const FALT = [
   ['vattentryck', 'Vattentryck', 'bar', 'decimal'],
   ['lufttryck', 'Lufttryck', 'bar', 'decimal'],
   ['vattenflode', 'Vattenflöde', 'l/s', 'decimal'],
+  // Snödjupet står efter driftvärdena och före vädret: det är det man går
+  // ut och mäter, inte något maskinen visar.
+  ['snodjup', 'Snödjup', 'cm', 'decimal'],
   ['barometer', 'Barometer', 'hPa', 'decimal'],
   ['vind_styrka', 'Vind', 'm/s', 'decimal'],
 ];
+
+/**
+ * Det som står på lappen "det här säger du".
+ *
+ * Barometern och vinden hämtas ur prognosen och är inget man går ut och
+ * läser av, så de står inte där. Snödjupet gör man – och sägs det inte
+ * finns det ingen annanstans att hämta det ifrån.
+ */
+const ATTSAGA = FALT.filter(([f]) => !['barometer', 'vind_styrka'].includes(f));
 
 /** Allvarligheten med ord, som i ärendelistan. */
 const ALLVAR = {
@@ -375,7 +387,7 @@ function Rondlistan({ forra }) {
       {oppen && (
         <div className="kropp" style={{ paddingTop: 4 }}>
           <ol className="rondpunkter">
-            {FALT.slice(0, 5).map(([f, etikett, enhet]) => (
+            {ATTSAGA.map(([f, etikett, enhet]) => (
               <li key={f}>
                 <span className="vaxa">{etikett}</span>
                 <span className="liten svag num nobryt">

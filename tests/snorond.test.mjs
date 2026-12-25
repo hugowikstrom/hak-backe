@@ -566,6 +566,47 @@ test('talet blir ett utkast, inte en mätning', async () => {
   assert.equal(db.en('SELECT count(*) AS n FROM matning').n, 0, 'ingen mätning förrän någon bekräftat');
 });
 
+test('snödjupet läses ur talet, i centimeter eller meter', () => {
+  assert.deepEqual(lasVarden('Snödjupet är sextio centimeter vid starten').varden, { snodjup: 60 });
+  assert.deepEqual(lasVarden('Det ligger 45 cm snö i backen').varden, { snodjup: 45 });
+  assert.deepEqual(lasVarden('Snötäcket är fyrtio centimeter').varden, { snodjup: 40 });
+  assert.deepEqual(lasVarden('Djupet är 80 centimeter').varden, { snodjup: 80 });
+
+  // Meter räknas om till centimeter, och omräkningen redovisas – som kubik
+  // i timmen gör för flödet.
+  const m = lasVarden('1,2 meter snö uppe vid toppen');
+  assert.equal(m.varden.snodjup, 120);
+  assert.deepEqual(m.omrakningar, [{ falt: 'snodjup', fran: 1.2, till: 120, text: '1.2 meter snö' }]);
+
+  // "En komma två" är talet, inte artikeln. Utan den regeln föll ettan bort
+  // och svaret blev två meter – en siffra som aldrig sagts.
+  assert.equal(lasVarden('en komma två meter snö').varden.snodjup, 120);
+
+  // Enheten m/s hör vinden till och får inte bli åttahundra centimeter snö.
+  assert.deepEqual(lasVarden('Åtta m/s från nordväst').varden,
+    { vind_styrka: 8, vind_riktning: 'NV' });
+});
+
+test('ett andra snödjup blir en fråga, inte ett tyst bortfall', () => {
+  const r = lasVarden('Snödjupet är sextio centimeter vid starten och bara tjugo centimeter nere vid utloppet');
+  assert.equal(r.varden.snodjup, 60);
+  assert.equal(r.ohanterat.length, 1);
+  assert.equal(r.ohanterat[0].varde, 20);
+  assert.match(r.ohanterat[0].skal, /en rond bär ett snödjup/i);
+});
+
+test('snödjupet kopieras aldrig från förra ronden', () => {
+  // Trycken står kvar för att maskinen står ställd likadant. Djupet ändras
+  // hela tiden – och det är just det man lägger snö för att ändra. Ett
+  // kopierat djup hade sett ut som en mätning någon gått ut och gjort.
+  const { varden, kopierade } = fyllFranForra({}, {
+    id: 7, vattentryck: 36, lufttryck: 7, snodjup: 60, lufttemp: -5,
+  });
+  assert.equal(varden.snodjup, undefined);
+  assert.ok(!kopierade.includes('snodjup'));
+  assert.deepEqual(kopierade, ['vattentryck', 'lufttryck']);
+});
+
 test('bekräftelsen skapar mätningen, och bara en gång', async () => {
   const r = await ok('POST', '/api/snorond/tal', { text: 'Minus 6 grader, 80 procent, 36 bar vatten, 7 bar luft.' });
   const b = await ok('POST', `/api/snorond/${r.rond.id}/bekrafta`, {
@@ -624,6 +665,19 @@ test('orimliga värden nekas vid bekräftelsen, inte bara vid tolkningen', async
   assert.equal(d.status, 400);
   assert.match(d.kropp.fel, /utanför det rimliga/i);
   await ok('DELETE', `/api/snorond/${r.rond.id}`);
+});
+
+test('snödjupet går hela vägen in i mätningen', async () => {
+  const r = await ok('POST', '/api/snorond/tal', {
+    text: 'Minus 5 grader, 70 procent och snödjupet är 55 centimeter.',
+  });
+  assert.equal(r.rond.forslag.varden.snodjup, 55);
+  const b = await ok('POST', `/api/snorond/${r.rond.id}/bekrafta`, { varden: r.rond.forslag.varden });
+  assert.equal(b.matning.snodjup, 55);
+
+  // Utanför det rimliga kastas värdet – det justeras aldrig.
+  const f = await anrop('POST', '/api/sno/matningar', { lufttemp: -5, snodjup: 900, utrustning_id: 1 });
+  assert.equal(f.status, 400);
 });
 
 test('en avvikelse blir ett ärende bara när rapportören låter den bli det', async () => {

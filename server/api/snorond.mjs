@@ -23,7 +23,7 @@ import { nulage as jourNulage } from './jour.mjs';
 import { jourfraga } from '../jour.mjs';
 import { modulPa } from '../moduldata.mjs';
 import {
-  DRIFTFALT, GRANSER, VADERFALT, nastaOmslag, produktionsfonster, prognosord, sammanfatta,
+  DRIFTFALT, GRANSER, MARKFALT, VADERFALT, nastaOmslag, produktionsfonster, prognosord, sammanfatta,
   tal, utkast, valjPosition,
 } from '../snorond.mjs';
 
@@ -37,7 +37,7 @@ const KOPIA_TIMMAR = 12;
 const alderstext = (timmar) =>
   timmar < 48 ? `${tal(timmar)} timmar` : `${Math.round(timmar / 24)} dagar`;
 
-const MATFALT = [...VADERFALT, ...DRIFTFALT];
+const MATFALT = [...VADERFALT, ...DRIFTFALT, ...MARKFALT];
 
 const MATNING_SQL = `
   SELECT m.*, u.namn AS utrustning, p.namn AS plats, me.namn AS av

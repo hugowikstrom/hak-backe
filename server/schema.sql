@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS matning (
   lufttemp      REAL,     -- °C
   luftfukt      REAL,     -- % RH
   wetbulb       REAL,     -- °C, räknas fram om den lämnas tom
+  snodjup       REAL,     -- cm, mätt på marken; kopieras aldrig från förra ronden
   vattenflode   REAL,     -- l/s
   vattentryck   REAL,     -- bar
   lufttryck     REAL,     -- bar (tryckluft till lansen)

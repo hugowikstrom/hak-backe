@@ -2269,3 +2269,60 @@ Det som faktiskt mäts, och inte ska övertolkas:
 - **"Ring jouren" är det känsligaste yttrandet i hela appen** och tål minst
   avvikelse: hörs det som "ring våren" uteblir numret. Därför ligger
   jourknappen kvar i mobilen som knapp, oberoende av rösten.
+
+## Snödjupet fanns inte
+
+Röstprovet läste repliken *"Snödjupet är sextio centimeter vid starten"* och
+fick ut noll mätvärden. Orsaken var inte tolkningen: ordet `snodjup`
+förekom inte någonstans i Backis — inte i `matning`, inte i ordlistan, inte
+i något formulär. För en skidbacke är det ett egendomligt hål. Det är
+siffran hela snöläggningen syftar till, och den enda som en givare inte kan
+läsa åt en.
+
+**Fältet är varken drift eller väder.** Trycken står kvar mellan ronder för
+att maskinen står ställd likadant; vädret står aldrig kvar alls. Djupet
+ändras hela tiden, och det är just det man lägger snö för att ändra. Ett
+kopierat snödjup hade sett ut som en mätning någon gått ut och gjort — och
+det är precis vad ronden aldrig får innehålla. Därför finns `MARKFALT` som
+en tredje kategori i `server/snorond.mjs`: med i `MATFALT`, utanför
+`fyllFranForra`.
+
+Vägen in i talet:
+
+```
+"snödjupet är sextio centimeter vid starten"   → 60
+"det ligger 45 cm snö i backen"                → 45
+"snötäcket är fyrtio centimeter"               → 40
+"1,2 meter snö uppe vid toppen"                → 120  (omräkning redovisas)
+"en komma två meter snö"                       → 120
+"åtta m/s från nordväst"                       → vind, inte 800 cm snö
+```
+
+Två fällor som kostade en rad var:
+
+- **"En komma två" är talet, inte artikeln.** `siffror()` lämnar "en" i fred
+  med flit, så "en komma två meter snö" lästes som två meter — en siffra som
+  aldrig sagts. Det är det enda tolkningen aldrig får göra.
+- **Meterregeln måste kräva ordet snö eller djup efter enheten.** Annars
+  hade "åtta m/s" blivit åttahundra centimeter.
+
+Sägs flera djup i samma rond tas det första, och resten blir **frågor**:
+"Hörde '20 centimeter' till. En rond bär ett snödjup — hör måttet till en
+annan plats får det bli en egen rond."
+
+### Gränserna gällde bara halva vägen in
+
+Arbetet avslöjade en äldre lucka. `GRANSER` har alltid vägrat orimliga
+värden i ronden, men `POST /api/sno/matningar` — webbformuläret — tog emot
+dem. Samma siffra kunde alltså nekas i mobilen och sparas på skrivbordet,
+och ett snödjup på nio meter hade styrt snöläggningen lika mycket som en
+riktig siffra. `kravRimligt()` i `server/api/sno.mjs` läser nu samma
+`GRANSER`, så det finns en uppsättning gränser och inte två.
+
+### Snöronden i simuleringen
+
+Modulen med appens mest finlirade tolkning hade ingen tråd alls.
+`snoronden()` talar nu en rond var tredje dag, kontrollerar att djupet läses,
+att det når mätningen, att "inga avvikelser" **inte** drar med det från förra
+ronden, och att nio meter blir en fråga och inte ett värde. Två invarianter
+håller samma regler över hela databasen.

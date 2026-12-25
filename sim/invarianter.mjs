@@ -932,6 +932,25 @@ export function kontrollera(db) {
         q(`SELECT id, tid, lufttemp, av_id FROM matning
             WHERE anteckning LIKE '%muntligt%' AND av_id IS NULL`)
       ));
+
+    if (finns('matning'))
+      ut.push(kontroll(
+        'inget snödjup ligger utanför det rimliga',
+        'Gränserna i GRANSER gäller oavsett väg in. Ett djup på nio meter är inte en mätning '
+          + 'utan ett tryckfel, och en gång i serien styr det snöläggningen lika mycket som en '
+          + 'riktig siffra. Rondvägen har alltid vägrat dem; webbformuläret gjorde det inte.',
+        q('SELECT id, tid, snodjup FROM matning WHERE snodjup IS NOT NULL AND (snodjup < 0 OR snodjup > 500)')
+      ));
+
+    if (finns('matning'))
+      ut.push(kontroll(
+        'inget kopierat snödjup står som mätt',
+        'Trycken står kvar mellan ronder för att maskinen står ställd likadant. Djupet ändras '
+          + 'hela tiden – det är själva skälet att lägga snö. Ett kopierat djup hade sett ut '
+          + 'som en mätning någon gått ut och gjort, och det är precis vad ronden inte får '
+          + 'innehålla.',
+        q("SELECT id, tid, snodjup, kopierat FROM matning WHERE kopierat LIKE '%snodjup%'")
+      ));
   }
 
   // --- Besluten ------------------------------------------------------------

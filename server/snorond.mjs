@@ -30,6 +30,7 @@ export const GRANSER = {
   vattentryck: { min: 0, max: 60, enhet: 'bar', namn: 'Vattentryck' },
   lufttryck: { min: 0, max: 40, enhet: 'bar', namn: 'Lufttryck' },
   vattenflode: { min: 0, max: 200, enhet: 'l/s', namn: 'Vattenflöde' },
+  snodjup: { min: 0, max: 500, enhet: 'cm', namn: 'Snödjup' },
   barometer: { min: 900, max: 1080, enhet: 'hPa', namn: 'Barometer' },
   vind_styrka: { min: 0, max: 60, enhet: 'm/s', namn: 'Vind' },
 };
@@ -39,6 +40,18 @@ export const DRIFTFALT = ['vattentryck', 'lufttryck', 'vattenflode', 'snokvalite
 
 /** Värden som bara gäller i stunden de mättes. */
 export const VADERFALT = ['lufttemp', 'luftfukt', 'wetbulb', 'barometer', 'vind_styrka'];
+
+/**
+ * Värden som mäts på marken och aldrig kopieras.
+ *
+ * Snödjupet är varken ett driftvärde eller väder. Trycken står kvar för att
+ * maskinen står ställd likadant, och vädret står aldrig kvar alls – men
+ * djupet ändras hela tiden, och det är just det man lägger snö för att
+ * ändra. Ett kopierat snödjup hade sett ut som en mätning någon gått ut och
+ * gjort, och det är precis vad ronden inte får innehålla. Fältet finns
+ * alltså i `MATFALT` men står utanför `fyllFranForra`.
+ */
+export const MARKFALT = ['snodjup'];
 
 // \b räknar å, ä och ö som ordgränser. Lookaround på bokstav eller siffra
 // gör det rätt – samma problem som i ai.mjs.
@@ -62,6 +75,10 @@ export function normalisera(tal) {
   // lufttemperaturen stod tom utan att något sa ifrån. ("en grad av" är
   // undantaget och lämnas: där är "grad" inte ett mått.)
   t = t.replace(/(?<![\p{L}\d])en\s+(?=(?:minus|köld|kall)?grad(?!\s*av(?![\p{L}])))/giu, '1 ');
+  // "En komma två meter" är också talet. Utan raden föll ettan bort, och
+  // "en komma två meter snö" lästes som två meter – en siffra som aldrig
+  // sagts, vilket är det enda tolkningen aldrig får göra.
+  t = t.replace(/(?<![\p{L}\d])en(?=\s+komma\s*\d)/giu, '1');
   // "sju komma två" → "7.2". Måste gå före minustecknet.
   t = t.replace(/(\d)\s*komma\s*(\d)/gu, '$1.$2');
   t = t.replace(/(\d),(\d)/gu, '$1.$2');
@@ -99,6 +116,8 @@ const FUKT = 'luftfuktighet(?:en)?|fuktighet(?:en)?|fukt(?:en|s|igt)?|rh';
 const TEMP = 'lufttemperatur(?:en)?|temperatur(?:en)?|temp(?:en)?';
 const FLODE = '(?:vatten)?flöde(?:t|n|na)?|vattenmängd(?:en)?';
 const VIND = 'vind(?:en|styrka(?:n)?|hastighet(?:en)?)?';
+// "Djupet" ensamt räknas med: i en snöläggningsrond finns bara ett djup.
+const DJUP = 'snödjup(?:et)?|snötäck(?:et|e)(?:ts tjocklek)?|djup(?:et|t)?';
 
 /**
  * Varje fält läses i tre försök: talet före nyckelordet, nyckelordet före
@@ -135,6 +154,11 @@ const REGLER = [
     re(`${N}${L}(?:${FLODE})`),
     re(`(?:${FLODE})${L}${N}`)] },
 
+  { falt: 'snodjup', monster: [
+    re(`${N}\\s*(?:cm|centimeter)`),
+    re(`(?:${DJUP})${L}${N}`),
+    re(`${N}${L}(?:${DJUP})`)] },
+
   { falt: 'vind_styrka', monster: [
     re(`${N}\\s*(?:m\\s*\\/\\s*s|meter per sekund|sekundmeter)`),
     re(`(?:${VIND})${L}${N}`)] },
@@ -142,6 +166,13 @@ const REGLER = [
 
 /** Flöde avläst i kubik i timmen. Räknas om, och omräkningen redovisas. */
 const KUBIK = re(`${N}\\s*(?:m3|m³|kubik(?:meter)?)\\s*(?:per timme|i timmen|\\/\\s*h|per h)`);
+
+/**
+ * Snödjup sagt i meter. Räknas om till centimeter, och omräkningen
+ * redovisas. Ordet snö eller djup måste stå efter enheten – annars hade
+ * "åtta m/s" blivit åttahundra centimeter snö.
+ */
+const DJUPMETER = re(`${N}\\s*(?:m|meter)\\s*(?:(?:med\\s*)?snö|djupt?|snödjup)`);
 
 const VINDRIKTNING = [
   [ord('nordost|nordöst|nordostlig|nordöstlig'), 'NO'],
@@ -208,6 +239,9 @@ export function lasVarden(tal) {
   for (const m of t.matchAll(KUBIK)) {
     if (varden.vattenflode == null) plocka('vattenflode', m, { omrakna: (v) => v / 3.6 });
   }
+  for (const m of t.matchAll(DJUPMETER)) {
+    if (varden.snodjup == null) plocka('snodjup', m, { omrakna: (v) => v * 100 });
+  }
 
   for (const regel of REGLER) {
     for (const monster of regel.monster) {
@@ -244,7 +278,7 @@ export function lasVarden(tal) {
 
   // Siffror som ingen regel ville ha. En "sju bar" utan att det sägs om det
   // är vatten eller luft är inte ett värde – det är en fråga.
-  for (const m of t.matchAll(re(`${N}\\s*(?<enhet>bar|grader|%|procent|l\\s*\\/\\s*s)?`))) {
+  for (const m of t.matchAll(re(`${N}\\s*(?<enhet>bar|grader|%|procent|l\\s*\\/\\s*s|cm|centimeter)?`))) {
     const [start, slut] = m.indices.groups.n;
     if (krockar(start, slut)) continue;
     const enhet = m.groups.enhet?.trim();
@@ -253,7 +287,13 @@ export function lasVarden(tal) {
       falt: null, varde: Number(m.groups.n), text: m[0].trim(),
       skal: enhet === 'bar'
         ? 'Du sa ett tryck i bar men inte om det var vattnet eller luften.'
-        : `Hörde ”${m[0].trim()}” men kunde inte placera det.`,
+        // En rond mäter djupet på ett ställe. Sägs flera får de andra bli
+        // frågor i stället för att tyst falla bort: "sextio vid starten,
+        // tjugo nere vid utloppet" är två uppgifter och en rad.
+        : enhet === 'cm' || enhet === 'centimeter'
+          ? `Hörde ”${m[0].trim()}” till. En rond bär ett snödjup – `
+            + 'hör måttet till en annan plats får det bli en egen rond.'
+          : `Hörde ”${m[0].trim()}” men kunde inte placera det.`,
     });
     tagna.push([start, slut]);
   }
@@ -483,6 +523,7 @@ export function sammanfatta(u) {
   if (u.varden.vattentryck != null) d.push(`vatten ${tal(u.varden.vattentryck)} bar`);
   if (u.varden.lufttryck != null) d.push(`luft ${tal(u.varden.lufttryck)} bar`);
   if (u.varden.vattenflode != null) d.push(`${tal(u.varden.vattenflode)} l/s`);
+  if (u.varden.snodjup != null) d.push(`${tal(u.varden.snodjup)} cm snö`);
   const huvud = d.length ? d.join(', ') : 'inga mätvärden';
   if (u.avvikelse) return `Rond med avvikelse – ${huvud}`;
   if (u.oforandrat && u.kopierade.length) return `Rond utan avvikelser – ${huvud} (oförändrat)`;

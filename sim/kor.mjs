@@ -186,6 +186,7 @@ async function enDag(v, d) {
   await arendena(v, p);
   await pengarna(v, d);
   await snoplaneringen(v, d, idag, p);
+  await snoronden(v, d, idag, p);
   await uthyrningen(v, d, idag, p);
   await styrelsen(v, d, idag);
   await kassoren(v, d, idag);
@@ -1076,6 +1077,71 @@ async function snoplaneringen(v, d, idag, p) {
  * hemma hos någon. Grenen var osimulerad, så varken förseningarna eller
  * bokföringen av hyran provades över en hel säsong.
  */
+/**
+ * Snöronden: talet in, siffrorna ut.
+ *
+ * Modulen med appens mest finlirade tolkning hade ingen tråd alls. Den
+ * provas här på det som faktiskt sägs ute i backen, och särskilt på
+ * snödjupet: att det läses, att det hamnar i mätningen, och att det ALDRIG
+ * kopieras från förra ronden – trycken står kvar för att maskinen står
+ * ställd likadant, men djupet är det man lägger snö för att ändra.
+ */
+async function snoronden(v, d, idag, p) {
+  if (p.oppet || d % 3 !== 1) return;
+  v.somm('jonas');
+
+  // Djupet växer genom säsongen, ungefär som snö gör.
+  const djup = 30 + d + Math.floor(slump() * 6);
+  const temp = -(3 + Math.floor(slump() * 7));
+  const fukt = 55 + Math.floor(slump() * 35);
+  const talat = `Minus ${temp * -1} grader, ${fukt} procent fukt, 36 bar vatten `
+    + `och 7 bar luft. Snödjupet är ${djup} centimeter vid lansen.`;
+
+  const r = await v.gor('POST', '/api/snorond/tal', { text: talat, kalla: 'mobil' },
+    { fårMisslyckas: true });
+  if (!r.ok) return;
+  const f = r.data.rond?.forslag;
+  if (f?.varden?.snodjup !== djup)
+    v.notera('snörond: snödjupet lästes inte',
+      `sa ${djup} cm, utkastet bär ${f?.varden?.snodjup}`, f?.varden);
+  if (r.data.rond?.matning_id != null)
+    v.notera('snörond: mätning före bekräftelse',
+      `ronden ${r.data.rond.id} bar en mätning redan i utkastet`, r.data.rond);
+
+  const b = await v.gor('POST', `/api/snorond/${r.data.rond.id}/bekrafta`,
+    { varden: f.varden, snoplats_id: 1 }, { fårMisslyckas: true });
+  if (!b.ok) return;
+  // Svarets egen mätning, inte databasen: läskopplingen ser i WAL-läge
+  // ibland sekunden före skrivningen.
+  if (b.data.matning?.snodjup !== djup)
+    v.notera('snörond: snödjupet nådde inte mätningen',
+      `${djup} cm sades, ${b.data.matning?.snodjup} sparades`, b.data.matning);
+
+  // --- "Inga avvikelser": trycken följer med, djupet gör det inte --------
+  if (d % 9 === 1) {
+    const utan = await v.gor('POST', '/api/snorond/tal',
+      { text: 'Inga avvikelser, minus 5 grader och 70 procent.' }, { fårMisslyckas: true });
+    if (!utan.ok) return;
+    const uf = utan.data.rond?.forslag;
+    if (uf?.varden?.snodjup != null)
+      v.notera('snörond: snödjupet kopierades',
+        `förra rondens ${uf.varden.snodjup} cm följde med in i en rond ingen mätt djupet i`,
+        { kopierade: uf.kopierade, varden: uf.varden });
+    if (uf?.kopierade?.includes('snodjup'))
+      v.notera('snörond: snödjupet står som kopierat',
+        'djupet räknades som ett driftvärde', uf.kopierade);
+  }
+
+  // --- Ett orimligt djup blir en fråga, inte ett värde -------------------
+  if (d % 14 === 1) {
+    const fel_ = await v.gor('POST', '/api/snorond/tolka',
+      { text: 'Snödjupet är 900 centimeter vid starten.' }, { fårMisslyckas: true });
+    if (fel_.ok && fel_.data.forslag?.varden?.snodjup != null)
+      v.notera('snörond: orimligt djup blev ett värde',
+        `900 cm togs emot som ${fel_.data.forslag.varden.snodjup}`, fel_.data.forslag.varden);
+  }
+}
+
 async function uthyrningen(v, d, idag, p) {
   // Prislistan är grupperad: en post per utrustning och åldersgrupp, med
   // tiderna under sig. Priset man hyr på är `tider[n].id`.

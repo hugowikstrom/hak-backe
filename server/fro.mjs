@@ -356,18 +356,23 @@ iForeningen(() => transaktion(() => {
       vattentryck: extra.vattentryck ?? 32, lufttryck: extra.lufttryck ?? 7.2,
       barometer: extra.barometer ?? 1012, vind_styrka: extra.vind ?? 2.5,
       vind_riktning: extra.riktning ?? 'NV', snokvalitet: extra.kvalitet ?? 'normal',
+      snodjup: extra.snodjup ?? null,
       anteckning: extra.anteckning ?? null, av_id: mid[extra.av || 'per'],
     });
   };
+  // Sista talet är snödjupet vid lansen. Det växer genom natten – det är
+  // hela anledningen att lägga snö, och serien ska gå att läsa som den
+  // berättelsen.
   const serie = [
-    [14, -4.5, 72, 6.2], [12, -5.2, 70, 6.6], [10, -6.1, 66, 7.1],
-    [8, -7.4, 61, 7.6], [6, -8.2, 58, 7.8], [4, -7.1, 63, 7.4],
-    [2, -5.8, 69, 6.8], [1, -4.9, 74, 6.3],
+    [14, -4.5, 72, 6.2, 34], [12, -5.2, 70, 6.6, 37], [10, -6.1, 66, 7.1, 41],
+    [8, -7.4, 61, 7.6, 46], [6, -8.2, 58, 7.8, 52], [4, -7.1, 63, 7.4, 57],
+    [2, -5.8, 69, 6.8, 60], [1, -4.9, 74, 6.3, 62],
   ];
-  for (const [h, temp, fukt, flode] of serie) {
-    matning(h, 'Lans 1', temp, fukt, flode);
-    matning(h, 'Lans 3', temp + 0.2, fukt - 1, flode - 0.4);
-    matning(h, 'Fläktplats 1', temp - 0.1, fukt, flode * 3.4, { vattentryck: 28, kvalitet: 'torr', av: 'stefan' });
+  for (const [h, temp, fukt, flode, djup] of serie) {
+    matning(h, 'Lans 1', temp, fukt, flode, { snodjup: djup });
+    matning(h, 'Lans 3', temp + 0.2, fukt - 1, flode - 0.4, { snodjup: djup - 6 });
+    matning(h, 'Fläktplats 1', temp - 0.1, fukt, flode * 3.4,
+      { vattentryck: 28, kvalitet: 'torr', av: 'stefan', snodjup: djup + 9 });
   }
   matning(0.5, 'Lans 5', -3.9, 78, 5.4, { kvalitet: 'blot', anteckning: 'Blir blöt snö, drar ner vattnet', av: 'stefan' });
 

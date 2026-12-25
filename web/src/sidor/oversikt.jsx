@@ -57,6 +57,7 @@ export function Oversikt() {
                 <Nyckeltal etikett="Fukt" varde={m.luftfukt ?? '–'} enhet="%" />
                 <Nyckeltal etikett="Flöde" varde={tal(m.vattenflode)} enhet="l/s" />
                 <Nyckeltal etikett="Vattentryck" varde={tal(m.vattentryck)} enhet="bar" />
+                {m.snodjup != null && <Nyckeltal etikett="Snödjup" varde={tal(m.snodjup)} enhet="cm" />}
               </div>
               {punkter.length > 1 && <Linjegraf punkter={punkter} etikett_a="wetbulb" etikett_b="lufttemp" />}
             </>

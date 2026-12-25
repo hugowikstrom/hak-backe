@@ -11,7 +11,7 @@ import { klockslag, useInspelning } from '../../../delad/inspelning.js';
 
 // Fälten i den ordning de läses upp. Namn och enhet kommer ur den delade
 // ordlistan – wetbulb räknas fram och rapporteras inte för hand.
-const FALTEN = ['lufttemp', 'luftfukt', 'vattentryck', 'lufttryck', 'vattenflode'];
+const FALTEN = ['lufttemp', 'luftfukt', 'vattentryck', 'lufttryck', 'vattenflode', 'snodjup'];
 
 export function Handelse() {
   const { ga } = useRuta();
