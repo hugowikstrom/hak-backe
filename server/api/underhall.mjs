@@ -517,6 +517,31 @@ const dokumentrad = (id) =>
     id
   );
 
+/**
+ * Flyttar en serviceplan fram till ett utfört datum – aldrig bakåt.
+ *
+ * "Jag gjorde det förra veckan men glömde skriva upp" är det vanliga fallet,
+ * och då ligger datumet i det förflutna. Planen får ändå aldrig flyttas
+ * tillbaka: gjordes servicen senare än så är den senare sanningen den som
+ * gäller, och en bakåtflytt gör planen förfallen igen på direkten. Då föds en
+ * ny åtgärd, som föds igen nästa gång någon bockar av en gammal – simuleringen
+ * samlade på sig fjorton öppna "Byt vattenfilter" på samma plan den vägen.
+ *
+ * Returnerar planens datum när flytten vägrades, annars null, så att anroparen
+ * kan säga vad som hände i stället för att tiga.
+ */
+function flyttaFramPlan(serviceplan_id, utford, drifttimmar) {
+  if (!serviceplan_id) return null;
+  const plan = en('SELECT senast_utford FROM serviceplan WHERE id=?', serviceplan_id);
+  if (!plan) return null;
+  if (plan.senast_utford && utford < plan.senast_utford) return plan.senast_utford;
+  uppdatera('serviceplan', serviceplan_id, {
+    senast_utford: utford,
+    senast_timmar: drifttimmar ?? undefined,
+  });
+  return null;
+}
+
 export const rutter = [
   // ---------- Serviceplaner ----------
   rutt('GET', '/api/underhall/planer', '@anlaggning', ({ res, fraga }) =>
@@ -614,15 +639,43 @@ export const rutter = [
            LEFT JOIN komponent k ON k.id=a.komponent_id
            LEFT JOIN serviceplan p ON p.id=a.serviceplan_id
            LEFT JOIN medlem m ON m.id=a.utford_av_id
-          ${fraga.get('status') ? 'WHERE a.status=?' : ''}
+          ${[
+            fraga.get('status') ? 'a.status=?' : null,
+            // Åtgärderna för en viss plan. Klienten behöver kunna hitta den
+            // redan inplanerade när den ska bockas av, utan att hämta hem
+            // trehundra rader och leta.
+            fraga.get('plan') ? 'a.serviceplan_id=?' : null,
+          ].filter(Boolean).length
+            ? `WHERE ${[
+              fraga.get('status') ? 'a.status=?' : null,
+              fraga.get('plan') ? 'a.serviceplan_id=?' : null,
+            ].filter(Boolean).join(' AND ')}`
+            : ''}
           ORDER BY coalesce(a.utford, a.planerad) DESC LIMIT 300`,
-        ...(fraga.get('status') ? [fraga.get('status')] : [])
+        ...(fraga.get('status') ? [fraga.get('status')] : []),
+        ...(fraga.get('plan') ? [heltal(fraga.get('plan'))] : [])
       ),
     })
   ),
 
   rutt('POST', '/api/underhall/atgarder', '@anlaggning', ({ res, kropp, medlem }) => {
     const plan = kropp.serviceplan_id ? hamtaPlan(heltal(kropp.serviceplan_id)) : null;
+    // En serviceplan säger "byt filtret var nittionde dag". Att planera in
+    // nästa gång två gånger ger två rader för samma arbete, och då vet ingen
+    // vilken som gäller: den ena bockas av, den andra ligger kvar som ogjord
+    // och håller planen förfallen. Simuleringen hamnade på fjorton öppna
+    // "Byt vattenfilter" på samma plan innan spärren fanns.
+    if (plan) {
+      const oppen = en(
+        `SELECT id, planerad FROM serviceatgard
+          WHERE serviceplan_id=? AND status IN ('planerad','pagaende') ORDER BY planerad LIMIT 1`,
+        plan.id
+      );
+      if (oppen)
+        throw fel(409,
+          `${plan.namn} är redan inplanerad${oppen.planerad ? ` till ${oppen.planerad}` : ''}`
+            + ' – flytta den åtgärden i stället för att lägga en till');
+    }
     const id = spara('serviceatgard', {
       serviceplan_id: plan?.id ?? null,
       utrustning_id: heltal(kropp.utrustning_id) ?? plan?.utrustning_id ?? null,
@@ -650,11 +703,7 @@ export const rutter = [
         kostnad_ore: heltal(kropp.kostnad_ore, 0),
         anteckning: txt(kropp.anteckning) ?? undefined,
       });
-      if (a.serviceplan_id)
-        uppdatera('serviceplan', a.serviceplan_id, {
-          senast_utford: utford,
-          senast_timmar: num(kropp.drifttimmar) ?? undefined,
-        });
+      const bakat = flyttaFramPlan(a.serviceplan_id, utford, num(kropp.drifttimmar));
       // Ny drifttimmaravläsning hör hemma på utrustningen.
       if (num(kropp.drifttimmar) != null && a.utrustning_id)
         uppdatera('utrustning', a.utrustning_id, { drifttimmar: num(kropp.drifttimmar) });
@@ -668,7 +717,15 @@ export const rutter = [
         },
         medlem
       );
-      svar(res, 200, { atgard: en('SELECT * FROM serviceatgard WHERE id=?', a.id) });
+      svar(res, 200, {
+        atgard: en('SELECT * FROM serviceatgard WHERE id=?', a.id),
+        // Gör det som begärs, men säg vad som hände. Arbetet är bokfört,
+        // planen rördes inte – annars hade en senare service glömts bort.
+        varning: bakat
+          ? `Arbetet är bokfört på ${utford}, men planen står kvar på ${bakat} eftersom den `
+            + 'servicen är senare. Är datumet fel, rätta det på åtgärden.'
+          : null,
+      });
     });
   }),
 
@@ -1031,7 +1088,9 @@ export const rutter = [
       for (const id of kropp.markera_utford || []) {
         const plan = en('SELECT * FROM serviceplan WHERE id=?', heltal(id));
         if (!plan || !kanskedatum(kropp.utford_datum)) continue;
-        uppdatera('serviceplan', plan.id, { senast_utford: kropp.utford_datum });
+        // Samma regel som vid avbockning: ett serviceprotokoll från i höstas
+        // får inte flytta planen bakåt förbi en service som gjorts sedan dess.
+        flyttaFramPlan(plan.id, kropp.utford_datum, null);
         spara('serviceatgard', {
           serviceplan_id: plan.id,
           utrustning_id: plan.utrustning_id,

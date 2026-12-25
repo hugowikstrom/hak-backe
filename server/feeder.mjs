@@ -158,6 +158,32 @@ export function tolkaEnhet({
 const cache = new Map();
 
 /**
+ * När data senast faktiskt kom, och när ett försök senast föll.
+ *
+ * Utan de här två ljuger svarets `uppdaterad`. Den sattes förut till
+ * `Date.now()` varje gång någon öppnade sidan, också när varje anrop mot
+ * Feeder hade fallit och allt som visades kom ur en cache från i förrgår –
+ * och klienten skriver "Uppdaterad för 3 sekunder sedan" rakt av.
+ *
+ * Det är samma fel som filen varnar för längre upp, en nivå upp: en enhet som
+ * hör av sig var kvart med batterispänning kan ha en tyst temperaturgivare,
+ * och då ljuger `last_seen` om mätvärdets ålder. Här ljuger `uppdaterad` om
+ * hela hämtningens ålder.
+ */
+let sistaLyckade = null;
+let sistaFallback = null;
+
+/** Finns en Feeder att fråga alls? Klubbar utan väderstation har ingen. */
+export const feederPa = () => !!TOKEN();
+
+/** Hur färsk hämtningen är, och om senaste försöket föll tillbaka på cache. */
+export const kallansLage = () => ({
+  hamtad: svenskTid(sistaLyckade != null ? sistaLyckade / 1000 : null),
+  farsk: sistaLyckade != null && (sistaFallback == null || sistaLyckade >= sistaFallback),
+  sista_misslyckade: svenskTid(sistaFallback != null ? sistaFallback / 1000 : null),
+});
+
+/**
  * Hämtar en Feeder-slutpunkt med bärartoken. Svaret cachas per sökväg med kort
  * TTL. Vid fel återlämnas senast cachade värde om det finns; annars kastas
  * (krävs) eller återlämnas null (valfri slutpunkt som positions/battery).
@@ -174,8 +200,12 @@ async function hamtaJson(stig, { kravs = true } = {}) {
     if (!svar.ok) throw new Error(`Feeder svarade ${svar.status} på ${stig}`);
     const data = await svar.json();
     cache.set(stig, { hamtad: Date.now(), data });
+    sistaLyckade = Date.now();
     return data;
   } catch (e) {
+    // Ett fall tillbaka på cache är inte samma sak som ett lyckat anrop, och
+    // svaret måste gå att skilja åt. Annars ser gammal data färsk ut.
+    sistaFallback = Date.now();
     if (sparad) return sparad.data;
     if (kravs) throw e;
     return null;
@@ -203,7 +233,9 @@ export async function enheter() {
   const detaljer = await Promise.all(ids.map((id) => byggEnhet(id, { telemetriAntal: 24, positionsAntal: 1 }).catch(() => null)));
   return {
     kalla: BAS(),
-    uppdaterad: svenskTid(Date.now() / 1000),
+    // `uppdaterad` är när data kom, inte när någon frågade efter den.
+    uppdaterad: kallansLage().hamtad ?? svenskTid(Date.now() / 1000),
+    kallan: kallansLage(),
     enheter: detaljer.filter(Boolean),
   };
 }
@@ -211,5 +243,10 @@ export async function enheter() {
 /** En enhet i detalj, med längre telemetri- och positionshistorik. */
 export async function enhet(id) {
   const data = await byggEnhet(id, { telemetriAntal: 200, positionsAntal: 50 });
-  return { kalla: BAS(), uppdaterad: svenskTid(Date.now() / 1000), enhet: data };
+  return {
+    kalla: BAS(),
+    uppdaterad: kallansLage().hamtad ?? svenskTid(Date.now() / 1000),
+    kallan: kallansLage(),
+    enhet: data,
+  };
 }

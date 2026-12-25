@@ -884,6 +884,56 @@ export function kontrollera(db) {
     ));
   }
 
+  // --- Driftjournalen ------------------------------------------------------
+
+  if (finns('driftpost')) {
+    ut.push(kontroll(
+      'ingen bekräftad journalpost saknar innehåll',
+      'En bekräftad post är dokumentation. Är både text och transkript tomma finns det ingenting '
+        + 'dokumenterat, bara en tidsstämpel som påstår att någon rapporterade något.',
+      q(`SELECT id, tid, slag, kalla FROM driftpost
+          WHERE bekraftad IS NOT NULL
+            AND (text IS NULL OR trim(text) = '')
+            AND (transkript IS NULL OR trim(transkript) = '')`)
+    ));
+
+    ut.push(kontroll(
+      'ingen journalpost bekräftades innan den skrevs',
+      'En bekräftelse före inskrivningen betyder att tidsstämplarna inte går att lita på, och '
+        + 'journalens hela värde är att ordningen stämmer. Bara poster skrivna under körningen '
+        + 'räknas: fröets historik sätter en bakåtdaterad `bekraftad` rakt i databasen för att '
+        + 'simulera en säsong som redan varit, och den har aldrig gått genom rutten.',
+      q(`SELECT id, skapad, bekraftad FROM driftpost
+          WHERE bekraftad IS NOT NULL AND bekraftad < skapad
+            AND date(skapad) >= date('now','localtime')
+            AND date(bekraftad) >= date('now','localtime')`)
+    ));
+
+    ut.push(kontroll(
+      'varje journalpost pekar på rader som finns',
+      'Journalen är ingen egen sanning – den pekar på ronden, mätningen, ärendet eller '
+        + 'incidenten. En pekare till ingenting gör posten omöjlig att följa upp.',
+      q(`SELECT id, matning_id, korning_id, arende_id, incident_id FROM driftpost
+          WHERE (matning_id IS NOT NULL
+                 AND NOT EXISTS (SELECT 1 FROM matning x WHERE x.id = matning_id))
+             OR (korning_id IS NOT NULL
+                 AND NOT EXISTS (SELECT 1 FROM checklistkorning x WHERE x.id = korning_id))
+             OR (arende_id IS NOT NULL
+                 AND NOT EXISTS (SELECT 1 FROM arende x WHERE x.id = arende_id))
+             OR (incident_id IS NOT NULL
+                 AND NOT EXISTS (SELECT 1 FROM incident x WHERE x.id = incident_id))`)
+    ));
+
+    if (finns('matning'))
+      ut.push(kontroll(
+        'ingen muntligt rapporterad mätning står som sensordata',
+        'Snöläggningen styr på våttemperaturen. En siffra någon sagt högt i en lift ska gå att '
+          + 'skilja från en givares – annars går det inte att veta hur mycket den är värd.',
+        q(`SELECT id, tid, lufttemp, av_id FROM matning
+            WHERE anteckning LIKE '%muntligt%' AND av_id IS NULL`)
+      ));
+  }
+
   return ut;
 }
 

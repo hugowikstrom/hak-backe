@@ -44,7 +44,10 @@ export function Enheter() {
             källan ligger nere – det är då man behöver rätta något. */}
         <Givare />
         <Kort titel="Lådornas hälsa">
-          <div className="meddelande fel">Kunde inte nå Feeder-servern: {fel}</div>
+          {/* Servern säger numera själv vad som hänt och att givarna ovan
+              går att lita på. Att klistra "Kunde inte nå Feeder-servern:"
+              framför det beskedet gjorde meningen dubbel och sämre. */}
+          <div className="meddelande varning">{fel}</div>
         </Kort>
       </>
     );
@@ -69,6 +72,17 @@ export function Enheter() {
           <button onClick={uppdatera}>Uppdatera</button>
         </div>
       </div>
+
+      {/* Tidsstämpeln säger när data kom, inte när sidan laddades. Föll
+          hämtningen tillbaka på cache ska det stå, annars ser ett värde från
+          i förrgår ut som färskt. */}
+      {data.kallan && data.kallan.farsk === false && (
+        <div className="meddelande varning">
+          Feeder-servern svarade inte senast vi frågade
+          {data.kallan.sista_misslyckade ? ` (${sedan(data.kallan.sista_misslyckade)})` : ''}.
+          Siffrorna nedan är de senast hämtade, inte dagsfärska.
+        </div>
+      )}
 
       <Givare />
 

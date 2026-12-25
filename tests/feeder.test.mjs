@@ -1,7 +1,9 @@
 // Feeder: ren tolkning av enhetsstatus, utan nätverk.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { summeraTrafik, svenskTid, tolkaEnhet, tolkaLista } from '../server/feeder.mjs';
+import {
+  feederPa, kallansLage, summeraTrafik, svenskTid, tolkaEnhet, tolkaLista,
+} from '../server/feeder.mjs';
 
 // En fast "nu" så online och "sedan" blir deterministiska.
 const NU_SEK = 1795530621;
@@ -115,4 +117,25 @@ test('svenskTid ger lokal tid och null för tomma värden', () => {
   assert.equal(svenskTid(0), null);
   assert.equal(svenskTid(null), null);
   assert.match(svenskTid(NU_SEK), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+});
+
+test('källans läge skiljer på när data kom och när någon frågade', () => {
+  // `uppdaterad` sattes förut till Date.now() varje gång sidan öppnades,
+  // också när varje Feeder-anrop hade fallit och allt som visades kom ur en
+  // cache från i förrgår. Klienten skriver tidsstämpeln rakt av, så sidan
+  // sade "Uppdaterad för 3 sekunder sedan" om två dagar gammal data.
+  const lage = kallansLage();
+  assert.deepEqual(Object.keys(lage).sort(), ['farsk', 'hamtad', 'sista_misslyckade']);
+  assert.equal(lage.hamtad, null, 'utan en enda lyckad hämtning finns ingen tidsstämpel');
+  assert.equal(lage.farsk, false, 'och då är ingenting färskt');
+
+  // Utan token finns ingen Feeder att fråga, och det är ett normalt läge:
+  // en klubb utan väderstation ska få ett besked, inte ett undantag.
+  const token = process.env.HAK_FEEDER_TOKEN;
+  delete process.env.HAK_FEEDER_TOKEN;
+  assert.equal(feederPa(), false);
+  process.env.HAK_FEEDER_TOKEN = 'prov';
+  assert.equal(feederPa(), true);
+  if (token === undefined) delete process.env.HAK_FEEDER_TOKEN;
+  else process.env.HAK_FEEDER_TOKEN = token;
 });

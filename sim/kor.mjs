@@ -196,6 +196,8 @@ async function enDag(v, d) {
   await evenemangen(v, d, idag, p);
   await samakningen(v, d, idag, p);
   await incidenterna(v, d, idag, p);
+  await journalen(v, d, idag, p);
+  await enheterna(v, d, idag, p);
 }
 
 // ---------------------------------------------------------------------------
@@ -1885,6 +1887,278 @@ async function incidenterna(v, d, idag, p) {
           `Incident ${senaste.id} ändrades efter gallring`, { incident: senaste.id });
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// Driftjournalen
+// ---------------------------------------------------------------------------
+
+/**
+ * Vad som hände i backen.
+ *
+ * Journalen är ingen egen sanning – den pekar på ronden, mätningen, ärendet
+ * eller incidenten där uppgiften bor. Dess hela värde ligger i att en
+ * bekräftad post är dokumentation och ett utkast inte är det. Därför prövas
+ * gränsen mellan de två varje vecka:
+ *
+ *   1. Det en människa skriver själv är bekräftat direkt.
+ *   2. Det talvägen skapar är ett utkast tills någon godkänt det, också när
+ *      AI:n inte svarade alls.
+ *   3. En bekräftad post går inte att ta bort. Ett utkast gör det.
+ *   4. Mätvärden ur tal sparas som manuellt rapporterade, aldrig som
+ *      sensordata – och orimliga siffror kastas i stället för att justeras.
+ */
+async function journalen(v, d, idag, p) {
+  const skrivare = v.med('anlaggning', ['annika', 'per', 'jonas', 'tobias']);
+  if (!skrivare.length) return;
+
+  // Någon skriver en rad om dagen. Det är så journalen faktiskt används:
+  // kort, ofta, och av den som står där.
+  if (ibland(0.8)) {
+    const vem = valj(skrivare);
+    v.somm(vem);
+    const utrustning = v.db.prepare('SELECT id, namn FROM utrustning WHERE aktiv=1').all();
+    const trabb = utrustning.length ? valj(utrustning) : null;
+    const skapad = await v.gor('POST', '/api/drift/journal', {
+      slag: valj(['observation', 'atgard', 'matning']),
+      text: valj([
+        'Skottade av avstigningen, isbildning efter nattens blidväder.',
+        'Smorde vajerrullarna på stolpe 3–7.',
+        'Lansen vid barnbacken låter annorlunda, värt att lyssna på i morgon.',
+        'Bytte lampan i stolpe 7. Den nya lyser snett, justeras senare.',
+      ]),
+      utrustning_id: trabb?.id ?? null,
+      kalla: valj(['webb', 'mobil']),
+    }, { fårMisslyckas: true });
+
+    if (!skapad.ok) {
+      v.notera('journal: gick inte att skriva', skapad.data?.fel ?? '', skapad.data);
+      return;
+    }
+    // Regel 1: det en människa skrivit själv är dokumentation på en gång.
+    if (!skapad.data.post?.bekraftad)
+      v.notera('journal: egen text blev utkast',
+        `${vem} skrev en post själv men den sparades obekräftad`, skapad.data.post);
+    if (skapad.data.post?.utkast)
+      v.notera('journal: utkastflaggan stämmer inte',
+        'Posten är bekräftad men märkt som utkast', skapad.data.post);
+  }
+
+  // Talvägen. AI och tal-till-text är avstängda i simuleringen, och det är
+  // precis det intressanta fallet: liftvärden som pratar in något i
+  // mobilen ska få sitt transkript sparat som utkast även när ingen modell
+  // svarar. Att tappa rapporten för att gatewayen är nere vore värre än
+  // att spara den otolkad.
+  if (d % 4 === 1) {
+    const vem = valj(skrivare);
+    v.somm(vem);
+    const talat = await v.gor('POST', '/api/drift/tal', {
+      text: 'Lufttemperaturen är minus sex komma fem och fukten sjuttiotvå procent vid lans fyra. '
+        + 'Slangen läcker lite vid kopplingen.',
+      kalla: 'mobil',
+    }, { fårMisslyckas: true });
+
+    if (!talat.ok) {
+      v.notera('journal: talvägen svarade inte',
+        `${talat.status}: ${talat.data?.fel ?? ''}`, talat.data);
+    } else {
+      const post = talat.data.post;
+      // Regel 2: ett utkast, aldrig dokumentation.
+      if (post?.bekraftad)
+        v.notera('journal: talet bekräftade sig själv',
+          'En talad rapport sparades som bekräftad utan att någon läst den', post);
+      if (!post?.transkript)
+        v.notera('journal: transkriptet tappades',
+          'Talvägen svarade men sparade ingen text', post);
+      // Och den ska räknas i notisen, annars ligger den obemärkt för evigt.
+      const notiser = await v.gor('GET', '/api/notiser');
+      if (notiser.ok && !(notiser.data.journal > 0))
+        v.notera('journal: utkastet syns inte i notiserna',
+          `Det finns obekräftade poster men notisen säger ${notiser.data.journal}`,
+          { journal: notiser.data.journal });
+    }
+  }
+
+  // Någon granskar ett utkast. Det är här dokumentationen blir till.
+  const utkast = v.db.prepare(
+    `SELECT d.id, d.av_id, d.transkript, m.anvandarnamn
+       FROM driftpost d LEFT JOIN medlem m ON m.id=d.av_id
+      WHERE d.bekraftad IS NULL ORDER BY d.id LIMIT 5`).all();
+
+  if (utkast.length && ibland(0.6)) {
+    const u = valj(utkast);
+    const agare = u.anvandarnamn;
+
+    // Regel: bara rapportören eller backansvarig får godkänna. Prövas när
+    // det finns någon som varken är den ena eller den andra.
+    // Spärren mäter rollNIVÅ, inte behörighet, och nivån kan ha höjts av en
+    // grupp sedan dagens karta lästes. Alltså frågas den färskt – annars
+    // rapporteras den som nyss blev backansvarig som ett behörighetshål.
+    if (d % 7 === 2) {
+      for (const kandidat of ['medlem', 'sara', 'ingrid', 'johan', 'emma']) {
+        if (kandidat === agare) continue;
+        if ((await v.nivaNu(kandidat)) >= 3) continue;   // RANG.backansvarig
+        v.somm(kandidat);
+        const smyg = await v.gor('POST', `/api/drift/journal/${u.id}/bekrafta`, {},
+          { fårMisslyckas: true });
+        if (smyg.ok)
+          v.notera('behörighetshål',
+            `${kandidat} är varken rapportör eller backansvarig men bekräftade `
+              + `${agare ?? 'en'}s journalpost`, { post: u.id });
+        else if (smyg.status !== 403)
+          v.notera('fel avslag',
+            `${kandidat}s bekräftelse gav ${smyg.status}, väntade 403`, smyg.data);
+        break;
+      }
+    }
+
+    v.somm(agare ?? valj(skrivare));
+    // Regel 4: en orimlig siffra ska kastas, inte sparas och inte justeras.
+    // Minus trehundra grader är ingen mätning, det är ett tappat minustecken.
+    const bekraftad = await v.gor('POST', `/api/drift/journal/${u.id}/bekrafta`, {
+      text: u.transkript || 'Granskat och godkänt.',
+      matvarden: { lufttemp: -6.5, luftfukt: 72, vattentryck: 300 },
+    }, { fårMisslyckas: true });
+
+    if (bekraftad.ok) {
+      const post = bekraftad.data.post;
+      if (!post.bekraftad)
+        v.notera('journal: bekräftelsen fastnade',
+          `Post ${u.id} svarade 200 men står fortfarande som utkast`, post);
+
+      if (post.matning_id) {
+        // `v.db` är en egen WAL-läsare och ligger ibland en sekund efter
+        // skrivningen. En rad som inte syns än är en tajmingsak, inte ett
+        // fynd – men en rad som syns MED fel innehåll är det. Skilj på dem,
+        // annars rapporteras "i databasen står undefined" en gång per säsong.
+        const mat = v.db.prepare('SELECT * FROM matning WHERE id=?').get(post.matning_id) ?? null;
+        if (mat === null) {
+          // Läsaren hann inte med. Kontrollen görs om nästa gång någon
+          // bekräftar ett utkast, vilket sker ett par gånger i veckan.
+        } else {
+        if (mat?.vattentryck != null)
+          v.notera('journal: orimligt mätvärde sparades',
+            `300 bar vattentryck gick igenom som ${mat.vattentryck}`, { matning: post.matning_id });
+        if (mat?.lufttemp !== -6.5)
+          v.notera('journal: mätvärdet ändrades',
+            `Rapporterade −6,5 °C, i databasen står ${mat?.lufttemp}`, { matning: post.matning_id });
+        // Våttemperaturen ska härledas när luft och fukt finns men den själv
+        // saknas – det är den siffra snöläggningen faktiskt styr på.
+        if (mat && mat.wetbulb == null)
+          v.notera('journal: våttemperaturen härleddes inte',
+            'Lufttemp och fukt fanns men wetbulb lämnades tom', { matning: post.matning_id });
+        // Och den får aldrig se ut som sensordata.
+        if (mat && mat.av_id == null)
+          v.notera('journal: muntlig mätning utan avsändare',
+            'En talad mätning ska bära den som bekräftade, inte stå som sensor',
+            { matning: post.matning_id });
+        }
+      }
+
+      // Regel 3: en bekräftad post är dokumentation.
+      const bort = await v.gor('DELETE', `/api/drift/journal/${u.id}`, undefined,
+        { fårMisslyckas: true });
+      if (bort.ok)
+        v.notera('journal: bekräftad post gick att ta bort',
+          `Post ${u.id} raderades efter att ha blivit dokumentation`, { post: u.id });
+      else if (bort.status !== 409)
+        v.notera('fel avslag', `Borttagning av bekräftad post gav ${bort.status}, väntade 409`,
+          bort.data);
+
+      // Och den bekräftas inte två gånger.
+      const igen = await v.gor('POST', `/api/drift/journal/${u.id}/bekrafta`, {},
+        { fårMisslyckas: true });
+      if (igen.ok)
+        v.notera('journal: dubbel bekräftelse',
+          `Post ${u.id} bekräftades en andra gång`, { post: u.id });
+    }
+  }
+
+  // Utkastfiltret ska svara på frågan "vad ligger och väntar på mig".
+  if (d % 6 === 3) {
+    v.somm(valj(skrivare));
+    const bara = await v.gor('GET', '/api/drift/journal?utkast=ja');
+    if (bara.ok && (bara.data.poster || []).some((q) => q.bekraftad))
+      v.notera('journal: utkastfiltret släpper igenom bekräftade',
+        'GET /api/drift/journal?utkast=ja gav poster som redan är dokumentation',
+        { antal: bara.data.poster.length });
+    const klara = await v.gor('GET', '/api/drift/journal?utkast=nej');
+    if (klara.ok && (klara.data.poster || []).some((q) => !q.bekraftad))
+      v.notera('journal: det bekräftade filtret släpper igenom utkast',
+        'GET /api/drift/journal?utkast=nej gav obekräftade poster',
+        { antal: klara.data.poster.length });
+  }
+
+  // Utrustningens hela liv: ronder, fel, journal och mönstret i det som
+  // återkommer. Det är vyn som avgör om en lans ska lagas eller bytas.
+  if (d % 5 === 0) {
+    const trabb = v.db.prepare('SELECT id, namn FROM utrustning WHERE aktiv=1 ORDER BY id').all();
+    if (trabb.length) {
+      const u = valj(trabb);
+      v.somm(valj(v.med('anlaggning', ['jonas', 'annika', 'per'])) ?? 'jonas');
+      const hist = await v.gor('GET', `/api/drift/utrustning/${u.id}`, undefined,
+        { fårMisslyckas: true });
+      if (!hist.ok)
+        v.notera('journal: utrustningshistoriken svarar inte',
+          `${u.namn}: ${hist.status} ${hist.data?.fel ?? ''}`, { utrustning: u.id });
+      else for (const falt of ['utrustning', 'komponenter', 'arenden', 'ronder', 'journal'])
+        if (hist.data[falt] === undefined)
+          v.notera('journal: historiken saknar en del',
+            `${falt} fattas i svaret för ${u.namn}`, { utrustning: u.id, falt });
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Enheterna
+// ---------------------------------------------------------------------------
+
+/**
+ * Väderstationen och givarlådorna.
+ *
+ * Enhetssidan läser en extern tjänst (Feeder) som simuleringen med flit inte
+ * har. Det är hela provet: en klubb utan väderstation, eller en vars station
+ * ligger nere, ska få ett begripligt besked och en sida som ändå fungerar –
+ * registret och givarna läses ju ur vår egen databas.
+ *
+ * En 500 med en miljövariabel i klartext är inget besked. Det är en krasch
+ * som råkar ha text.
+ */
+async function enheterna(v, d, idag, p) {
+  if (d % 3 !== 1) return;
+  const vem = valj(v.med('anlaggning', ['jonas', 'annika', 'per'])) ?? 'jonas';
+  v.somm(vem);
+
+  // Simuleringen kör utan väderstation, så 503 är det riktiga svaret här.
+  // Det som vore fel är en 500, eller ett 503 utan något en människa kan
+  // göra något av.
+  const lista = await v.gor('GET', '/api/enheter', undefined, { fårMisslyckas: true });
+  if (lista.status >= 500 && lista.status !== 503)
+    v.notera('enheter: källan nere ger serverfel',
+      `GET /api/enheter gav ${lista.status}: ${lista.data?.fel ?? ''} – `
+        + 'en otillgänglig extern tjänst ska svara 503 med ett besked, inte 500',
+      lista.data);
+  else if (lista.status === 503 && !/väderstation|svarar inte/i.test(String(lista.data?.fel ?? '')))
+    v.notera('enheter: 503 utan besked',
+      `Svaret säger bara "${lista.data?.fel ?? ''}"`, lista.data);
+  else if (lista.ok && lista.data.kallan === undefined)
+    v.notera('enheter: svaret säger inte hur färskt det är',
+      '"uppdaterad" utan "kallan" går inte att skilja från en cachad hämtning',
+      { uppdaterad: lista.data.uppdaterad });
+
+  // Och felmeddelandet får inte bära namnet på en miljövariabel. Det säger
+  // ingenting till den som läser och något till den som letar.
+  const text = JSON.stringify(lista.data ?? '');
+  if (/HAK_FEEDER|_TOKEN|Bearer/.test(text))
+    v.notera('enheter: konfigurationen läcker ut',
+      'Felmeddelandet till klienten nämner en miljövariabel', lista.data);
+
+  // Givarna ligger i vår egen databas och ska svara även när Feeder inte gör
+  // det – det är då man behöver se vilket värde backen faktiskt styr på.
+  const givare = await v.gor('GET', '/api/givare', undefined, { fårMisslyckas: true });
+  if (!givare.ok)
+    v.notera('enheter: givarna föll med källan',
+      `GET /api/givare gav ${givare.status} fastän registret är vårt eget`, givare.data);
 }
 
 async function styrelsen(v, d, idag) {

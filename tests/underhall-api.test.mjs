@@ -237,6 +237,67 @@ test('utförd service flyttar fram planen och syns i journalen', async () => {
   assert.ok(journal.poster.some((p) => /Service utförd: Byt vattenfilter/.test(p.text)));
 });
 
+test('en plan får bara en inplanerad åtgärd i taget', async () => {
+  // Två rader för samma arbete gör listan oläsbar: den ena bockas av, den
+  // andra ligger kvar som ogjord och håller planen förfallen – vilket föder
+  // en tredje. Simuleringen samlade fjorton öppna "Byt vattenfilter".
+  await loggaIn('jonas');
+  // Egen plan, så provet inte ärver öppna åtgärder från ett annat.
+  const plan = { id: db.spara('serviceplan', {
+    utrustning_id: 1, namn: 'Byt lampa i stolpe 7', intervalltyp: 'manader',
+    intervall: 6, status: 'godkand',
+  }) };
+  const forsta = await ok('POST', '/api/underhall/atgarder',
+    { serviceplan_id: plan.id, planerad: dag(10) });
+  const andra = await anrop('POST', '/api/underhall/atgarder',
+    { serviceplan_id: plan.id, planerad: dag(17) });
+  assert.equal(andra.status, 409, `andra åtgärden: ${JSON.stringify(andra.kropp)}`);
+  assert.match(andra.kropp.fel, /redan inplanerad/, 'nejet ska säga varför');
+  assert.match(andra.kropp.fel, /flytta den åtgärden/, 'och vad man gör i stället');
+
+  // Och den inplanerade går att hitta för den som ska bocka av den.
+  const mina = await ok('GET', `/api/underhall/atgarder?plan=${plan.id}`);
+  assert.deepEqual(mina.atgarder.map((a) => a.id), [forsta.atgard.id],
+    'plan-filtret ska ge planens egna åtgärder, inga andras');
+  // Och utan filtret kommer de andra planernas med.
+  const alla_ = await ok('GET', '/api/underhall/atgarder');
+  assert.ok(alla_.atgarder.length > mina.atgarder.length, 'filtret ska faktiskt filtrera');
+
+  // När den är avbockad går nästa att planera in.
+  await ok('POST', `/api/underhall/atgarder/${forsta.atgard.id}/utford`, { utford: dag(10) });
+  await ok('POST', '/api/underhall/atgarder', { serviceplan_id: plan.id, planerad: dag(100) });
+});
+
+test('en avbockning i efterhand flyttar inte planen bakåt', async () => {
+  // "Jag gjorde det förra veckan men glömde skriva upp" är det vanliga
+  // fallet. Flyttas planen tillbaka blir den förfallen igen på direkten,
+  // och arbetet som faktiskt gjordes senare glöms bort.
+  await loggaIn('jonas');
+  const plan = { id: db.spara('serviceplan', {
+    utrustning_id: 1, namn: 'Smörj vajerrullarna', intervalltyp: 'manader',
+    intervall: 3, status: 'godkand', senast_utford: dag(-5),
+  }) };
+
+  const a = await ok('POST', '/api/underhall/atgarder',
+    { serviceplan_id: plan.id, planerad: dag(-30) });
+  const r = await ok('POST', `/api/underhall/atgarder/${a.atgard.id}/utford`, { utford: dag(-30) });
+
+  assert.equal(r.atgard.status, 'utford', 'arbetet bokförs ändå – det blev ju gjort');
+  assert.equal(db.en('SELECT senast_utford FROM serviceplan WHERE id=?', plan.id).senast_utford,
+    dag(-5), 'planen står kvar på den senare servicen');
+  // Men inte tyst. Den som bockar av ska få veta att planen inte rördes.
+  assert.match(r.varning || '', /planen står kvar/, 'avbockningen ska säga vad som hände');
+  assert.match(r.varning || '', new RegExp(dag(-5)));
+
+  // Och framåt fungerar som vanligt.
+  const b = await ok('POST', '/api/underhall/atgarder',
+    { serviceplan_id: plan.id, planerad: dag(0) });
+  const fram = await ok('POST', `/api/underhall/atgarder/${b.atgard.id}/utford`, { utford: dag(0) });
+  assert.equal(fram.varning, null, 'en avbockning i dag är ingen varning värd');
+  assert.equal(db.en('SELECT senast_utford FROM serviceplan WHERE id=?', plan.id).senast_utford,
+    dag(0));
+});
+
 test('reservdelar: uttag minskar lagret och kostnaden följer med', async () => {
   await loggaIn('jonas');
   const r = await ok('POST', '/api/underhall/reservdelar', {

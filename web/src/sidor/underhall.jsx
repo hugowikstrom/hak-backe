@@ -265,6 +265,7 @@ function NyPeriod({ klar }) {
 function Planer({ data }) {
   const notis = useNotis();
   const [ny, sattNy] = useState(false);
+  const [bocka, sattBocka] = useState(null);
   if (data.laddar && !data.data) return <Vanta />;
   const planer = (data.data?.planer || []).filter((p) => p.status !== 'forslag');
 
@@ -309,9 +310,42 @@ function Planer({ data }) {
                 </>
               ),
             },
+            {
+              falt: 'bocka',
+              rubrik: '',
+              sortlos: true,
+              // Arbetet ska gå att kvittera där planen står. Rutterna fanns
+              // men ingen knapp ledde till dem, så varje utförd service
+              // behövde skrivas in i ett dokument eller inte alls.
+              visa: (p) => (
+                <button
+                  className="liten"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    sattBocka(p);
+                  }}
+                >
+                  Bocka av
+                </button>
+              ),
+            },
           ]}
         />
       </Kort>
+
+      {bocka && (
+        <Lada titel={`Bocka av: ${bocka.namn}`} stang={() => sattBocka(null)}>
+          <BockaAv
+            plan={bocka}
+            klar={(varning) => {
+              sattBocka(null);
+              data.uppdatera();
+              if (varning) notis(varning, 'varning');
+              else notis('Servicen är bokförd och planen flyttad fram', 'ok');
+            }}
+          />
+        </Lada>
+      )}
       {ny && (
         <Lada titel="Ny serviceplan" stang={() => sattNy(false)} bred>
           <NyPlan
@@ -323,6 +357,96 @@ function Planer({ data }) {
           />
         </Lada>
       )}
+    </>
+  );
+}
+
+/**
+ * Kvitterar en utförd service.
+ *
+ * Två anrop, för åtgärden är bokföringsposten och planen bara receptet: först
+ * skapas åtgärden ur planen, sedan bockas den av. Mellanläget är inget någon
+ * ser, men det är det som gör arbetet sökbart i efterhand – vem, när, hur
+ * många timmar och vad det kostade.
+ */
+function BockaAv({ plan, klar }) {
+  const notis = useNotis();
+  const [f, sattF] = useState({
+    utford: idag(),
+    arbetstimmar: '',
+    kostnad: '',
+    drifttimmar: '',
+    anteckning: '',
+  });
+  const [arbetar, sattArbetar] = useState(false);
+  const satt = (k) => (v) => sattF((g) => ({ ...g, [k]: v }));
+
+  const skicka = async () => {
+    // Datumet skickas som `planerad` när åtgärden skapas, så ett ogiltigt
+    // värde gav "Planerad ska vara YYYY-MM-DD" – ett fältnamn den som fyller
+    // i formuläret aldrig ser. Säg det med rutans eget ord i stället.
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.utford)) {
+      notis('Fyll i när servicen utfördes, som åååå-mm-dd', 'fel');
+      return;
+    }
+    sattArbetar(true);
+    try {
+      // En plan kan redan ha en inplanerad åtgärd. Då bockas den av i
+      // stället för att en andra läggs till – två rader för samma arbete är
+      // just det som gör listan oläsbar.
+      let atgard_id = null;
+      const skapad = await api.skapa('/api/underhall/atgarder', {
+        serviceplan_id: plan.id,
+        planerad: f.utford,
+      }).catch(async (e) => {
+        const redan = (await api.hamta(`/api/underhall/atgarder?plan=${plan.id}`).catch(() => null))
+          ?.atgarder?.find((a) => a.serviceplan_id === plan.id
+            && (a.status === 'planerad' || a.status === 'pagaende'));
+        if (redan) return { atgard: redan };
+        throw e;
+      });
+      atgard_id = skapad.atgard.id;
+
+      const r = await api.skapa(`/api/underhall/atgarder/${atgard_id}/utford`, {
+        utford: f.utford,
+        arbetstimmar: f.arbetstimmar === '' ? null : Number(f.arbetstimmar),
+        kostnad_ore: f.kostnad === '' ? 0 : Math.round(Number(f.kostnad) * 100),
+        drifttimmar: f.drifttimmar === '' ? null : Number(f.drifttimmar),
+        anteckning: f.anteckning || null,
+      });
+      klar(r?.varning || null);
+    } catch (e) {
+      notis(e.message || 'Gick inte att bocka av', 'fel');
+      sattArbetar(false);
+    }
+  };
+
+  return (
+    <>
+      <p className="liten svag">
+        {plan.utrustning ? `${plan.utrustning} · ` : ''}
+        {plan.senast_utford ? `senast utförd ${kortDatum(plan.senast_utford)}` : 'aldrig utförd'}
+      </p>
+      <Falt>
+        <Text etikett="Utförd" typ="date" varde={f.utford} satt={satt('utford')} />
+        <Text etikett="Arbetstimmar" typ="number" varde={f.arbetstimmar} satt={satt('arbetstimmar')} />
+      </Falt>
+      <Falt>
+        <Text etikett="Kostnad (kr)" typ="number" varde={f.kostnad} satt={satt('kostnad')} />
+        <Text
+          etikett="Drifttimmar nu"
+          typ="number"
+          varde={f.drifttimmar}
+          satt={satt('drifttimmar')}
+          placeholder={plan.drifttimmar != null ? String(plan.drifttimmar) : ''}
+        />
+      </Falt>
+      <Text etikett="Anteckning" varde={f.anteckning} satt={satt('anteckning')} rader={2} />
+      <div className="knapprad">
+        <button className="primar" disabled={arbetar || !f.utford} onClick={skicka}>
+          {arbetar ? 'Bokför …' : 'Bokför servicen'}
+        </button>
+      </div>
     </>
   );
 }

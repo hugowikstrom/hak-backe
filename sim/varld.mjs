@@ -104,9 +104,13 @@ export class Varld {
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = text; }
 
-    // En 5xx är alltid ett fynd: servern ska aldrig krascha på indata den
-    // själv skickat ut i ett formulär.
-    if (svar.status >= 500 && !tyst) {
+    // En 5xx är ett fynd: servern ska aldrig krascha på indata den själv
+    // skickat ut i ett formulär. Undantaget är 503, som i det här huset
+    // betyder "den externa tjänsten finns inte eller svarar inte" – ett
+    // avsiktligt besked om något utanför koden, inte en krasch. Simuleringen
+    // kör med flit utan väderstation, och den sanningen ska inte räknas som
+    // ett fel trettio gånger per säsong.
+    if (svar.status >= 500 && svar.status !== 503 && !tyst) {
       this.notera('serverfel', `${metod} ${stig} gav ${svar.status}`, { som, kropp, svar: data });
     }
     return { status: svar.status, data, ok: svar.status < 400 };
@@ -161,6 +165,21 @@ export class Varld {
     }
     this.jag = forra;
     return this.behorigheter;
+  }
+
+  /**
+   * Personans rollnivå just nu, hämtad färskt.
+   *
+   * Dagskartan räcker inte här: `rollgolvetAdministrerar()` delar ut en grupp
+   * mitt i dag 2, och ett prov som mäter en rollspärr måste veta nivån vid
+   * den sekund det körs. Annars utpekas en backansvarig som vanlig medlem.
+   */
+  async nivaNu(persona) {
+    const forra = this.jag;
+    this.somm(persona);
+    const r = await this.anrop('GET', '/api/jag');
+    this.jag = forra;
+    return r.data?.medlem?.roll_niva ?? 0;
   }
 
   /** Har personan behörigheten? Enligt servern, inte enligt rollnamnet. */

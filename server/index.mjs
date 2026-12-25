@@ -149,7 +149,13 @@ export const server = createServer(async (req, res) => {
     throw fel(404, 'Hittades inte');
   } catch (e) {
     const status = e instanceof HttpFel ? e.status : 500;
-    if (status >= 500) console.error('[fel]', req.method, stig, e);
+    // En stackspårning betyder "det här skulle inte hända". Ett avsiktligt
+    // `fel(503, …)` – väderstationen är inte ansluten, QR-tjänsten svarar
+    // inte – skulle hända, och ska inte fylla driftloggen med stackar varje
+    // gång någon öppnar sidan. Raden står kvar, stacken gör det inte.
+    if (status >= 500)
+      if (e instanceof HttpFel) console.error('[fel]', req.method, stig, status, e.message);
+      else console.error('[fel]', req.method, stig, e);
     if (!res.headersSent) svar(res, status, { fel: e.message || 'Internt fel' });
     else res.end();
   }

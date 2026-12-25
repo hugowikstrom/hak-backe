@@ -1945,3 +1945,107 @@ Båda vägarna bär nya invarianter: ingen bil är överfull, föraren sitter
 inte som passagerare i sin egen bil, varje incident står också i
 driftjournalen, ingen gallrad incident bär kvar personuppgifter, och varje
 incident med personuppgifter har ett gallringsdatum.
+
+## Enhetssidan när källan inte finns
+
+Feeder ligger utanför huset, och två lägen är normala snarare än undantag:
+klubben har ingen väderstation alls, eller stationen svarar inte just nu.
+Båda gav förut `500 Feeder-token saknas (HAK_FEEDER_TOKEN)` rakt ut i
+webbläsaren — en krasch som råkar ha text, med namnet på en miljövariabel
+i. Nu svarar rutten **503** med ett besked som säger att givarna nedan
+fortfarande läses ur Backis egen databas, för det är just när källan ligger
+nere man behöver veta vilket värde backen styr på.
+
+Två följdändringar:
+
+- **Stackspårningen.** `server/index.mjs` loggade stack för varje 5xx. Ett
+  avsiktligt `fel(503, …)` skulle hända, och en klubb utan väderstation
+  fick en stacktrace per sidvisning. Raden står kvar, stacken gör det inte.
+- **Simuleringen** räknar inte längre 503 som ett serverfel. Den kör med
+  flit utan väderstation, och den sanningen ska inte rapporteras som en bugg
+  trettio gånger per säsong.
+
+## Uppdaterad när, egentligen
+
+`feeder.mjs` varnar i sin egen kod för att läsa `last_seen` som mätvärdets
+ålder: en enhet kan höra av sig var kvart med batterispänning i veckor
+efter att temperaturgivaren tystnat. Filen gjorde sedan samma sak en nivå
+upp. `uppdaterad` sattes till `Date.now()` varje gång någon öppnade sidan,
+också när varje anrop mot Feeder hade fallit och allt som visades kom ur
+`cache`-fallbacken — och klienten skriver tidsstämpeln rakt av. Sidan sade
+"Uppdaterad för 3 sekunder sedan" om data från i förrgår.
+
+`kallansLage()` skiljer nu på de två: `hamtad` är när data faktiskt kom,
+`farsk` är falskt när senaste försöket föll tillbaka på cache, och
+`sista_misslyckade` säger när. `uppdaterad` är `hamtad`. Enhetssidan visar
+en varning i stället för att låta siffrorna se dagsfärska ut.
+
+## Journalen i simuleringen
+
+Journalens hela värde ligger i gränsen mellan ett utkast och en bekräftad
+post: det ena är en anteckning, det andra är dokumentation. Fyra regler
+prövas varje vecka:
+
+1. Det en människa skriver själv är bekräftat direkt.
+2. Det talvägen skapar är ett utkast tills någon godkänt det — **också när
+   AI:n inte svarade alls**. Simuleringen kör utan modell och utan
+   tal-till-text med flit: en liftvärd som pratar in något i mobilen ska få
+   sitt transkript sparat även när gatewayen är nere. Att tappa rapporten
+   vore värre än att spara den otolkad.
+3. En bekräftad post går inte att ta bort. Ett utkast gör det.
+4. Mätvärden ur tal sparas som manuellt rapporterade med den som bekräftade
+   som avsändare, aldrig som sensordata — och en orimlig siffra kastas i
+   stället för att justeras. Simuleringen skickar 300 bar vattentryck varje
+   gång den bekräftar, och kontrollerar att det inte finns i `matning`
+   efteråt medan −6,5 °C och 72 % gör det, med våttemperaturen uträknad.
+
+En fälla som kostade ett falskt fynd: spärren i
+`POST /api/drift/journal/:id/bekrafta` mäter **rollnivå**, inte behörighet,
+och nivån kan ha höjts av en grupp sedan dagens behörighetskarta lästes.
+Provet frågar därför `v.nivaNu()` färskt. Annars rapporteras den som nyss
+blev backansvarig som ett behörighetshål.
+
+## Fjorton vattenfilter
+
+En hundrafemtiodagars körning hittade två fel i underhållet som fyrtio
+dagar aldrig nådde fram till.
+
+`POST /api/underhall/atgarder` spärrade inte mot en plan som redan hade en
+öppen åtgärd. En serviceplan säger "byt filtret var nittionde dag", och att
+planera in nästa gång två gånger ger två rader för samma arbete: den ena
+bockas av, den andra ligger kvar som ogjord och håller planen förfallen.
+Simuleringen stod till slut med fjorton öppna "Byt vattenfilter" på samma
+plan. Nu svarar rutten 409 och säger vilken åtgärd som redan finns och
+vilket datum den står på.
+
+Värre var den andra: `senast_utford` sattes till åtgärdens datum utan att
+jämföra med det planen redan hade. "Jag gjorde det förra veckan men glömde
+skriva upp" är det vanliga fallet, och då flyttades planen **bakåt** — den
+blev förfallen igen på direkten, en ny åtgärd föddes, och nästa avbockning
+i efterhand födde en till. Samma rad fanns en gång till i dokumentvägen,
+där ett inläst serviceprotokoll från i höstas kunde slå ut en service som
+gjorts sedan dess.
+
+`flyttaFramPlan()` bär regeln nu, på båda ställena: planen flyttas aldrig
+bakåt, arbetet bokförs ändå — det blev ju gjort — och svaret säger vad som
+hände i stället för att tiga.
+
+## Knappen som saknades
+
+Under lagningen ovan visade det sig att **ingen klient kunde bocka av en
+service.** `POST /api/underhall/atgarder`, `/utford` och `/installd` fanns
+i API:t, hade prov, och nåddes av simuleringen — men ingen knapp i något
+gränssnitt ledde dit. Utförd service fick skrivas in genom att ladda upp
+ett protokoll, eller inte alls.
+
+Serviceplanstabellen har nu en **Bocka av**-knapp per rad, med datum
+(förifyllt i dag), arbetstimmar, kostnad, drifttimmar och anteckning. Den
+gör två anrop, för åtgärden är bokföringsposten och planen bara receptet:
+först skapas åtgärden ur planen, sedan bockas den av. Finns redan en
+inplanerad åtgärd används den i stället för att en andra läggs till — den
+nya 409:an hade annars mött den som bara ville kvittera sitt arbete.
+
+Och ett litet fynd ur samma knapp: datumet skickas som `planerad` när
+åtgärden skapas, så ett ogiltigt värde gav `Planerad ska vara YYYY-MM-DD` —
+ett fältnamn den som fyller i rutan aldrig ser. Rutan säger "Utförd", så
+nejet gör det också nu.
