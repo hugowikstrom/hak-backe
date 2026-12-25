@@ -591,3 +591,25 @@ test('en avbokning i efterhand tar med sig insatsen', async () => {
   db.kor('DELETE FROM pass WHERE id=?', passet);
   await ok('POST', '/api/logga-in', { anvandarnamn: 'chef', losenord: 'hemligt' });
 });
+
+/**
+ * Står sist i filen med flit: provet fyller spärrens räknare för
+ * avsändaren, och den töms inte förrän fönstret glidit vidare. Allt som
+ * loggar in efter det här skulle annars möta en 429 i stället för sin
+ * session. Lyckade inloggningar räknas inte, så ordningen spelar bara
+ * roll för de misslyckade.
+ */
+test('inloggningen går inte att gissa sig igenom hur länge som helst', async () => {
+  const statusar = [];
+  for (let i = 0; i < 12; i += 1) {
+    const r = await anrop('POST', '/api/logga-in', { anvandarnamn: 'ida', losenord: `gissning${i}` });
+    statusar.push(r.status);
+  }
+  assert.ok(statusar.slice(0, 8).every((s) => s === 401), `de första gissningarna nekas vanligt: ${statusar}`);
+  assert.ok(statusar.includes(429), `någon gissning möter spärren: ${statusar}`);
+  assert.equal(statusar.at(-1), 429, 'och spärren står kvar');
+
+  // Rätt lösenord släpps fortfarande igenom: spärren räknar bara fel.
+  const inne = await ok('POST', '/api/logga-in', { anvandarnamn: 'ida', losenord: 'hemligt' });
+  assert.equal(inne.medlem.anvandarnamn, 'ida');
+});

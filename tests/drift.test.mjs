@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { idag } from '../server/tid.mjs';
 
 const katalog = mkdtempSync(join(tmpdir(), 'hak-drift-'));
 process.env.HAK_DB = join(katalog, 'drift.db');
@@ -356,7 +357,7 @@ test('incidentrapport döljer personuppgifter för den som inte ska se dem', asy
   });
   assert.equal(i.incident.person_namn, 'Testperson Testsson');
   assert.equal(i.incident.personuppgifter, 1);
-  assert.ok(i.incident.gallras > new Date().toISOString().slice(0, 10));
+  assert.ok(i.incident.gallras > idag(), 'gallringsdagen ligger framåt');
 
   // Händelsen syns i journalen – men utan namnet.
   const j = await ok('GET', '/api/drift/journal?slag=incident');

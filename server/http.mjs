@@ -79,6 +79,23 @@ export function matcha(rutter, metod, stig) {
 }
 const re_exec = (re, s) => re.exec(s);
 
+/**
+ * Enkel spärr mot den som råkar hålla inne knappen eller vill busa.
+ *
+ * Fönstret är glidande och räknaren bor i minnet: en omstart nollställer
+ * den. Det är med flit — spärren ska göra flodvågen ogörlig, inte föra
+ * register över vem som har klantat sig.
+ */
+const takar = new Map();
+export function tak(nyckel, antal = 20, fonsterMs = 600000) {
+  const nuMs = Date.now();
+  const lista = (takar.get(nyckel) || []).filter((t) => nuMs - t < fonsterMs);
+  lista.push(nuMs);
+  takar.set(nyckel, lista);
+  if (takar.size > 5000) takar.clear();
+  if (lista.length > antal) throw fel(429, 'För många försök. Vänta en stund.');
+}
+
 // ---- indatahjälp ----
 // undefined betyder "fältet skickades inte" och lämnar värdet orört vid uppdatering.
 // null eller tom sträng betyder "töm fältet".

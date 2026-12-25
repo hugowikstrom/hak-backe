@@ -20,13 +20,13 @@
 // en rättelse i kassan till en ändring av vem som får åka.
 import { randomBytes } from 'node:crypto';
 import { alla, en, spara, transaktion, uppdatera } from '../db.mjs';
-import { ettAv, fel, heltal, rutt, svar, text, txt } from '../http.mjs';
+import { ettAv, fel, heltal, rutt, svar, tak, text, txt } from '../http.mjs';
 import { idag, nu, plusDagar } from '../tid.mjs';
 import {
   garAtt, giltighetFor, normaliseraKod, normaliseraNfc, provaBlipp, RESULTATNAMN,
   skaKlippa,
 } from '../liftkort.mjs';
-import { bokforOrder, hamtaOrder, skapaOrder, tak } from './fik.mjs';
+import { bokforOrder, hamtaOrder, skapaOrder } from './fik.mjs';
 import { bokforRattelse, verifikationFor } from '../bokforing.mjs';
 import { tolkaKortfoto } from '../kortfoto.mjs';
 import { qrkod, swishPa, swishnummer } from '../swish.mjs';

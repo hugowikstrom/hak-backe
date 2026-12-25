@@ -3,12 +3,34 @@ import { en, kor, uppdatera } from '../db.mjs';
 import {
   hasha, loggaIn, loggaUt, publikMedlem, rensaKaka, sattKaka, sessionAvKaka, stammer,
 } from '../auth.mjs';
-import { fel, kravTxt, rutt, svar, txt } from '../http.mjs';
+import { fel, kravTxt, rutt, svar, tak, txt } from '../http.mjs';
 
 export const rutter = [
-  rutt('POST', '/api/logga-in', 'oppen', ({ res, kropp }) => {
+  /**
+   * Inloggningen är den enda rutt där en främling får gissa, och den
+   * ligger öppet på internet. Därför en spärr – men bara på de
+   * misslyckade försöken.
+   *
+   * Den som kan sitt lösenord ska aldrig kunna låsa ut sig själv genom
+   * att logga in på telefonen, surfplattan och kioskens skärm samma
+   * morgon. Två räknare: en per avsändare, som stoppar den som provar
+   * sig fram, och en lösare per användarnamn, som stoppar samma gissning
+   * spridd över flera adresser. Användarnamnsräknaren är med flit den
+   * slappare av de två – annars kunde vem som helst stänga ute
+   * ordföranden från hens eget konto genom att gissa fel tio gånger.
+   */
+  rutt('POST', '/api/logga-in', 'oppen', ({ req, res, kropp }) => {
     const s = loggaIn(kropp.anvandarnamn, kropp.losenord);
-    if (!s) throw fel(401, 'Fel användarnamn eller lösenord');
+    if (!s) {
+      const vem = String(kropp.anvandarnamn || '').trim().toLowerCase().slice(0, 80);
+      try {
+        tak(`inlogg:${req.socket.remoteAddress}`, 9, 600000);
+        if (vem) tak(`inlogg-namn:${vem}`, 29, 600000);
+      } catch {
+        throw fel(429, 'För många misslyckade försök. Vänta tio minuter.');
+      }
+      throw fel(401, 'Fel användarnamn eller lösenord');
+    }
     svar(res, 200, { medlem: publikMedlem(s.medlem) }, { 'set-cookie': sattKaka(s.id) });
   }),
 

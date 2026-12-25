@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { idag, plusDagar } from '../server/tid.mjs';
 
 const katalog = mkdtempSync(join(tmpdir(), 'hak-budget-'));
 process.env.HAK_DB = join(katalog, 'test.db');
@@ -235,17 +236,17 @@ test('andelen av perioden räknas från kalendern och inte från kontot', async 
 test('förväntat utfall följer årets gång, och avvikelsen flaggas', async () => {
   // En budget som är precis dagens datum till ett år fram: då har nästan
   // ingenting gått, och allt utfall är en avvikelse uppåt.
-  const idag = new Date().toISOString().slice(0, 10);
-  const om_ett_ar = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
+  const start = idag();
+  const om_ett_ar = plusDagar(start, 365);
   const b = await kassor.ok('POST', '/api/budget', {
-    beteckning: 'Framtid', fran: idag, till: om_ett_ar,
+    beteckning: 'Framtid', fran: start, till: om_ett_ar,
   });
   await kassor.ok('POST', `/api/budget/${b.id}/poster`, { konto: '3001', belopp_ore: 12000000 });
   const ut = await kassor.ok('GET', `/api/budget/${b.id}`);
   assert.ok(ut.andel_gangen < 0.02, `knappt något av året har gått, fick ${ut.andel_gangen}`);
   assert.equal(ut.poster[0].forvantat_ore, 0, 'inget förväntas ännu');
 
-  bokfor(idag, '3001', 5000000, 'intakt');
+  bokfor(start, '3001', 5000000, 'intakt');
   const efter = await kassor.ok('GET', `/api/budget/${b.id}`);
   assert.equal(efter.poster[0].avviker, true, '50 000 kr dag ett är en avvikelse');
   ID.framtid = b.id;

@@ -2326,3 +2326,70 @@ Modulen med appens mest finlirade tolkning hade ingen tråd alls.
 att det når mätningen, att "inga avvikelser" **inte** drar med det från förra
 ronden, och att nio meter blir en fråga och inte ett värde. Två invarianter
 håller samma regler över hela databasen.
+
+## Inloggningen var den enda rutt där det gick att gissa fritt
+
+Kiosken, uthyrningen och liftkortsköpet har alltid varit takade per
+avsändare — de ligger öppna med flit, så där satt spärren från första
+dagen. `POST /api/logga-in` ligger lika öppet, men hade ingen. Vem som
+helst kunde prova lösenord hur länge som helst mot
+`hak.nattviken.com`, utan att något bromsade och utan att någon
+märkte det.
+
+Spärren som fanns (`tak()`) låg i `server/api/fik.mjs`, alltså i
+kioskmodulen, och importerades därifrån av uthyrningen och liftkorten.
+Den hör inte hemma i en affärsmodul utan bredvid `fel()`, så den
+flyttade till `server/http.mjs`. Samma implementation, ett ställe.
+
+**Bara misslyckade försök räknas.** Det är hela poängen. Den som kan
+sitt lösenord ska aldrig kunna låsa ut sig själv genom att logga in på
+telefonen, surfplattan och kioskens skärm samma morgon — och en
+backansvarig som byter enhet mitt i ett pass är det normala, inte
+undantaget.
+
+Två räknare i tio minuters glidande fönster:
+
+| Nyckel | Tak | Vad den stoppar |
+|---|---|---|
+| `inlogg:<avsändare>` | 9 fel | Den som sitter och provar sig fram |
+| `inlogg-namn:<användarnamn>` | 29 fel | Samma gissning spridd över flera adresser |
+
+Namnräknaren är med flit den slappare av de två. En hård spärr per
+användarnamn hade blivit ett vapen: vem som helst kunde stänga ute
+ordföranden från hens eget konto genom att gissa fel tio gånger.
+Avsändarräknaren är den som gör arbetet; namnräknaren finns för att
+den spridda gissningen inte ska vara gratis.
+
+Räknaren bor i minnet och nollställs vid omstart. Det är avsiktligt:
+spärren ska göra flodvågen ogörlig, inte föra register över vem som har
+klantat sig.
+
+Kvar att göra, och det är klubbens eget: **grunddatats lösenord är
+fortfarande `hak`**, på tjugofem konton — två av dem med rollen `admin`.
+Spärren gör gissandet långsamt, men ett lösenord som står i ett publikt
+repo behöver inte gissas.
+
+## Tre prov som gick sönder en timme varje natt
+
+`server/tid.mjs` bär sedan länge en kommentar om varför allt datum i
+Backis är lokal tid: `toISOString()` ger UTC, vilket är en timme fel i
+svensk vintertid och två på sommaren, och strax efter midnatt blir det
+fel *datum*. Proven hade aldrig lärt sig det.
+
+Fyra ställen räknade fram "i dag" med
+`new Date().toISOString().slice(0, 10)` medan appen räknade med
+`idag()`. Mellan midnatt och klockan ett i vintertid pekade de på olika
+dygn, och tre prov föll:
+
+- **budget** — en budget som skulle börja i dag började i går, så en
+  dag av året hade redan gått och `forvantat_ore` var 32 877 i stället
+  för 0.
+- **möten** — en kallelse som låg precis på fristen hamnade en dag fel.
+- **tillträde** — en tillhörighet som gått ut i går var fortfarande
+  giltig.
+
+Inget av det var ett fel i appen. Men ett prov som bara håller
+tjugotre timmar om dygnet är inte ett prov, och det är värre än ett som
+aldrig håller: det går igenom hela dagen och faller när ingen tittar.
+Alla fyra ställena hämtar numera dagen ur `idag()` och räknar med
+`plusDagar()`, alltså ur samma hjälpare som servern.

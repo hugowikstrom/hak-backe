@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { idag, plusDagar } from '../server/tid.mjs';
 
 const katalog = mkdtempSync(join(tmpdir(), 'hak-tilltrade-'));
 process.env.HAK_DB = join(katalog, 'test.db');
@@ -45,12 +46,11 @@ const skapaKlient = () => {
   };
 };
 
-const idag = () => new Date().toISOString().slice(0, 10);
-const dagar = (n) => {
-  const d = new Date();
-  d.setDate(d.getDate() + n);
-  return d.toISOString().slice(0, 10);
-};
+// Dagen hämtas ur samma hjälpare som servern använder. toISOString() stod
+// här förut, och den ger UTC: mellan midnatt och ett i svensk vintertid
+// räknade provet på gårdagens datum medan appen räknade på dagens, och
+// en tillhörighet som skulle ha gått ut i går var plötsligt giltig.
+const dagar = (n) => plusDagar(idag(), n);
 
 let admin;
 let ordf;

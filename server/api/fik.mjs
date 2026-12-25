@@ -14,23 +14,12 @@ import { bokforAffar, INTAKTSKONTON, revidera, verifikationFor } from '../bokfor
 import {
   backaAffar, betalaMedPlanbok, medRabatt, rabatteradeKategorier, rabattsats, saldo,
 } from '../planbok.mjs';
-import { csv, ettAv, fel, heltal, kravTxt, rutt, svar, text, txt } from '../http.mjs';
+import { csv, ettAv, fel, heltal, kravTxt, rutt, svar, tak, text, txt } from '../http.mjs';
 import { idag, nu } from '../tid.mjs';
 
 const STATUSAR = ['ny', 'betald', 'tillagas', 'klar', 'hamtad', 'avbruten'];
 const BETALSATT = ['swish', 'kort', 'kontant', 'planbok', 'ej_betald'];
 const OPPNA = ['ny', 'betald', 'tillagas', 'klar'];
-
-// Enkel spärr mot den som råkar hålla inne knappen eller vill busa.
-const takar = new Map();
-export function tak(nyckel, antal = 20, fonsterMs = 600000) {
-  const nuMs = Date.now();
-  const lista = (takar.get(nyckel) || []).filter((t) => nuMs - t < fonsterMs);
-  lista.push(nuMs);
-  takar.set(nyckel, lista);
-  if (takar.size > 5000) takar.clear();
-  if (lista.length > antal) throw fel(429, 'För många försök. Vänta en stund.');
-}
 
 export const meny = () =>
   alla('SELECT * FROM artikel WHERE aktiv=1 ORDER BY ordning, namn').map((a) => ({

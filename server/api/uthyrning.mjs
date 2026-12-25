@@ -7,9 +7,8 @@ import { betalning, qrkod, swishPa, swishnummer } from '../swish.mjs';
 import { skickaSms } from '../sms.mjs';
 import { bokforAffar, INTAKTSKONTON, revidera, verifikationFor } from '../bokforing.mjs';
 import { backaAffar } from '../planbok.mjs';
-import { datum, ettAv, fel, heltal, rutt, svar, text, txt } from '../http.mjs';
+import { datum, ettAv, fel, heltal, rutt, svar, tak, text, txt } from '../http.mjs';
 import { idag, nu } from '../tid.mjs';
-import { tak } from './fik.mjs';
 
 const STATUSAR = ['bokad', 'ute', 'aterlamnad', 'forsenad', 'avbruten'];
 const BETALSATT = ['swish', 'kort', 'kontant', 'ej_betald'];

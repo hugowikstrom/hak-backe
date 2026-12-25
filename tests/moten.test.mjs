@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { idag, plusDagar } from '../server/tid.mjs';
 
 const katalog = mkdtempSync(join(tmpdir(), 'hak-moten-'));
 process.env.HAK_DB = join(katalog, 'test.db');
@@ -43,11 +44,9 @@ const skapaKlient = () => {
   };
 };
 
-const dagar = (n) => {
-  const d = new Date();
-  d.setDate(d.getDate() + n);
-  return d.toISOString().slice(0, 10);
-};
+// Lokal tid, som servern. En UTC-dag strax efter midnatt gjorde att en
+// kallelse som låg precis på fristen hamnade en dag fel.
+const dagar = (n) => plusDagar(idag(), n);
 
 let admin;
 let sekr;
