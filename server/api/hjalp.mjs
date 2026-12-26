@@ -75,7 +75,11 @@ function strommaMedRange(req, res, sokvag, mediatyp) {
 }
 
 export const rutter = [
-  rutt('GET', '/api/hjalp', 'medlem', ({ res, forening }) =>
+  // Listan är öppen av samma skäl som filmerna. Den som står på
+  // inloggningssidan och undrar vad det här är ska kunna titta först och
+  // logga in sedan – och den som aldrig loggar in har i alla fall sett
+  // vad klubben håller på med. Listan är filmtitlar, inget om föreningen.
+  rutt('GET', '/api/hjalp', 'oppen', ({ res, forening }) =>
     svar(res, 200, { filmer: tillgangliga(forening) })
   ),
 

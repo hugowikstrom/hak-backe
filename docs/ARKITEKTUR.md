@@ -2393,3 +2393,90 @@ tjugotre timmar om dygnet är inte ett prov, och det är värre än ett som
 aldrig håller: det går igenom hela dagen och faller när ingen tittar.
 Alla fyra ställena hämtar numera dagen ur `idag()` och räknar med
 `plusDagar()`, alltså ur samma hjälpare som servern.
+
+## Du väljer ditt namn, om enheten är känd
+
+Den som loggar in i Backis står ofta i stugan med vantar på och en kall
+skärm. Att stava ett användarnamn i den situationen är ett hinder utan
+funktion — man vet vem man är. Därför visar inloggningssidan klubbens
+konton, och ett tryck på det egna namnet är inloggningen.
+
+**Men en kontolista är en matrikel.** Namn och roll på varje medlem, på
+en sida som ligger öppet på internet. Precis det hålet fanns en gång i
+provinloggningen, och det står beskrivet i `server/provinlogg.mjs`: demon
+stod kvar när klubben gick i drift, och vem som läste repot kunde logga
+in som anläggningsansvarig och läsa hela matrikeln.
+
+Därför två steg, och det är hela konstruktionen:
+
+| Enhet | Vad sidan visar | Vad som krävs |
+|---|---|---|
+| Främmande | Inget om klubben alls | Användarnamn + lösenord, som förut |
+| Känd | Kontolistan | Ett tryck på namnet |
+
+En enhet blir känd genom att någon skriver **klubbkoden** en gång.
+Kakan är enhetens och inte medlemmens: den överlever utloggningen med
+flit, för stugans surfplatta byter användare femton gånger om dagen och
+koden ska inte skrivas femton gånger. `Glöm den här enheten` tar bort
+raden, och då är enheten främmande igen — det är knappen man trycker på
+en lånad dator.
+
+### Koden står inte i koden
+
+`HAK_ENHETSKOD` har **inget standardvärde**. Är den inte satt finns
+vägen inte: ingen kontolista, inget val, och inloggningssidan erbjuder
+inte ens klubbkoden. Repot är publikt, och en kod i en fil som vem som
+helst kan läsa är ingen kod — den som läste repot skulle få både
+matrikeln och en väg in som administratör.
+
+Att komma ihåg att stänga av något är ingen säkerhetsmodell. Att behöva
+sätta något för att slå på det är det.
+
+### Vad valet faktiskt är
+
+Det ska sägas rakt ut: **på en känd enhet är valet i listan
+inloggningen**, också för administratörskontot. Enheten *är* legitimationen,
+och den som har enheten kommer in som vem som helst i klubben. Det är ett
+medvetet byte — en skidanläggning med tio aktiva och en gemensam surfplatta
+har andra problem än en bank — men det gör klubbkoden till den enda
+spärren, och enheten till något man inte lämnar i backen.
+
+Servern gör samma bedömning på båda ställena. Kontolistan följer med
+`/api/plattform` bara till en känd enhet, och `POST /api/logga-in` utan
+lösenord kräver samma sak. Det är inte två kontroller av samma sak — det
+är samma kontroll, på de två ställen där den måste ge samma svar.
+
+Klubbkoden är dessutom takad hårdare än lösenordet: fyra fel i halvtimmen
+per avsändare. Ett lösenord är personligt, men klubbkoden är densamma för
+alla — den som gissar har bara en sak att gissa på.
+
+## Idélådan exekverar ingenting av sig själv
+
+En idé som lämnas in blir liggande. Det finns ingen tråd, inget schema
+och ingen regel som plockar upp den — en människa läser, och en människa
+trycker. Den som talar in "vi borde kunna sälja säsongskort i appen" ska
+inte riskera att det byggs i natt för att hen sa det högt.
+
+Det som ändrades är vem som trycker. Att lägga en idé i Backlog är att
+*beställa arbete*, och knappen heter numera **Exekvera** för att den gör
+precis det. Beställningen hör till den som svarar för systemet, inte till
+var och en som råkar ha bemanningsbehörighet. Därför:
+
+- **Läsa, svara, avfärda** — styrelsen och de ansvariga, som förut.
+- **Exekvera** — administratören, och ingen annan.
+
+Granskning och beställning är två olika saker, och nu två olika
+behörigheter.
+
+## Filmerna står utanför låset
+
+Genomgångsfilmerna har alltid varit öppna — de är projektsidans sätt att
+förklara systemet för någon som inte är insatt, och ett
+inloggningsformulär mellan nyfikenheten och svaret gör att hen aldrig får
+svaret. Men *listan* låg bakom inloggning, vilket gjorde länken på
+inloggningssidan meningslös: man skulle logga in först för att få veta om
+det var värt att logga in.
+
+`GET /api/hjalp` är därför öppen, och `/filmer` är en öppen sida vid
+sidan av `/projekt`. Listan är filmtitlar; ingenting i den hör till en
+förening, och filmerna är inspelade mot en provdatabas.

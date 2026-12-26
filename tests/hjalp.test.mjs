@@ -123,7 +123,20 @@ test('en film som inte finns ger 404, inte ett trasigt svar', async () => {
   assert.equal(r.status, 404);
 });
 
-test('hjälpen kräver inloggning', async () => {
+/**
+ * Filmlistan är öppen, som filmerna själva.
+ *
+ * Den stod bakom inloggning förut, och det gjorde inloggningssidans länk
+ * till filmerna meningslös: den som undrar vad Backis är skulle logga in
+ * först för att få veta om det var värt att logga in. Filmerna är
+ * inspelade mot en provdatabas och listan är filmtitlar – ingenting i
+ * den hör till en förening.
+ */
+test('filmlistan är öppen, men bär inget om föreningen', async () => {
   const utan = await fetch(`${BAS}/api/hjalp`);
-  assert.equal(utan.status, 401);
+  assert.equal(utan.status, 200);
+  const d = await utan.json();
+  assert.ok(Array.isArray(d.filmer), 'listan kommer');
+  const falt = new Set(d.filmer.flatMap((f) => Object.keys(f)));
+  for (const f of ['medlem', 'epost', 'telefon', 'forening']) assert.ok(!falt.has(f), `${f} hör inte hit`);
 });

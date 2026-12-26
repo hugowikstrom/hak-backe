@@ -33,6 +33,14 @@ export function Inlogg({ klar, kontrollvy }) {
   const [prov, sattProv] = useState(null);
   const [maskerad] = useState(kanMaskera);
   const losenruta = useRef(null);
+  // Klubbens konton, men bara om den här enheten är känd. Se
+  // server/enhet.mjs: en kontolista är en matrikel och visas inte för
+  // en främmande webbläsare.
+  const [konton, sattKonton] = useState([]);
+  const [kod, sattKod] = useState('');
+  const [kodOppen, sattKodOppen] = useState(false);
+  const [losenOppet, sattLosenOppet] = useState(false);
+  const [kodMojlig, sattKodMojlig] = useState(false);
 
   // Provinloggningarna kommer ur plattformen. Finns de inte – för att
   // klubben stängt av dem – ritas ingenting extra.
@@ -41,6 +49,8 @@ export function Inlogg({ klar, kontrollvy }) {
       .hamta('/api/plattform')
       .then((d) => {
         sattProv(d.provinlogg);
+        if (d.enhet?.kand) sattKonton(d.konton || []);
+        sattKodMojlig(!!d.enhet?.mojlig);
         if (kontrollvy && d.provinlogg?.kontrollnummer) sattAnv(d.provinlogg.kontrollnummer);
       })
       .catch(() => {});
@@ -60,6 +70,38 @@ export function Inlogg({ klar, kontrollvy }) {
     }
   };
 
+  /** Valet i listan *är* inloggningen. Servern kräver en känd enhet. */
+  const valjKonto = async (k) => {
+    sattVantar(true);
+    sattFel(null);
+    try {
+      const d = await api.skapa('/api/logga-in', { anvandarnamn: k.anvandarnamn, losenord: null });
+      klar(d.medlem);
+    } catch (e) {
+      sattFel(e.message);
+    } finally {
+      sattVantar(false);
+    }
+  };
+
+  /** Klubbkoden gör enheten känd, en gång. Sedan räcker namnet. */
+  const skrivKod = async () => {
+    sattVantar(true);
+    sattFel(null);
+    try {
+      const d = await api.skapa('/api/enhet', { kod });
+      sattKonton(d.konton || []);
+      sattKod('');
+      sattKodOppen(false);
+    } catch (e) {
+      sattFel(e.message);
+    } finally {
+      sattVantar(false);
+    }
+  };
+
+  const kand = !kontrollvy && konton.length > 0;
+
   /** Fyller i fälten i stället för att logga in direkt – du ska se vad du loggar in med. */
   const valjProv = (konto) => {
     sattAnv(konto.anvandarnamn);
@@ -78,6 +120,38 @@ export function Inlogg({ klar, kontrollvy }) {
         </p>
       </div>
       <form onSubmit={skicka} autoComplete={kontrollvy && maskerad ? 'off' : undefined}>
+        {kand && (
+          <div className="kontoval">
+            <span className="rubrik">Vem är du?</span>
+            <div className="val">
+              {konton.map((k) => (
+                <button
+                  key={k.anvandarnamn}
+                  type="button"
+                  disabled={vantar}
+                  onClick={() => valjKonto(k)}
+                >
+                  {k.namn}
+                  <small>{k.rollnamn}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {kodOppen && (
+          <label className="falt">
+            <span>Klubbkod</span>
+            <input
+              value={kod}
+              onChange={(e) => sattKod(e.target.value)}
+              autoFocus
+              autoCapitalize="none"
+              autoComplete="one-time-code"
+            />
+          </label>
+        )}
+
         {/* Provrutan hör till Backis egen inloggning. Kontrollvyn har
             ingen – där är numret förifyllt och pinkoden fyra siffror. */}
         {!kontrollvy && prov?.konton?.length > 0 && (
@@ -96,6 +170,7 @@ export function Inlogg({ klar, kontrollvy }) {
             ))}
           </div>
         )}
+        <div style={kand && !losenOppet ? { display: 'none' } : undefined}>
         <label className="falt">
           <span>{kontrollvy ? 'Telefonnummer' : 'Användarnamn'}</span>
           <input
@@ -128,10 +203,39 @@ export function Inlogg({ klar, kontrollvy }) {
                 })}
           />
         </label>
+        </div>
         {fel && <div className="meddelande fel">{fel}</div>}
-        <button className="primar stor" disabled={vantar || !anvandarnamn || (kontrollvy && !losenord)}>
-          {vantar ? 'Loggar in …' : 'Logga in'}
-        </button>
+        {kodOppen ? (
+          <button type="button" className="primar stor" disabled={vantar || !kod} onClick={skrivKod}>
+            {vantar ? 'Kontrollerar …' : 'Gör enheten känd'}
+          </button>
+        ) : (!kand || losenOppet) && (
+          <button className="primar stor" disabled={vantar || !anvandarnamn || (kontrollvy && !losenord)}>
+            {vantar ? 'Loggar in …' : 'Logga in'}
+          </button>
+        )}
+        {!kontrollvy && (
+          <div className="inloggval">
+            {!kand && !kodOppen && kodMojlig && (
+              <button type="button" className="tom liten" onClick={() => { sattKodOppen(true); sattFel(null); }}>
+                Visa klubbens konton
+              </button>
+            )}
+            {kodOppen && (
+              <button type="button" className="tom liten" onClick={() => { sattKodOppen(false); sattFel(null); }}>
+                Avbryt
+              </button>
+            )}
+            {kand && !losenOppet && (
+              <button type="button" className="tom liten" onClick={() => sattLosenOppet(true)}>
+                Logga in med lösenord
+              </button>
+            )}
+            {/* Filmerna ligger i webbappen och är öppna – den som undrar
+                vad det här är ska kunna titta innan hen loggar in. */}
+            <a className="tom liten" href="/filmer">Se filmerna</a>
+          </div>
+        )}
         <p className="liten svagare mitten" style={{ margin: 0 }}>
           {kontrollvy ? 'Samma konto som i Backis.' : 'Samma inloggning som i backsystemet.'}
         </p>

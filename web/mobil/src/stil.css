@@ -415,6 +415,34 @@ input[type='checkbox'] { width: 24px; height: 24px; min-height: 0; accent-color:
 .provinlogg .kod { font-size: 0.8rem; color: var(--text-svag); text-align: center; }
 .provinlogg .fot { grid-column: 1 / -1; }
 
+/* Kontolistan på en känd enhet. En rad per konto och hela bredden: det
+   här är inte fyra demoval utan klubbens medlemmar, och man letar efter
+   sitt eget namn. Rullar inuti rutan så att Logga in-knappen och
+   klubbkoden aldrig trycks ned under skärmkanten. */
+.kontoval {
+  display: flex; flex-direction: column; gap: 7px;
+  padding: 10px; border: 1px solid var(--ram); border-radius: var(--radie);
+  background: var(--bak-2);
+}
+.kontoval .rubrik {
+  font-size: 0.7rem; font-weight: 600; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--text-svag);
+}
+.kontoval .val { display: flex; flex-direction: column; gap: 6px; max-height: 44vh; overflow-y: auto; }
+.kontoval button {
+  width: 100%; min-height: 48px; padding: 8px 12px;
+  display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  font-size: 1rem; line-height: 1.2; text-align: left; align-items: flex-start;
+}
+.kontoval button small { font-size: 0.75rem; font-weight: 400; color: var(--text-svag); }
+
+/* Vägvalen under knappen: klubbkod, lösenord, filmerna. */
+.inloggval { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; }
+.inloggval button, .inloggval a {
+  padding: 6px 4px; min-height: 0; font-size: 0.85rem;
+  color: var(--text-svag); background: none; border: 0; text-decoration: underline;
+}
+
 /* Säkerhetsvalet i punktredigeraren: markerat, med konsekvensen utskriven.
    Den som bockar i rutan stänger av möjligheten att hoppa över punkten. */
 .sakerhetsval { align-items: flex-start; gap: 10px; padding: 10px; border-radius: var(--radie);

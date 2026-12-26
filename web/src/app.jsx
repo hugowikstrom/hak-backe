@@ -214,6 +214,30 @@ export function App() {
   // Projektsidan läses utan inloggning. Den finns för medlemmar som inte
   // är insatta, och ett inloggningsformulär är ett hinder för precis den
   // personen. Att *lämna* något kräver konto – sidan säger till själv.
+  // Filmerna läses också utan inloggning, och av samma skäl: den som
+  // undrar vad Backis är ska kunna titta först. Filmerna är inspelade mot
+  // en provdatabas och visar ingen verklig förening.
+  if (!medlem && stig.startsWith('/filmer'))
+    return (
+      <Ruta.Provider value={{ stig, ga }}>
+        <Notiser>
+          <div className="oppensida">
+            <header className="oppentopp">
+              <Marke storlek={30} />
+              <span className="namn">{PRODUKT}</span>
+              <span className="vaxa" />
+              <button className="tom liten" onClick={() => ga('/')}>Logga in</button>
+            </header>
+            <main className="innehall">
+              <div className="sida">
+                <Hjalp oppen />
+              </div>
+            </main>
+          </div>
+        </Notiser>
+      </Ruta.Provider>
+    );
+
   if (!medlem && stig.startsWith('/projekt'))
     return (
       <Ruta.Provider value={{ stig, ga }}>
@@ -240,6 +264,9 @@ export function App() {
       <Inlogg
         forening={plattform?.forening}
         provinlogg={plattform?.provinlogg}
+        enhet={plattform?.enhet}
+        konton={plattform?.konton}
+        ga={ga}
         klar={(m) => {
           // Ett konto kan ha en egen landningssida. Bara direkt efter
           // inloggningen – annars gick det aldrig att gå någon annanstans.

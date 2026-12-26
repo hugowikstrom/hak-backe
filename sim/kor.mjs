@@ -54,7 +54,7 @@ async function main() {
   await v.starta();
   console.log(`Servern uppe. Loggar in ${Object.keys(FOLK).length} personer …`);
   for (const namn of Object.keys(FOLK)) {
-    const losen = ['ordforande', 'kassor', 'admin', 'kiosk', 'uthyrning'].includes(namn) ? 'hak' : 'hak';
+    const losen = 'hak2027';
     if (!(await v.loggaIn(namn, namn, losen))) console.log(`  ✖ ${namn} kom inte in`);
   }
 

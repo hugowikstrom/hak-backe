@@ -3,7 +3,7 @@ import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { alla, en, kor, spara } from './db.mjs';
 import {
   ARBETSYTOR, arbetsytorFor, behorigheterFor, grupperFor,
-  minstRoll as minstRollGrupp, RANG as RANGER, rollNiva, uppdragFor,
+  minstRoll as minstRollGrupp, RANG as RANGER, rollNiva, ROLLNAMN, uppdragFor,
 } from './behorighet.mjs';
 
 const KAKA = 'hak_sess';
@@ -41,9 +41,28 @@ const SESSIONSDYGN = Number(process.env.HAK_SESSIONSDYGN || 180);
 // konsekvent och syns aldrig för någon – att göra om det till lokal tid
 // skulle bara flytta gränsen en timme fel åt något håll.
 export function loggaIn(anvandarnamn, losenord) {
+  const m = kontot(anvandarnamn);
+  if (!m || !stammer(String(losenord || ''), m.losenordshash)) return null;
+  return skapaSession(m);
+}
+
+/** Kontot som namnet eller e-posten pekar på, om det är aktivt. */
+export const kontot = (anvandarnamn) => {
   const namn = String(anvandarnamn || '').trim().toLowerCase();
+  if (!namn) return null;
   const m = en('SELECT * FROM medlem WHERE lower(anvandarnamn)=? OR lower(epost)=?', namn, namn);
-  if (!m || !m.aktiv || !stammer(String(losenord || ''), m.losenordshash)) return null;
+  return m && m.aktiv ? m : null;
+};
+
+/**
+ * Sessionen, utan att fråga efter lösenordet.
+ *
+ * Finns för inloggningen från en känd enhet, där valet i kontolistan *är*
+ * inloggningen. Den som anropar den här har alltså redan avgjort att
+ * enheten får göra det – funktionen kontrollerar ingenting själv, och
+ * ligger därför inte bakom någon rutt av egen kraft.
+ */
+export function skapaSession(m) {
   const id = randomBytes(24).toString('base64url');
   const giltig = new Date(Date.now() + SESSIONSDYGN * DYGN).toISOString();
   spara('session', { id, medlem_id: m.id, giltig_t: giltig });
@@ -119,6 +138,37 @@ export const publikMedlem = (m) => {
     arbetsytor: arbetsytorFor({ ...m, uppdrag, grupper }).map((n) => ({ nyckel: n, ...ARBETSYTOR[n] })),
   };
 };
+
+/**
+ * Kontolistan som inloggningssidan visar för en känd enhet.
+ *
+ * Bara det som behövs för att känna igen sitt eget namn: namn, roll och
+ * användarnamnet man annars hade skrivit. Ingen e-post, inget nummer,
+ * ingen födelsedag – listan ska gå att visa på en skärm i en stuga där
+ * folk står och tittar över axeln på varandra.
+ *
+ * Ordningen är rang först och namn sedan. Den som ska göra något i
+ * systemet står högst upp; den som bara ska se sina egna pass letar i
+ * bokstavsordning längre ned, och hittar sig själv där hen förväntar sig.
+ */
+export const inloggningskonton = () =>
+  alla(`SELECT anvandarnamn, namn, roll, kategori FROM medlem
+        WHERE aktiv=1 AND anvandarnamn IS NOT NULL AND anvandarnamn != ''
+        ORDER BY namn`)
+    .map((m) => ({
+      anvandarnamn: m.anvandarnamn,
+      namn: m.namn,
+      roll: m.roll,
+      rollnamn: ROLLNAMN[m.roll] || m.roll,
+      // Funktionskonton är inloggningar och inte människor. Klienten
+      // sätter dem i en egen grupp: "Kiosken" är inte en medlem som
+      // letar efter sitt namn.
+      funktion: m.kategori === 'funktion' || m.kategori === 'system',
+    }))
+    .sort((a, b) =>
+      (b.funktion ? 1 : 0) - (a.funktion ? 1 : 0)
+      || (RANGER[b.roll] || 0) - (RANGER[a.roll] || 0)
+      || a.namn.localeCompare(b.namn, 'sv'));
 
 export const allaMedlemmar = () =>
   alla('SELECT * FROM medlem ORDER BY aktiv DESC, namn').map(publikMedlem);

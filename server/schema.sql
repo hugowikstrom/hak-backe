@@ -46,6 +46,19 @@ CREATE TABLE IF NOT EXISTS session (
   giltig_t  TEXT NOT NULL
 );
 
+-- Kända enheter: telefonen i fickan, surfplattan i stugan, datorn på
+-- kansliet. En enhet blir känd genom att någon skriver klubbkoden en
+-- gång, och först då visas kontolistan på inloggningssidan. Raden går
+-- att ta bort, och då är enheten främmande igen.
+CREATE TABLE IF NOT EXISTS enhet (
+  id        TEXT PRIMARY KEY,
+  namn      TEXT,
+  agent     TEXT,
+  skapad    TEXT NOT NULL DEFAULT (datetime('now')),
+  senast    TEXT,
+  giltig_t  TEXT NOT NULL
+);
+
 -- ---------- Anläggningen ----------
 CREATE TABLE IF NOT EXISTS omrade (
   id      INTEGER PRIMARY KEY,

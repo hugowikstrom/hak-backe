@@ -9,6 +9,17 @@ import { fileURLToPath } from 'node:url';
 
 const nollstall = process.argv.includes('--nollstall');
 
+/**
+ * Lösenordet grunddatats konton får.
+ *
+ * Står som en konstant och inte inskrivet på raden, för att det ska gå
+ * att se på ett ställe vad en färsk databas har för dörr. Det är ett
+ * DEMOLÖSENORD: det står i ett publikt repo, och en förening med
+ * riktiga medlemmar ska byta det innan matrikeln fylls i – se
+ * scripts/satt-losen.mjs.
+ */
+const GRUNDLOSEN = process.env.HAK_GRUNDLOSEN || 'hak2027';
+
 // Fröet kan läggas i vilken förening som helst: --forening <nyckel>.
 const valdForening = (() => {
   const i = process.argv.indexOf('--forening');
@@ -93,7 +104,7 @@ iForeningen(() => transaktion(() => {
   for (const [i, [anv, namn, roll, epost, kvot, komp]] of medlemmar.entries())
     mid[anv] = spara('medlem', {
       anvandarnamn: anv, namn, roll, epost,
-      losenordshash: hasha('hak'),
+      losenordshash: hasha(GRUNDLOSEN),
       kvot_timmar: kvot,
       kategori: FUNKTIONSKONTON.has(anv) ? 'funktion' : 'aktiv',
       kompetens: JSON.stringify(komp),

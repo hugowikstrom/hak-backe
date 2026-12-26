@@ -19,7 +19,13 @@ const minuter = (sekunder) => {
   return `${m}:${String(s).padStart(2, '0')}`;
 };
 
-export function Hjalp() {
+/**
+ * `oppen` är samma sida utanför inloggningen, dit länken på
+ * inloggningssidan går. Rubriken byts då: "Hjälp" är vad man söker när
+ * man redan är inne och kört fast, "Filmer om Backis" är vad man söker
+ * när man står utanför och undrar vad det här är för något.
+ */
+export function Hjalp({ oppen = false }) {
   const { data, laddar } = useHamta(() => api.hamta('/api/hjalp'));
   const [spelar, sattSpelar] = useState(null);
   const [langder, sattLangder] = useState({});
@@ -31,9 +37,11 @@ export function Hjalp() {
     <>
       <div className="sidhuvud">
         <div>
-          <h1>Hjälp</h1>
+          <h1>{oppen ? 'Filmer om Backis' : 'Hjälp'}</h1>
           <div className="undertext">
-            Genomgångar av systemet, en per roll. Titta på den som gäller dig – det räcker.
+            {oppen
+              ? 'Genomgångar av systemet, en per roll. Du behöver inte logga in för att titta.'
+              : 'Genomgångar av systemet, en per roll. Titta på den som gäller dig – det räcker.'}
           </div>
         </div>
       </div>

@@ -1431,3 +1431,40 @@ table.data tr.sakerhetsrad { background: color-mix(in srgb, var(--fara) 5%, tran
   background: var(--bak-2); border-radius: 0 var(--radie) var(--radie) 0;
   font-size: 13.5px; line-height: 1.5; white-space: pre-wrap;
 }
+
+/* ---------- 29 Kontoval på inloggningssidan ---------- */
+
+/* Listan med klubbens konton. Visas bara på en känd enhet – se
+   server/enhet.mjs. Formen är avsiktligt densamma som provinloggningens:
+   en rad per konto, namnet stort och rollen under. Skillnaden är att ett
+   tryck här loggar in direkt, för valet *är* inloggningen. */
+.kontoval {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 10px; margin: 2px 0;
+  border: 1px solid var(--ram); border-radius: var(--radie); background: var(--bak-2);
+}
+.kontoval .rubrik {
+  font-size: 11px; font-weight: 600; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--text-svag);
+}
+.kontoval .sok { width: 100%; }
+/* Taket gör att femtio konton inte trycker ned knapparna ur bild. */
+.kontoval .val { display: flex; flex-direction: column; gap: 8px; max-height: 46vh; overflow-y: auto; }
+.kontoval .grupp { display: flex; flex-direction: column; gap: 4px; }
+.kontoval .gruppnamn {
+  font-size: 10.5px; font-weight: 600; letter-spacing: .05em;
+  text-transform: uppercase; color: var(--text-svagare); padding-left: 2px;
+}
+.kontoval .val button {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+  width: 100%; padding: 8px 10px; min-height: 44px; text-align: left;
+  justify-content: center; font-weight: 500;
+  white-space: normal; overflow-wrap: anywhere;
+}
+.kontoval .val button strong { font-size: 13.5px; }
+.kontoval .val button span { font-size: 11.5px; color: var(--text-svag); font-weight: 400; }
+.kontoval .hjalp { margin: 2px 0 0; text-align: left; }
+
+/* Raden med de små vägvalen under knappen: klubbkod, lösenord, filmerna. */
+.inloggval { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 10px; }
+.inloggval button { padding: 4px 6px; min-height: 0; }

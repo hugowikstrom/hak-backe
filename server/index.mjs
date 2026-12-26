@@ -2,7 +2,7 @@
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
-import { medlemAvKaka, publikMedlem, RANG, stadaSessioner } from './auth.mjs';
+import { inloggningskonton, medlemAvKaka, publikMedlem, RANG, stadaSessioner } from './auth.mjs';
 import { far, grupperFor, minstRoll, uppdragFor } from './behorighet.mjs';
 import { notiser } from './notiser.mjs';
 import { fel, HttpFel, lasKropp, matcha, svar } from './http.mjs';
@@ -11,6 +11,7 @@ import { ROT } from './db.mjs';
 import { aktivaModuler, allaRutter, MENYGRUPPER, modulPa, publikaModuler } from './moduler.mjs';
 import { foreningar, foreningAvVard, korSom, publikForening } from './foreningar.mjs';
 import { provinloggningar, provinloggSkal, sakerstallProvkonton } from './provinlogg.mjs';
+import { enhetskodPa, kandEnhet } from './enhet.mjs';
 import { sakerstallProjekt } from './api/projekt.mjs';
 import { sakerstallArbetsstallen } from './api/arbetsstalle.mjs';
 import { sakerstallGenvagar } from './api/kontroll.mjs';
@@ -165,6 +166,7 @@ async function hanteraApi({ req, res, url, stig, forening }) {
   // Vad plattformen består av för den här föreningen.
   if (stig === '/api/plattform' && req.method === 'GET') {
     const grundmedlem = medlemAvKaka(req.headers.cookie);
+    const kand = !!kandEnhet(req.headers.cookie);
     const medlem = grundmedlem
       ? { ...grundmedlem, uppdrag: uppdragFor(grundmedlem.id), grupper: grupperFor(grundmedlem.id) }
       : null;
@@ -175,6 +177,11 @@ async function hanteraApi({ req, res, url, stig, forening }) {
       arbetsytor: ARBETSYTOR,
       medlem: publikMedlem(grundmedlem),
       provinlogg: provinloggningar(),
+      // Kontolistan följer med bootstrapen, men bara till en känd enhet.
+      // För alla andra är det ett tomt fält och inget att gissa på: en
+      // kontolista är en matrikel, och den ligger inte öppet.
+      enhet: { kand, mojlig: enhetskodPa() },
+      konton: kand ? inloggningskonton() : [],
     });
   }
 

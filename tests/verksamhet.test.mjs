@@ -326,7 +326,7 @@ test('aktivitetsstödet räknar bara tillfällen som uppfyller villkoren', async
 
 // ---------- idélådan ----------
 
-test('idé skrivs in, läses och skickas till backlog av en människa', async () => {
+test('idé skrivs in, läses och exekveras av administratören', async () => {
   await loggaIn('medlem');
   const ide = await ok('POST', '/api/ideer', {
     rubrik: 'Varmvattenkran',
@@ -337,15 +337,26 @@ test('idé skrivs in, läses och skickas till backlog av en människa', async ()
   assert.equal(ide.skapad_av, 'Vanlig Medlem');
   assert.equal(ide.backlog_ref, null, 'inget hamnar i backlog automatiskt');
 
-  // En vanlig medlem får inte skicka vidare.
+  // En vanlig medlem får inte exekvera.
   const nekad = await anrop('POST', `/api/ideer/${ide.id}/backlog`, {});
   assert.equal(nekad.status, 403);
 
+  // Och inte heller kassören, hur mycket behörighet hen än har i övrigt.
+  // Att lägga något i Backlog är att beställa arbete, och beställningen
+  // hör till den som svarar för systemet.
   await loggaIn('kassor');
+  const styrelsen = await anrop('POST', `/api/ideer/${ide.id}/backlog`, { projekt: 'inbox' });
+  assert.equal(styrelsen.status, 403, 'bara administratören exekverar');
+
+  // Men kassören får fortfarande läsa, svara och avfärda.
+  const last = await ok('PUT', `/api/ideer/${ide.id}`, { status: 'granskad', anteckning: 'Bra idé, tittar på det.' });
+  assert.equal(last.status, 'granskad');
+
+  await loggaIn('chefen');
   const skickad = await ok('POST', `/api/ideer/${ide.id}/backlog`, { projekt: 'inbox' });
   assert.equal(skickad.status, 'skickad');
   assert.equal(skickad.backlog_ref, 'inbox-42');
-  assert.equal(skickad.skickad_av, 'Karin Kassör');
+  assert.equal(skickad.skickad_av, 'Alla Admin');
 
   const igen = await anrop('POST', `/api/ideer/${ide.id}/backlog`, {});
   assert.equal(igen.status, 409, 'samma idé skickas inte två gånger');

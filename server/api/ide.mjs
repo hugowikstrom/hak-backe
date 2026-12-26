@@ -5,7 +5,7 @@ import { createReadStream, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { alla, en, spara, uppdatera } from '../db.mjs';
-import { far } from '../behorighet.mjs';
+import { far, minstRoll } from '../behorighet.mjs';
 import { revidera } from '../bokforing.mjs';
 import { LJUDKATALOG as LJUD, sparaLjud, transkribera } from '../tal.mjs';
 import { ettAv, fel, kravTxt, rutt, svar, txt } from '../http.mjs';
@@ -101,13 +101,21 @@ export const rutter = [
   }),
 
   /**
-   * Skickar idén till Backlog. Görs av en människa som läst igenom den, och
-   * bara av någon i styrelsen eller en ansvarig – backlogen ska inte fyllas
-   * av oläst text.
+   * Exekverar idén: lägger den i Backlog, där den blir byggd.
+   *
+   * INGET HÄNDER AV SIG SJÄLVT. En idé som lämnas in blir liggande tills
+   * någon läser den och trycker på knappen – det finns ingen tråd, inget
+   * schema och ingen regel som plockar upp en idé på egen hand. Den som
+   * talar in "vi borde kunna sälja säsongskort i appen" ska inte riskera
+   * att det byggs i natt för att hen sa det högt.
+   *
+   * Och det är administratören som exekverar, inte var och en som råkar
+   * ha bemanningsbehörighet. Att lägga något i Backlog är att beställa
+   * arbete, och beställningen hör till den som svarar för systemet.
    */
   rutt('POST', '/api/ideer/:id/backlog', 'medlem', async ({ res, param, kropp, medlem }) => {
-    if (!far(medlem, 'bemanning') && !far(medlem, 'medlemsregister'))
-      throw fel(403, 'Bara styrelsen och ansvariga skickar vidare till Backlog');
+    if (!minstRoll(medlem, 'admin'))
+      throw fel(403, 'Bara administratören exekverar en idé');
     const i = hamtaIde(param.id);
     if (!i) throw fel(404, 'Idén finns inte');
     if (i.backlog_ref) throw fel(409, `Idén ligger redan i Backlog som ${i.backlog_ref}`);

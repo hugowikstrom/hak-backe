@@ -1,8 +1,12 @@
 // Inloggning och eget konto.
 import { en, kor, uppdatera } from '../db.mjs';
 import {
-  hasha, loggaIn, loggaUt, publikMedlem, rensaKaka, sattKaka, sessionAvKaka, stammer,
+  hasha, inloggningskonton, kontot, loggaIn, loggaUt, publikMedlem, rensaKaka, sattKaka,
+  sessionAvKaka, skapaSession, stammer,
 } from '../auth.mjs';
+import {
+  arKand, glomEnhet, godkannEnhet, rensaEnhetskaka, sattEnhetskaka,
+} from '../enhet.mjs';
 import { fel, kravTxt, rutt, svar, tak, txt } from '../http.mjs';
 
 export const rutter = [
@@ -20,6 +24,18 @@ export const rutter = [
    * ordföranden från hens eget konto genom att gissa fel tio gånger.
    */
   rutt('POST', '/api/logga-in', 'oppen', ({ req, res, kropp }) => {
+    // Utan lösenord: kontot valdes ur listan på en känd enhet, och valet
+    // är inloggningen. Listan visas bara för den enheten, så det är inte
+    // två kontroller av samma sak – det är samma kontroll på båda
+    // ställena, för att listan och inloggningen ska svara likadant.
+    if (!kropp.losenord) {
+      if (!arKand(req.headers.cookie))
+        throw fel(401, 'Den här enheten är inte känd. Skriv klubbkoden, eller logga in med lösenord.');
+      const m = kontot(kropp.anvandarnamn);
+      if (!m) throw fel(401, 'Kontot finns inte längre');
+      const vald = skapaSession(m);
+      return svar(res, 200, { medlem: publikMedlem(m) }, { 'set-cookie': sattKaka(vald.id) });
+    }
     const s = loggaIn(kropp.anvandarnamn, kropp.losenord);
     if (!s) {
       const vem = String(kropp.anvandarnamn || '').trim().toLowerCase().slice(0, 80);
@@ -68,5 +84,35 @@ export const rutter = [
     uppdatera('medlem', medlem.id, { losenordshash: hasha(nytt) });
     kor('DELETE FROM session WHERE medlem_id=?', medlem.id);
     svar(res, 200, { ok: true, utloggad: true });
+  }),
+
+  /**
+   * Gör enheten känd. Klubbkoden skrivs en gång per enhet.
+   *
+   * Takad hårdare än inloggningen: koden är densamma för alla och sitter
+   * på en lapp i stugan, så den som gissar har bara en sak att gissa på.
+   * Fem försök i halvtimmen räcker för den som skriver fel, och räcker
+   * inte alls för den som provar sig fram.
+   */
+  rutt('POST', '/api/enhet', 'oppen', ({ req, res, kropp }) => {
+    const id = godkannEnhet(kropp.kod, {
+      namn: txt(kropp.namn, 60),
+      agent: req.headers['user-agent'],
+    });
+    if (!id) {
+      try {
+        tak(`enhet:${req.socket.remoteAddress}`, 4, 1800000);
+      } catch {
+        throw fel(429, 'För många försök med klubbkoden. Vänta en halvtimme.');
+      }
+      throw fel(401, 'Fel klubbkod');
+    }
+    svar(res, 200, { kand: true, konton: inloggningskonton() }, { 'set-cookie': sattEnhetskaka(id) });
+  }),
+
+  /** Enheten glömmer. Används på en lånad dator, och av den som städar. */
+  rutt('DELETE', '/api/enhet', 'oppen', ({ req, res }) => {
+    glomEnhet(req.headers.cookie);
+    svar(res, 200, { kand: false }, { 'set-cookie': rensaEnhetskaka() });
   }),
 ];

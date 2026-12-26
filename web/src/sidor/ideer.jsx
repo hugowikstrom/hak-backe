@@ -1,12 +1,21 @@
-// Idélådan: skriv eller prata in en idé. En människa läser och skickar
-// den vidare till Backlog – ingenting går dit av sig själv.
+// Idélådan: skriv eller prata in en idé.
+//
+// INGENTING HÄNDER AV SIG SJÄLVT. En inlämnad idé blir liggande tills en
+// människa har läst den, och det är administratören som *exekverar* den,
+// alltså lägger den i Backlog där den blir byggd. Den som talar in "vi
+// borde kunna sälja säsongskort i appen" ska inte riskera att det byggs i
+// natt för att hen sa det högt.
+//
+// Granskning och exekvering är därför två olika saker, och två olika
+// behörigheter: styrelsen och de ansvariga läser, svarar och avfärdar;
+// bara administratören trycker på Exekvera.
 import { useEffect, useRef, useState } from 'react';
 import { useInspelning } from '../../delad/inspelning.js';
 import { api } from '../api.js';
 import { useJag } from '../app.jsx';
 import { Bricka, Kort, Lada, Nyckeltal, Text, Tomt, useHamta, useNotis, Val, Vanta } from '../delar/bitar.jsx';
 import { Tabell } from '../delar/tabell.jsx';
-import { far, tidpunkt } from '../nytta.js';
+import { far, minstRoll, tidpunkt } from '../nytta.js';
 
 const KATEGORINAMN = {
   backen: 'Backen', fiket: 'Fiket', uthyrning: 'Uthyrningen',
@@ -15,7 +24,7 @@ const KATEGORINAMN = {
 const STATUS = {
   ny: { namn: 'Ny', farg: 'varning' },
   granskad: { namn: 'Läst', farg: 'info' },
-  skickad: { namn: 'I Backlog', farg: 'ok' },
+  skickad: { namn: 'Exekverad', farg: 'ok' },
   avfard: { namn: 'Avfärdad', farg: '' },
 };
 
@@ -24,7 +33,8 @@ export function Ideer() {
   const notis = useNotis();
   const lista = useHamta(() => api.hamta('/api/ideer'));
   const [valt, sattValt] = useState(null);
-  const far_skicka = far(jag, 'bemanning') || far(jag, 'medlemsregister');
+  const far_granska = far(jag, 'bemanning') || far(jag, 'medlemsregister');
+  const far_exekvera = minstRoll(jag, 'admin');
 
   if (lista.laddar && !lista.data) return <Vanta />;
   const ideer = lista.data.ideer;
@@ -53,7 +63,7 @@ export function Ideer() {
           <div className="rad gap-16 hopp">
             <Nyckeltal etikett="Nya" varde={ideer.filter((i) => i.status === 'ny').length} farg="varning" />
             <Nyckeltal etikett="Lästa" varde={ideer.filter((i) => i.status === 'granskad').length} />
-            <Nyckeltal etikett="I Backlog" varde={ideer.filter((i) => i.status === 'skickad').length} farg="ok" />
+            <Nyckeltal etikett="Exekverade" varde={ideer.filter((i) => i.status === 'skickad').length} farg="ok" />
           </div>
           <p className="liten svag" style={{ marginTop: 10, marginBottom: 0 }}>
             Inspelningen sparas som ljudfil och skrivs av ordagrant av husets egen tal-till-text. Både ljudet och
@@ -91,7 +101,8 @@ export function Ideer() {
       {valt && (
         <IdeLada
           ide={valt}
-          farSkicka={far_skicka}
+          farGranska={far_granska}
+          farExekvera={far_exekvera}
           stang={() => sattValt(null)}
           uppdaterat={() => { lista.uppdatera(); sattValt(null); }}
         />
@@ -177,7 +188,7 @@ function NyIde({ kategorier, klar }) {
   );
 }
 
-function IdeLada({ ide, farSkicka, stang, uppdaterat }) {
+function IdeLada({ ide, farGranska, farExekvera, stang, uppdaterat }) {
   const notis = useNotis();
   const projekt = useHamta(() => api.hamta('/api/ideer/backlog/projekt'));
   const [f, sattF] = useState({
@@ -204,25 +215,25 @@ function IdeLada({ ide, farSkicka, stang, uppdaterat }) {
       stang={stang}
       fot={
         <>
-          {ide.status !== 'skickad' && farSkicka && (
+          {ide.status !== 'skickad' && farGranska && (
             <button className="fara" onClick={() => spara({ status: 'avfard' })}>Avfärda</button>
           )}
           <span className="vaxa" />
           <button onClick={() => spara({ status: 'granskad' })}>Spara</button>
-          {ide.status !== 'skickad' && farSkicka && (
+          {ide.status !== 'skickad' && farExekvera && (
             <button
               className="primar"
               onClick={async () => {
                 try {
                   const r = await api.skapa(`/api/ideer/${ide.id}/backlog`, { rubrik: f.rubrik, beskrivning: f.text, projekt: f.projekt });
-                  notis(`Skickad till Backlog som ${r.backlog_ref}.`);
+                  notis(`Exekverad: ligger i Backlog som ${r.backlog_ref}.`);
                   uppdaterat();
                 } catch (e) {
                   notis(e.message, 'fel');
                 }
               }}
             >
-              Skicka till Backlog
+              Exekvera
             </button>
           )}
         </>
@@ -268,7 +279,7 @@ function IdeLada({ ide, farSkicka, stang, uppdaterat }) {
         Syns för inlämnaren. Lämnades idén på projektsidan syns svaret där för inloggade
         medlemmar — skriv det som ett svar och inte som en intern anteckning.
       </p>
-      {farSkicka && ide.status !== 'skickad' && (
+      {farExekvera && ide.status !== 'skickad' && (
         <Val
           etikett="Backlogprojekt"
           varde={f.projekt}
