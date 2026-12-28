@@ -89,6 +89,9 @@ export const rutter = [
       epost: txt(kropp.epost, 160),
       telefon: txt(kropp.telefon, 40),
       losenordshash: hasha(txt(kropp.losenord) || 'hak'),
+      // Lösenordet är satt av någon annan, hur det än kom till. Det
+      // byts vid första inloggningen – se byt_losen i schema.sql.
+      byt_losen: 1,
       roll: ettAv(kropp.roll, ROLLER, 'Roll') || 'medlem',
       kvot_timmar: num(kropp.kvot_timmar),
       kompetens: JSON.stringify(kravKompetens(medlem, kropp.kompetens) ?? []),
@@ -148,6 +151,10 @@ export const rutter = [
         : JSON.stringify(kravKompetens(medlem, kropp.kompetens || [])),
       anteckning: kropp.anteckning === undefined ? undefined : txt(kropp.anteckning),
       losenordshash: kropp.losenord ? hasha(String(kropp.losenord)) : undefined,
+      // Ett lösenord någon annan satt gäller till första inloggningen.
+      // Gäller också hjälpen "jag har glömt mitt": den som får ett nytt
+      // av backansvarig ska välja sitt eget direkt efteråt.
+      byt_losen: kropp.losenord ? 1 : undefined,
     });
     if (kropp.losenord) kor('DELETE FROM session WHERE medlem_id=?', m.id);
     svar(res, 200, publikMedlem(en('SELECT * FROM medlem WHERE id=?', m.id)));

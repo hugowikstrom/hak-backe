@@ -1517,3 +1517,17 @@ table.data tr.sakerhetsrad { background: color-mix(in srgb, var(--fara) 5%, tran
 }
 .valdtyp strong { font-size: 15px; }
 .valdtyp .under { font-size: 11.5px; color: var(--text-svag); }
+
+/* ---------- 31 Svarsrutan i idélådan ---------- */
+
+/* Frågan till den som lämnade idén: blev det som du menade? Står överst
+   i lådan och är markerad, för det är det enda som väntar på ett svar –
+   resten av lådan är bakgrund till frågan. */
+.svarsruta {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 12px; border-radius: var(--radie);
+  border: 1px solid var(--varning-mjuk); background: var(--varning-mjuk);
+}
+.svarsruta h4 { margin: 0; }
+.svarsruta .liten { margin: 0; }
+.svarsruta .rad { gap: 8px; }

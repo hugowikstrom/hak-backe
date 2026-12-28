@@ -136,6 +136,25 @@ export function App() {
 
   if (medlem === undefined) return <Vanta>Startar …</Vanta>;
   if (!medlem) return <Inlogg klar={sattMedlem} kontrollvy={kontrollvy} />;
+  /**
+   * Kontot har ett lösenord någon annan satt.
+   *
+   * Bytet görs i webbappen, där rutan finns – appen i backen ska inte
+   * vara stället man väljer lösenord med vantar på. Servern vägrar ändå
+   * varje skrivning tills det är gjort, så en rond här hade inte gått
+   * att kvittera: bättre att säga det rakt ut än att låta den falla.
+   */
+  if (medlem.byt_losen)
+    return (
+      <Vanta>
+        <strong>Byt lösenord först</strong>
+        <p className="liten">
+          Kontot har ett lösenord du inte satt själv. Öppna Backis i
+          webbläsaren och välj ett eget, så fungerar appen igen.
+        </p>
+        <a className="primar stor" href="/">Öppna Backis</a>
+      </Vanta>
+    );
 
   // Kontrollvyn: en egen navigation över samma data, för klubbar som är
   // vana vid att allt hänger på ett arbetsställe. Värdnamnet väljer den,

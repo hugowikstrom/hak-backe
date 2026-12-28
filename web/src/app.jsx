@@ -7,6 +7,7 @@ import { byggTrad, Menytrad, Palett, usePalettgenvag, useOppnaGrenar, useSmalSka
 import { Talruta, useTalgenvag } from './delar/tala.jsx';
 import { minstRoll, ROLLNAMN } from './nytta.js';
 import { Inlogg } from './sidor/inlogg.jsx';
+import { BytLosen } from './sidor/bytlosen.jsx';
 import { Start } from './sidor/start.jsx';
 import { Oversikt } from './sidor/oversikt.jsx';
 import { Snolaggning } from './sidor/snolaggning.jsx';
@@ -276,6 +277,16 @@ export function App() {
         }}
       />
     );
+
+  /**
+   * Kontot har ett lösenord någon annan satt. Byt det först.
+   *
+   * Står före allt annat och efter inloggningen: man ska se att man kommit
+   * in, och ingenting annat. Servern vägrar ändå varje skrivning tills
+   * bytet är gjort – se server/index.mjs.
+   */
+  if (medlem.byt_losen)
+    return <BytLosen medlem={medlem} forening={plattform?.forening} />;
 
   // Bara sidor som hör till en påslagen modul finns att gå till.
   const sidorFranModuler = (plattform?.moduler || []).flatMap((m) => m.sidor);

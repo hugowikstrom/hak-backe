@@ -52,6 +52,9 @@ export const UPPDRAG = {
   backansvarig: 'Backansvarig',
   anlaggningsansvarig: 'Anläggningsansvarig',
   jouransvarig: 'Jouransvarig',
+  // Den som bygger Backis. Inte ett förtroendeuppdrag i stadgarnas mening,
+  // men ett uppdrag i föreningen med en egen behörighet – se `utveckling`.
+  utvecklare: 'Utvecklare',
 };
 
 /** Styrelsen i lagens mening – de som svarar för föreningen. */
@@ -97,6 +100,14 @@ export const BEHORIGHETER = {
     roller: ['anlaggningsansvarig', 'admin'],
     uppdrag: ['anlaggningsansvarig', 'ordforande'],
   },
+  // Idélådan: läsa, ändra, svara – och exekvera, alltså beställa arbetet.
+  //
+  // Att bygga Backis är inte en roll i backen. Den som skriver koden kan
+  // vara vanlig medlem i klubben, och ska ändå kunna ta hand om en idé
+  // hela vägen utan att först göras till administratör för allt annat.
+  // Därför ett eget uppdrag och en egen behörighet i stället för en
+  // rollhöjning: utvecklaren kommer åt idéerna, ingenting mer.
+  utveckling: { roller: ['admin'], uppdrag: ['utvecklare'] },
   traning: { roller: ['tranare', 'anlaggningsansvarig', 'admin'], uppdrag: ['tranare', 'sektionsansvarig', 'ordforande'] },
   // Läger, tävlingar och aktiviteter. Vidare krets än `traning`: en resa
   // till Kläppen arrangeras ofta av en förälder utan tränaruppdrag, och

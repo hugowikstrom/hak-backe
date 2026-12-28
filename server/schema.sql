@@ -12,6 +12,9 @@ CREATE TABLE IF NOT EXISTS medlem (
   losenordshash  TEXT NOT NULL,
   roll           TEXT NOT NULL DEFAULT 'medlem',   -- medlem | backansvarig | anlaggningsansvarig | admin
   aktiv          INTEGER NOT NULL DEFAULT 1,
+  -- Tvingat lösenordsbyte vid nästa inloggning. Sätts när ett konto fått
+  -- ett lösenord någon annan känner till; nollas när medlemmen bytt själv.
+  byt_losen      INTEGER NOT NULL DEFAULT 0,
   kvot_timmar    REAL,                             -- åsidosätter säsongens kvot
   kompetens      TEXT NOT NULL DEFAULT '[]',       -- JSON-lista med positionsnycklar
   anteckning     TEXT,
@@ -586,7 +589,9 @@ CREATE TABLE IF NOT EXISTS ide (
   transkript      TEXT,                          -- ordagrant från tal-till-text
   ljudfil         TEXT,                          -- filnamn under data/ljud
   sekunder        REAL,
-  status          TEXT NOT NULL DEFAULT 'ny',    -- ny | granskad | skickad | avfard
+  -- ny → granskad → skickad (arbetet beställt) → levererad (rapport finns)
+  -- → godkand | gor_om. En idé som ska göras om går tillbaka till skickad.
+  status          TEXT NOT NULL DEFAULT 'ny',
   kategori        TEXT,                          -- backen | fiket | traning | ekonomi | ovrigt
   skapad_av_id    INTEGER REFERENCES medlem(id) ON DELETE SET NULL,
   skapad_av       TEXT,
@@ -595,7 +600,22 @@ CREATE TABLE IF NOT EXISTS ide (
   backlog_projekt TEXT,
   backlog_ref     TEXT,
   skickad_tid     TEXT,
-  skickad_av      TEXT
+  skickad_av      TEXT,
+  -- Vem som bygger: claude | codex | manuell. Står på idén och inte bara i
+  -- Backlog, för att rapporten ska kunna hitta tillbaka hit.
+  utforare        TEXT,
+  -- Rapporten: vad som faktiskt gjordes. Skrivs av den som byggt, och är
+  -- frågan till inlämnaren – blev det det du menade?
+  rapport         TEXT,
+  rapport_tid     TEXT,
+  rapport_av      TEXT,
+  -- Inlämnarens svar. Tomt vid godkänt, motiveringen vid gör om.
+  svar            TEXT,
+  svar_tid        TEXT,
+  svar_av         TEXT,
+  -- Hur många gånger idén gjorts om. En idé som gått tre varv är en idé
+  -- som inte var förstådd, och det ska synas.
+  rundor          INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_ide_status ON ide(status, skapad);
 

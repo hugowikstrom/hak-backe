@@ -120,6 +120,18 @@ function migrera(db) {
   // rör inte befintliga tabeller, så de måste läggas till här.
   for (const [tabell, kolumn, typ] of [
     ['checklistsvar', 'bild', 'TEXT'],
+    // Tvingat lösenordsbyte. Se medlem i schema.sql.
+    ['medlem', 'byt_losen', 'INTEGER NOT NULL DEFAULT 0'],
+    // Idéns väg efter att arbetet beställts: vem som byggde, vad som
+    // gjordes, och vad inlämnaren tyckte. Se ide i schema.sql.
+    ['ide', 'utforare', 'TEXT'],
+    ['ide', 'rapport', 'TEXT'],
+    ['ide', 'rapport_tid', 'TEXT'],
+    ['ide', 'rapport_av', 'TEXT'],
+    ['ide', 'svar', 'TEXT'],
+    ['ide', 'svar_tid', 'TEXT'],
+    ['ide', 'svar_av', 'TEXT'],
+    ['ide', 'rundor', 'INTEGER NOT NULL DEFAULT 0'],
     // Återkallelsen är skild från slutdatumet: ett planerat slut gäller
     // dagen ut, en återkallelse gäller på en gång. Se behorighetsgrupp.
     ['grupptillhorighet', 'aterkallad', 'TEXT'],

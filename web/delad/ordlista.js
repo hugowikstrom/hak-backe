@@ -232,6 +232,7 @@ export const UPPDRAGSNAMN = {
   backansvarig: 'Backansvarig',
   anlaggningsansvarig: 'Anläggningsansvarig',
   jouransvarig: 'Jouransvarig',
+  utvecklare: 'Utvecklare',
 };
 export const MEDLEMSKATEGORI = {
   aktiv: 'Aktiv', stod: 'Stödmedlem', familj: 'Familj', heders: 'Hedersmedlem',

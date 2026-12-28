@@ -122,6 +122,9 @@ export const publikMedlem = (m) => {
     telefon: m.telefon,
     roll: m.roll,
     aktiv: !!m.aktiv,
+    // Kontot har ett lösenord någon annan satt. Klienten visar bytesrutan
+    // och servern vägrar allt annat än bytet – se server/index.mjs.
+    byt_losen: !!m.byt_losen,
     kvot_timmar: m.kvot_timmar,
     kompetens: JSON.parse(m.kompetens || '[]'),
     anteckning: m.anteckning,

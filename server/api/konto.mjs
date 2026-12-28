@@ -80,8 +80,16 @@ export const rutter = [
     if (!stammer(kravTxt(kropp.gammalt, 'Nuvarande lösenord'), medlem.losenordshash))
       throw fel(400, 'Nuvarande lösenord stämmer inte');
     const nytt = kravTxt(kropp.nytt, 'Nytt lösenord');
-    if (nytt.length < 3) throw fel(400, 'Lösenordet är för kort');
-    uppdatera('medlem', medlem.id, { losenordshash: hasha(nytt) });
+    // Åtta tecken. Var tre, vilket inte var ett krav utan en formalitet –
+    // och klubbens gemensamma lösenord står i ett publikt repo, så den
+    // som byter gör det för att få något som är sitt eget.
+    if (nytt.length < 8) throw fel(400, 'Lösenordet måste vara minst åtta tecken');
+    // Ett byte som inte byter något är inget byte. Gäller särskilt det
+    // tvingade bytet: hela poängen är att komma bort från det lösenord
+    // någon annan satt.
+    if (stammer(nytt, medlem.losenordshash))
+      throw fel(400, 'Det nya lösenordet är detsamma som det gamla');
+    uppdatera('medlem', medlem.id, { losenordshash: hasha(nytt), byt_losen: 0 });
     kor('DELETE FROM session WHERE medlem_id=?', medlem.id);
     svar(res, 200, { ok: true, utloggad: true });
   }),

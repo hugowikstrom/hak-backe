@@ -234,6 +234,23 @@ async function hanteraApi({ req, res, url, stig, forening }) {
       throw fel(403, `Kräver rollen ${r.roll}`);
     }
   }
+  /**
+   * Ett konto som ska byta lösenord gör ingenting annat först.
+   *
+   * Spärren sitter här och inte bara i klienten, för att den ska betyda
+   * något. Ett lösenord som någon annan satt är inte medlemmens – det
+   * står i ett driftdokument, det sas högt i en telefon, eller det är
+   * klubbens gemensamma. Tills det är bytt är kontot lånat, och ett
+   * lånat konto ska inte kunna beställa arbete eller ändra i backen.
+   *
+   * Läsning släpps igenom med flit: den som loggar in ska se vad hen
+   * kommit till medan bytesrutan ligger över. Bytet självt och
+   * utloggningen måste så klart gå.
+   */
+  if (medlem?.byt_losen && req.method !== 'GET'
+    && !(stig === '/api/jag/losenord' || stig === '/api/logga-ut'))
+    throw fel(403, 'Byt lösenord först – kontot har ett lösenord du inte satt själv');
+
   // Enkelt CSRF-skydd: skrivningar måste komma från klienten.
   if (req.method !== 'GET' && req.headers['x-hak'] !== '1')
     throw fel(403, 'Saknar klientheader');
