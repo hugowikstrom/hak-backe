@@ -615,7 +615,10 @@ CREATE TABLE IF NOT EXISTS ide (
   svar_av         TEXT,
   -- Hur många gånger idén gjorts om. En idé som gått tre varv är en idé
   -- som inte var förstådd, och det ska synas.
-  rundor          INTEGER NOT NULL DEFAULT 0
+  rundor          INTEGER NOT NULL DEFAULT 0,
+  -- Var i appen den lämnades. "Det funkar inte" är obrukbart;
+  -- "det funkar inte på Bemanning" går att göra något åt.
+  sida            TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_ide_status ON ide(status, skapad);
 

@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { alla, en, spara, uppdatera } from '../db.mjs';
 import { far } from '../behorighet.mjs';
 import { revidera } from '../bokforing.mjs';
-import { LJUDKATALOG as LJUD, sparaLjud, transkribera } from '../tal.mjs';
+import { hamtaAvskrift, LJUDKATALOG as LJUD, minnsAvskrift, sparaLjud, transkribera } from '../tal.mjs';
 import { ettAv, fel, kravTxt, rutt, svar, txt } from '../http.mjs';
 import { nu } from '../tid.mjs';
 
@@ -43,11 +43,39 @@ export const rutter = [
     })
   ),
 
+  /**
+   * Avskrift i förväg: du ska få se vad mikrofonen hörde.
+   *
+   * Förut gick vägen rakt igenom — man talade in, tryckte Lämna in, och
+   * fick se avskriften först efteråt när idén var inlämnad. Hörde
+   * tal-till-texten fel stod felet kvar i lådan som ens egna ord, och
+   * det enda man kunde göra var att lämna in en ny idé som rättade den
+   * förra. Nu stannar ljudet här först: du läser, rättar i din egen
+   * text, och skickar sedan.
+   *
+   * Ljudfilen sparas direkt, för den är det som gäller om avskriften
+   * blev dålig. Själva avskriften stannar på servern — se
+   * minnsAvskrift() i server/tal.mjs för varför.
+   */
+  rutt('POST', '/api/ideer/avskrift', 'medlem', async ({ res, kropp }) => {
+    const { namn, bytes } = await sparaLjud(kropp.ljud);
+    const r = await transkribera(bytes, namn);
+    minnsAvskrift(namn, r.text);
+    svar(res, 200, { ljudfil: namn, text: r.text, fel: r.fel, sekunder: kropp.sekunder || null });
+  }),
+
   rutt('POST', '/api/ideer', 'medlem', async ({ res, kropp, medlem }) => {
     let ljudfil = null;
     let transkript = null;
     let sttfel = null;
-    if (kropp.ljud) {
+    // Kom ljudet via avskriftsrutten är det redan skrivet av. Att göra om
+    // det hade betytt en andra tur till tal-till-texten för samma ljud,
+    // och ett transkript som kan skilja sig från det inlämnaren just läste.
+    const redan = kropp.ljudfil ? hamtaAvskrift(kropp.ljudfil) : null;
+    if (redan) {
+      ljudfil = redan.ljudfil;
+      transkript = redan.text;
+    } else if (kropp.ljud) {
       const { namn, bytes } = await sparaLjud(kropp.ljud);
       ljudfil = namn;
       const r = await transkribera(bytes, namn);
@@ -65,6 +93,9 @@ export const rutter = [
       kategori: ettAv(kropp.kategori, KATEGORIER, 'Kategori') || 'ovrigt',
       // Idéer från projektsidan hör till den del de lämnades vid.
       projektdel_id: kropp.projektdel_id ? Number(kropp.projektdel_id) : null,
+      // Var i appen den lämnades. "Det funkar inte" är obrukbart; "det
+      // funkar inte på Bemanning" går att göra något åt.
+      sida: txt(kropp.sida, 60),
       skapad_av_id: medlem.id,
       skapad_av: medlem.namn,
     });

@@ -132,6 +132,9 @@ function migrera(db) {
     ['ide', 'svar_tid', 'TEXT'],
     ['ide', 'svar_av', 'TEXT'],
     ['ide', 'rundor', 'INTEGER NOT NULL DEFAULT 0'],
+    // Var i appen idén lämnades. "Det funkar inte" är obrukbart;
+    // "det funkar inte på Bemanning" går att göra något åt.
+    ['ide', 'sida', 'TEXT'],
     // Återkallelsen är skild från slutdatumet: ett planerat slut gäller
     // dagen ut, en återkallelse gäller på en gång. Se behorighetsgrupp.
     ['grupptillhorighet', 'aterkallad', 'TEXT'],

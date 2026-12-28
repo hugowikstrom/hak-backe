@@ -59,6 +59,47 @@ export async function transkribera(bytes, filnamn = 'ide.webm') {
   }
 }
 
+/**
+ * Avskrifter som gjorts i förväg, så att den som talat får se texten
+ * innan hen skickar in något.
+ *
+ * VARFÖR DEN LIGGER PÅ SERVERN. Transkriptet är inlämnarens ordagranna
+ * ord, och det är hela poängen med att behålla det: "den här texten
+ * ändras aldrig". Hade klienten skickat tillbaka det den fick, hade det
+ * varit klientens text och inte mikrofonens — och då är löftet värdelöst.
+ * Därför minns servern vad den hörde, och klienten skickar bara
+ * filnamnet.
+ *
+ * Minnet är kort. En avskrift som ingen gjort något av på en halvtimme
+ * är övergiven, och då räcker det att ljudfilen ligger kvar.
+ */
+const avskrifter = new Map();
+const AVSKRIFTSTID = 1800000;
+
+const stadaAvskrifter = () => {
+  const nu = Date.now();
+  for (const [namn, a] of avskrifter)
+    if (nu - a.tid > AVSKRIFTSTID) avskrifter.delete(namn);
+};
+
+export function minnsAvskrift(filnamn, text) {
+  stadaAvskrifter();
+  avskrifter.set(filnamn, { text: text || null, tid: Date.now() });
+}
+
+/**
+ * Avskriften som hör till filnamnet, om servern gjort den själv nyss.
+ *
+ * Ett okänt filnamn ger null, och det är också spärren: klienten kan
+ * aldrig peka ut en godtycklig fil på disken, bara en som den här
+ * servern nyss skrivit och minns.
+ */
+export function hamtaAvskrift(filnamn) {
+  stadaAvskrifter();
+  const a = avskrifter.get(String(filnamn || ''));
+  return a ? { ljudfil: filnamn, text: a.text } : null;
+}
+
 /** Filändelsen som hör till en ljudtyp. Whisper bryr sig, disken också. */
 const andelsen = (typ) =>
   typ.includes('ogg') ? 'ogg' : typ.includes('mp4') ? 'mp4'

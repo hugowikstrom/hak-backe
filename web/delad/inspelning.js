@@ -18,6 +18,11 @@ export function useInspelning() {
   const inspelare = useRef(null);
   const bitar = useRef([]);
   const klocka = useRef(null);
+  // Den som väntar på att stoppa() ska bli klar. MediaRecorder avslutar
+  // via onstop och FileReader via onload, så ljudet finns inte förrän
+  // två händelser har passerat — och den som vill skicka iväg det
+  // direkt efter stoppet måste kunna invänta dem.
+  const vantande = useRef(null);
 
   // Mikrofonen måste släppas även om sidan byts mitt i en inspelning.
   useEffect(
@@ -39,7 +44,11 @@ export function useInspelning() {
         const inspelat = new Blob(bitar.current, { type: spelare.mimeType || 'audio/webm' });
         sattBlob(inspelat);
         const lasare = new FileReader();
-        lasare.onload = () => sattLjud(lasare.result);
+        lasare.onload = () => {
+          sattLjud(lasare.result);
+          vantande.current?.(lasare.result);
+          vantande.current = null;
+        };
         lasare.readAsDataURL(inspelat);
         for (const spar of strom.getTracks()) spar.stop();
       };
@@ -53,11 +62,24 @@ export function useInspelning() {
     }
   };
 
-  const stoppa = () => {
-    inspelare.current?.stop();
-    clearInterval(klocka.current);
-    sattSpelar(false);
-  };
+  /**
+   * Stoppar, och ger ljudet som data-URL när det är färdigt.
+   *
+   * Returvärdet är frivilligt: den som bara vill stoppa struntar i det
+   * och läser `ljud` ur tillståndet som förut.
+   */
+  const stoppa = () =>
+    new Promise((klar) => {
+      const spelare = inspelare.current;
+      clearInterval(klocka.current);
+      sattSpelar(false);
+      if (spelare?.state !== 'recording') {
+        klar(null);
+        return;
+      }
+      vantande.current = klar;
+      spelare.stop();
+    });
 
   const nollstall = () => {
     sattLjud(null);

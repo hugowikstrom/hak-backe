@@ -5,6 +5,7 @@ import { PRODUKT } from '../delad/produkt.js';
 import { Marke, Notiser, Vanta } from './delar/bitar.jsx';
 import { byggTrad, Menytrad, Palett, usePalettgenvag, useOppnaGrenar, useSmalSkarm } from './delar/navigering.jsx';
 import { Talruta, useTalgenvag } from './delar/tala.jsx';
+import { Tyckruta, useTyckgenvag } from './delar/tycktill.jsx';
 import { minstRoll, ROLLNAMN } from './nytta.js';
 import { Inlogg } from './sidor/inlogg.jsx';
 import { BytLosen } from './sidor/bytlosen.jsx';
@@ -144,6 +145,7 @@ export function App() {
   const [luckaOppen, sattLuckaOppen] = useState(false);
   const [palettOppen, sattPalettOppen] = useState(false);
   const [talOppet, sattTalOppet] = useState(false);
+  const [tyckOppet, sattTyckOppet] = useState(false);
   // Nyckeln är bara ett utrymme i localStorage, så den rådata-ytan duger –
   // och hooken måste stå här uppe, före de tidiga returerna.
   const [grenarOppna, vaxlaGren] = useOppnaGrenar(yta || 'standard');
@@ -209,6 +211,7 @@ export function App() {
 
   usePalettgenvag(useCallback(() => sattPalettOppen(true), []));
   useTalgenvag(useCallback(() => sattTalOppet(true), []));
+  useTyckgenvag(useCallback(() => sattTyckOppet(true), []));
 
   if (medlem === undefined) return <Vanta />;
 
@@ -420,6 +423,17 @@ export function App() {
                     <span className="mikrofon" aria-hidden="true" />
                   </button>
                 )}
+                {/* Tyck till-knappen står bredvid talknappen och går till
+                    idélådan, inte journalen. En idé kommer när man håller
+                    på med något — se web/src/delar/tycktill.jsx. */}
+                <button
+                  className="tom liten tyckknapp"
+                  onClick={() => sattTyckOppet(true)}
+                  title={`Tyck till om ${aktiv.text} (Ctrl+,)`}
+                  aria-label="Tyck till"
+                >
+                  <span aria-hidden="true">💬</span>
+                </button>
                 {ytor.length > 1 && (
                   <select
                     className="ytval"
@@ -491,6 +505,7 @@ export function App() {
             <Palett poster={palettposter} stang={() => sattPalettOppen(false)} ga={ga} />
           )}
           {talOppet && harDrift && <Talruta stang={() => sattTalOppet(false)} />}
+          {tyckOppet && <Tyckruta sida={aktiv.text} stang={() => sattTyckOppet(false)} />}
         </Notiser>
       </Ruta.Provider>
       </Sidor.Provider>

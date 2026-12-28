@@ -131,8 +131,29 @@ function NyIde({ kategorier, klar }) {
   const [kategori, sattKategori] = useState('ovrigt');
   const [skickar, sattSkickar] = useState(false);
   const { spelar, ljud, sekunder, fel: mikrofel, starta: startaInspelning, stoppa, nollstall } = useInspelning();
+  // Avskriften görs direkt när man slutar prata, inte först vid inlämning.
+  // Tal-till-text hör fel ibland, och transkriptet behålls som inlämnarens
+  // ordagranna ord — hörde den fel stod felet kvar som något man sagt.
+  const [avskrift, sattAvskrift] = useState(null);
+  const [skriverAv, sattSkriverAv] = useState(false);
 
   useEffect(() => mikrofel && notis(mikrofel, 'fel'), [mikrofel]);
+
+  const stoppaOchSkriva = async () => {
+    const inspelat = await stoppa();
+    if (!inspelat) return;
+    sattSkriverAv(true);
+    try {
+      const r = await api.skapa('/api/ideer/avskrift', { ljud: inspelat, sekunder });
+      sattAvskrift(r);
+      if (r.text) sattText((t) => (t ? `${t}\n${r.text}` : r.text));
+      else notis(r.fel ? `Kunde inte skriva av: ${r.fel}` : 'Inget hördes.', 'varning');
+    } catch (e) {
+      notis(e.message, 'fel');
+    } finally {
+      sattSkriverAv(false);
+    }
+  };
 
   const skicka = async () => {
     sattSkickar(true);
@@ -141,11 +162,15 @@ function NyIde({ kategorier, klar }) {
         rubrik: rubrik || null,
         text: text || null,
         kategori,
-        ljud,
-        sekunder: ljud ? sekunder : null,
+        // Är ljudet redan avskrivet räcker filnamnet: servern minns vad
+        // den hörde, och slipper fråga tal-till-texten en andra gång om
+        // samma inspelning. Se minnsAvskrift() i server/tal.mjs.
+        ...(avskrift ? { ljudfil: avskrift.ljudfil } : { ljud }),
+        sekunder: avskrift || ljud ? sekunder : null,
       });
       sattText('');
       sattRubrik('');
+      sattAvskrift(null);
       nollstall();
       if (i.stt_fel) notis(`Ljudet sparades, men kunde inte skrivas av: ${i.stt_fel}`, 'fel');
       klar(i);
@@ -174,22 +199,33 @@ function NyIde({ kategorier, klar }) {
           rows={4}
           value={text}
           onChange={(e) => sattText(e.target.value)}
-          placeholder="Skriv här, eller spela in och låt tal-till-text skriva av."
+          placeholder="Skriv här, eller spela in och se vad som hördes."
         />
       </label>
+      {avskrift?.text && (
+        <p className="liten svagare" style={{ marginTop: -4 }}>
+          Så här hördes det. Rätta fritt – inspelningen följer med ändå, och
+          det ordagranna sparas orört.
+        </p>
+      )}
 
       <div className="rad hopp">
         {spelar ? (
-          <button className="fara" onClick={stoppa}>
+          <button className="fara" onClick={stoppaOchSkriva}>
             ⏹ Stoppa ({sekunder} s)
           </button>
         ) : (
-          <button onClick={startaInspelning}>🎤 Spela in</button>
+          <button onClick={startaInspelning} disabled={skriverAv}>
+            {avskrift ? '🎤 Spela in mer' : '🎤 Spela in'}
+          </button>
         )}
+        {skriverAv && <span className="liten svag">Skriver av …</span>}
         {ljud && !spelar && (
           <>
             <audio controls src={ljud} style={{ height: 32 }} />
-            <button className="tom" onClick={nollstall}>Ta bort inspelningen</button>
+            <button className="tom" onClick={() => { nollstall(); sattAvskrift(null); }}>
+              Ta bort inspelningen
+            </button>
           </>
         )}
         <span className="vaxa" />
@@ -314,6 +350,7 @@ function IdeLada({ ide, farGranska, farExekvera, stang, uppdaterat }) {
         <Bricka farg={STATUS[ide.status]?.farg}>{STATUS[ide.status]?.namn}</Bricka>
         <Bricka>{KATEGORINAMN[ide.kategori] || ide.kategori}</Bricka>
         <span className="liten svag">Inlämnad {tidpunkt(ide.skapad)} av {ide.skapad_av}</span>
+        {ide.sida && <Bricka>Från {ide.sida}</Bricka>}
         {ide.backlog_ref && <Bricka farg="ok">Backlog {ide.backlog_ref}</Bricka>}
         {ide.utforare && <Bricka>{UTFORARNAMN[ide.utforare] || ide.utforare}</Bricka>}
         {!!ide.rundor && <Bricka farg="varning">Varv {ide.rundor + 1}</Bricka>}

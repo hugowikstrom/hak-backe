@@ -1531,3 +1531,7 @@ table.data tr.sakerhetsrad { background: color-mix(in srgb, var(--fara) 5%, tran
 .svarsruta h4 { margin: 0; }
 .svarsruta .liten { margin: 0; }
 .svarsruta .rad { gap: 8px; }
+
+/* Tyck till-knappen i listen. Samma storlek som talknappen bredvid, men
+   går till idélådan och inte till journalen. */
+.tyckknapp { font-size: 15px; line-height: 1; padding: 4px 7px; }
