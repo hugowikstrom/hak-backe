@@ -1468,3 +1468,52 @@ table.data tr.sakerhetsrad { background: color-mix(in srgb, var(--fara) 5%, tran
 /* Raden med de små vägvalen under knappen: klubbkod, lösenord, filmerna. */
 .inloggval { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 10px; }
 .inloggval button { padding: 4px 6px; min-height: 0; }
+
+/* ---------- 30 Typval på inloggningssidan ---------- */
+
+/* Rutorna med vad man ska göra: "Kiosken", "Tränaren", "Administratör".
+   Rutnät och inte lista, för att de är få och ska gå att träffa med en
+   tumme. Samma form som apprutorna på startsidan, så att det första man
+   ser av Backis är det man sedan ser varje dag. */
+.typval {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px; margin: 2px 0;
+  border: 1px solid var(--ram); border-radius: var(--radie); background: var(--bak-2);
+}
+.typval .rubrik {
+  font-size: 11px; font-weight: 600; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--text-svag);
+}
+.typval .rutor {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+}
+.typval .rutor button {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 10px; min-height: 62px; text-align: left; justify-content: center;
+  white-space: normal; overflow-wrap: anywhere; font-weight: 500;
+}
+.typval .rutor button strong { font-size: 14px; }
+.typval .rutor button span { font-size: 11px; line-height: 1.3; color: var(--text-svag); font-weight: 400; }
+.typval .hjalp { margin: 0; text-align: left; }
+
+/* En smal telefon får en kolumn: två rutor sida vid sida blir annars två
+   ord per rad och en beskrivning som går i sex rader. */
+@media (max-width: 420px) {
+  .typval .rutor { grid-template-columns: 1fr; }
+}
+
+/* Kvittot på vilken typ man valt, ovanför lösenordsrutan. Finns för att
+   den som skriver ett lösenord ska se vad det är man loggar in som –
+   annars är det bara en ruta som dök upp. */
+.valdtyp {
+  display: flex; flex-direction: column; gap: 1px;
+  padding: 8px 10px; margin: 2px 0;
+  border: 1px solid var(--ram); border-radius: var(--radie); background: var(--bak-2);
+  text-align: left;
+}
+.valdtyp .rubrik {
+  font-size: 10.5px; font-weight: 600; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--text-svag);
+}
+.valdtyp strong { font-size: 15px; }
+.valdtyp .under { font-size: 11.5px; color: var(--text-svag); }

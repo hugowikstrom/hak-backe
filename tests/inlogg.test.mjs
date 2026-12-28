@@ -83,6 +83,16 @@ before(async () => {
     anvandarnamn: 'kiosk', namn: 'Kiosken', roll: 'medlem', kategori: 'funktion',
     losenordshash: hasha('hemligt'), kompetens: '[]',
   });
+  // Två till för typlistan: en administratör, och ett funktionskonto som
+  // är avstängt och därför inte ska gå att välja.
+  db.spara('medlem', {
+    anvandarnamn: 'admin', namn: 'Administratören', roll: 'admin', kategori: 'funktion',
+    losenordshash: hasha('hemligt'), kompetens: '[]',
+  });
+  db.spara('medlem', {
+    anvandarnamn: 'uthyrning', namn: 'Uthyrningen', roll: 'medlem', kategori: 'funktion',
+    aktiv: 0, losenordshash: hasha('hemligt'), kompetens: '[]',
+  });
 });
 
 after(() => {
@@ -192,6 +202,70 @@ test('filmlistan är öppen, men hjälpens innehåll läcker inget om föreninge
   const k = klient();
   const d = await k.ok('GET', '/api/hjalp');
   assert.ok(Array.isArray(d.filmer), 'listan svarar utan inloggning');
+});
+
+/**
+ * Typerna är den öppna vägen in, och gränsen går vid personuppgifter.
+ *
+ * "Kiosken" och "Administratör" är uppdrag, inte människor, och får
+ * därför visas för vem som helst. Hamnar en medlem i den listan är det
+ * matrikeln som läcker – samma fynd som för kontolistan, fast på en rutt
+ * som alla kommer åt. Därför provas både vilka som är med och vilka
+ * fält de bär.
+ */
+test('typerna ligger öppet, men bär ingen person', async () => {
+  const k = klient();
+  const p = await k.ok('GET', '/api/plattform');
+  assert.equal(p.enhet.kand, false, 'en främmande enhet, med flit');
+
+  const namn = p.typer.map((t) => t.anvandarnamn);
+  assert.ok(namn.includes('kiosk') && namn.includes('admin'), `typerna är med: ${namn}`);
+  assert.ok(namn.indexOf('kiosk') < namn.indexOf('admin'), `lägst rang först: ${namn}`);
+  const kiosken = p.typer.find((t) => t.anvandarnamn === 'kiosk');
+  assert.equal(kiosken.namn, 'Kiosken', 'arbetsytan namnger typen');
+  assert.ok(kiosken.beskrivning, 'och det står vad man kommer till');
+  assert.equal(
+    p.typer.find((t) => t.anvandarnamn === 'admin').namn,
+    'Administratör',
+    'rollen namnger den som saknar yta'
+  );
+
+  for (const t of p.typer)
+    assert.deepEqual(
+      Object.keys(t).sort(),
+      ['anvandarnamn', 'beskrivning', 'namn', 'niva', 'rollnamn'],
+      `inga extra fält: ${JSON.stringify(t)}`
+    );
+});
+
+test('en människa blir aldrig en typ, och inte ett avstängt konto heller', async () => {
+  const k = klient();
+  const p = await k.ok('GET', '/api/plattform');
+  const namn = p.typer.map((t) => t.anvandarnamn);
+  for (const person of ['chef', 'ida', 'slutat'])
+    assert.ok(!namn.includes(person), `${person} är en medlem, inte en typ: ${namn}`);
+  assert.ok(!namn.includes('uthyrning'), `avstängt konto står utanför: ${namn}`);
+});
+
+test('typen är en riktig inloggning, med och utan lösenord', async () => {
+  // Främmande enhet: typen fyller i namnet, lösenordet är kvar som spärr.
+  const frammande = klient();
+  const p = await frammande.ok('GET', '/api/plattform');
+  const typ = p.typer.find((t) => t.anvandarnamn === 'admin');
+
+  const utan = await frammande.anrop('POST', '/api/logga-in', { anvandarnamn: typ.anvandarnamn });
+  assert.equal(utan.status, 401, 'en typ öppnar ingen dörr av sig själv');
+
+  const inne = await frammande.ok('POST', '/api/logga-in', {
+    anvandarnamn: typ.anvandarnamn, losenord: 'hemligt',
+  });
+  assert.equal(inne.medlem.roll, 'admin');
+
+  // Känd enhet: trycket på rutan är hela inloggningen, som i namnlistan.
+  const stugan = klient();
+  await stugan.ok('POST', '/api/enhet', { kod: 'provkod-stugan' });
+  const d = await stugan.ok('POST', '/api/logga-in', { anvandarnamn: 'kiosk' });
+  assert.equal(d.medlem.anvandarnamn, 'kiosk');
 });
 
 /**

@@ -41,6 +41,11 @@ export function Inlogg({ klar, kontrollvy }) {
   const [kodOppen, sattKodOppen] = useState(false);
   const [losenOppet, sattLosenOppet] = useState(false);
   const [kodMojlig, sattKodMojlig] = useState(false);
+  // Inloggningstyperna: "Kiosken", "Tränaren", "Administratör". De bär
+  // inget personnamn och kommer därför till alla, också en främmande
+  // telefon. Se inloggningstyper() i server/auth.mjs.
+  const [typer, sattTyper] = useState([]);
+  const [valdTyp, sattValdTyp] = useState(null);
 
   // Provinloggningarna kommer ur plattformen. Finns de inte – för att
   // klubben stängt av dem – ritas ingenting extra.
@@ -50,6 +55,7 @@ export function Inlogg({ klar, kontrollvy }) {
       .then((d) => {
         sattProv(d.provinlogg);
         if (d.enhet?.kand) sattKonton(d.konton || []);
+        sattTyper(d.typer || []);
         sattKodMojlig(!!d.enhet?.mojlig);
         if (kontrollvy && d.provinlogg?.kontrollnummer) sattAnv(d.provinlogg.kontrollnummer);
       })
@@ -102,8 +108,31 @@ export function Inlogg({ klar, kontrollvy }) {
 
   const kand = !kontrollvy && konton.length > 0;
 
+  /**
+   * Ett tryck på en typ. På en känd telefon är trycket hela inloggningen;
+   * på en främmande blir det ett ifyllt användarnamn och markören i
+   * lösenordsrutan – ett tryck och ett ord, inget stavande med vantar på.
+   */
+  const valjTyp = (t) => {
+    sattFel(null);
+    if (kand) return valjKonto(t);
+    sattValdTyp(t);
+    sattAnv(t.anvandarnamn);
+    sattLos('');
+    setTimeout(() => losenruta.current?.focus(), 0);
+    return undefined;
+  };
+
+  // Rutorna står kvar tills något annat är valt. Kontrollvyn har inga –
+  // där är numret förifyllt och pinkoden det enda man skriver.
+  const visaTyper = !kontrollvy && !kodOppen && !valdTyp && !losenOppet && typer.length > 0;
+  // Användarnamn och lösenord göms när det finns en enklare väg in.
+  const doljFalt = !kontrollvy && !losenOppet && !valdTyp && (kand || typer.length > 0);
+
   /** Fyller i fälten i stället för att logga in direkt – du ska se vad du loggar in med. */
   const valjProv = (konto) => {
+    sattValdTyp(null);
+    sattLosenOppet(true);
     sattAnv(konto.anvandarnamn);
     sattLos(konto.kod);
     sattFel(null);
@@ -120,9 +149,31 @@ export function Inlogg({ klar, kontrollvy }) {
         </p>
       </div>
       <form onSubmit={skicka} autoComplete={kontrollvy && maskerad ? 'off' : undefined}>
-        {kand && (
+        {valdTyp && (
+          <div className="valdtyp">
+            <span className="rubrik">Loggar in som</span>
+            <strong>{valdTyp.namn}</strong>
+            {valdTyp.beskrivning && <small>{valdTyp.beskrivning}</small>}
+          </div>
+        )}
+
+        {visaTyper && (
+          <div className="typval">
+            <span className="rubrik">Vad ska du göra?</span>
+            <div className="rutor">
+              {typer.map((t) => (
+                <button key={t.anvandarnamn} type="button" disabled={vantar} onClick={() => valjTyp(t)}>
+                  {t.namn}
+                  {t.beskrivning && <small>{t.beskrivning}</small>}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {kand && !valdTyp && !losenOppet && (
           <div className="kontoval">
-            <span className="rubrik">Vem är du?</span>
+            <span className="rubrik">{typer.length > 0 ? '… eller logga in som dig själv' : 'Vem är du?'}</span>
             <div className="val">
               {konton.map((k) => (
                 <button
@@ -154,7 +205,7 @@ export function Inlogg({ klar, kontrollvy }) {
 
         {/* Provrutan hör till Backis egen inloggning. Kontrollvyn har
             ingen – där är numret förifyllt och pinkoden fyra siffror. */}
-        {!kontrollvy && prov?.konton?.length > 0 && (
+        {!kontrollvy && !valdTyp && prov?.konton?.length > 0 && (
           <div className="provinlogg">
             <span className="rubrik">Prova</span>
             {prov.konton.map((k) => (
@@ -170,8 +221,8 @@ export function Inlogg({ klar, kontrollvy }) {
             ))}
           </div>
         )}
-        <div style={kand && !losenOppet ? { display: 'none' } : undefined}>
-        <label className="falt">
+        <div style={doljFalt ? { display: 'none' } : undefined}>
+        <label className="falt" style={valdTyp ? { display: 'none' } : undefined}>
           <span>{kontrollvy ? 'Telefonnummer' : 'Användarnamn'}</span>
           <input
             value={anvandarnamn}
@@ -209,14 +260,14 @@ export function Inlogg({ klar, kontrollvy }) {
           <button type="button" className="primar stor" disabled={vantar || !kod} onClick={skrivKod}>
             {vantar ? 'Kontrollerar …' : 'Gör enheten känd'}
           </button>
-        ) : (!kand || losenOppet) && (
+        ) : !doljFalt && (
           <button className="primar stor" disabled={vantar || !anvandarnamn || (kontrollvy && !losenord)}>
             {vantar ? 'Loggar in …' : 'Logga in'}
           </button>
         )}
         {!kontrollvy && (
           <div className="inloggval">
-            {!kand && !kodOppen && kodMojlig && (
+            {!kand && !kodOppen && !valdTyp && kodMojlig && (
               <button type="button" className="tom liten" onClick={() => { sattKodOppen(true); sattFel(null); }}>
                 Visa klubbens konton
               </button>
@@ -226,9 +277,18 @@ export function Inlogg({ klar, kontrollvy }) {
                 Avbryt
               </button>
             )}
-            {kand && !losenOppet && (
+            {valdTyp && (
+              <button
+                type="button"
+                className="tom liten"
+                onClick={() => { sattValdTyp(null); sattAnv(''); sattLos(''); sattFel(null); }}
+              >
+                Välj något annat
+              </button>
+            )}
+            {doljFalt && (
               <button type="button" className="tom liten" onClick={() => sattLosenOppet(true)}>
-                Logga in med lösenord
+                Eget användarnamn
               </button>
             )}
             {/* Filmerna ligger i webbappen och är öppna – den som undrar

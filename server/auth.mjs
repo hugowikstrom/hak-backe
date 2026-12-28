@@ -3,7 +3,7 @@ import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { alla, en, kor, spara } from './db.mjs';
 import {
   ARBETSYTOR, arbetsytorFor, behorigheterFor, grupperFor,
-  minstRoll as minstRollGrupp, RANG as RANGER, rollNiva, ROLLNAMN, uppdragFor,
+  minstRoll as minstRollGrupp, RANG as RANGER, rollNiva, ROLLNAMN, UPPDRAG, uppdragFor,
 } from './behorighet.mjs';
 
 const KAKA = 'hak_sess';
@@ -172,3 +172,84 @@ export const inloggningskonton = () =>
 
 export const allaMedlemmar = () =>
   alla('SELECT * FROM medlem ORDER BY aktiv DESC, namn').map(publikMedlem);
+
+/**
+ * Inloggningstyperna: "Kiosken", "Tränaren", "Ordföranden", "Administratör".
+ *
+ * VARFÖR DEN HÄR LISTAN FINNS. Kontolistan ovan är en matrikel och visas
+ * bara på en känd enhet. Men de flesta som loggar in gör det *i en roll*,
+ * inte som sig själva: den som står i kiosken en lördag loggar in på
+ * kiosken, och nästa lördag är det någon annan som gör det. För dem är
+ * frågan inte "vem är du" utan "vad ska du göra", och den frågan går att
+ * ställa öppet.
+ *
+ * VARFÖR DEN FÅR LIGGA ÖPPET. En typ bär ingen persons namn, nummer eller
+ * e-post – bara ett uppdrag och ett användarnamn som ändå är en roll och
+ * inte en människa. Att `admin` finns är dessutom inget hemligt i något
+ * system någonsin. Lösenordet är kvar som spärr, och inloggningen är
+ * strypt per avsändare sedan tidigare.
+ *
+ * VAD SOM RÄKNAS SOM EN TYP. Ett konto vars användarnamn är en roll, ett
+ * uppdrag eller en arbetsyta – `admin`, `kassor`, `kiosk` – eller ett som
+ * uttryckligen bär kategorin funktion. En människa heter aldrig
+ * `uthyrning`, så regeln skiljer de två utan att någon behöver märka upp
+ * något för hand.
+ *
+ * Kategorin `system` räknas med flit *inte*. Det är provinloggningarna,
+ * och de har en egen ruta på inloggningssidan med lösenordet utskrivet.
+ * Att lägga dem bland rollerna hade gjort rutnätet till en lista över
+ * allt som finns i stället för en fråga om vad man ska göra.
+ */
+const TYPNYCKLAR = new Set([
+  ...Object.keys(ROLLNAMN), ...Object.keys(UPPDRAG), ...Object.keys(ARBETSYTOR),
+]);
+
+// Vad typen får göra, för den som inte vet vad en roll heter. Arbetsytornas
+// egna beskrivningar går först; det här är reserven för de konton som inte
+// är uppkallade efter en yta.
+const TYPTEXT = {
+  admin: 'Hela systemet: konton, moduler och inställningar',
+  anlaggningsansvarig: 'Anläggningen, snöläggningen och backens skick',
+  backansvarig: 'Dagens drift: bemanning, ronder och ärenden',
+  tranare: 'Grupper, närvaro, läger och tävlingar',
+  volontar: 'Dina pass och dagens uppgifter',
+  medlem: 'Dina pass, dina ronder och läget i backen',
+};
+
+export const inloggningstyper = () =>
+  alla(`SELECT id, anvandarnamn, roll, kategori FROM medlem
+        WHERE aktiv=1 AND anvandarnamn IS NOT NULL AND anvandarnamn != ''`)
+    .filter((m) => m.kategori === 'funktion' || TYPNYCKLAR.has(m.anvandarnamn))
+    .map((m) => {
+      const uppdrag = uppdragFor(m.id);
+      const grupper = grupperFor(m.id);
+      const slag = uppdrag.map((u) => u.slag).find((s) => UPPDRAG[s]);
+      const yta = ARBETSYTOR[m.anvandarnamn];
+      // Vad rutan lovar ska vara vad man faktiskt kommer till. Är kontot
+      // uppkallat efter en arbetsyta är den svaret; annars är det ytan
+      // kontots uppdrag och roll ger, alltså `ekonomi` för kassören och
+      // `traning` för tränaren. Administratören är undantaget: hen har
+      // alla ytor, och "snöläggning" vore en lögn om den första i listan.
+      const nasta = m.roll === 'admin'
+        ? null
+        : ARBETSYTOR[arbetsytorFor({ ...m, uppdrag, grupper })[0]];
+      return {
+        anvandarnamn: m.anvandarnamn,
+        // Arbetsytan vet bäst vad typen heter, uppdraget näst bäst, rollen
+        // sist. Användarnamnet är sista utvägen och ser illa ut – det
+        // betyder att någon döpt ett funktionskonto till något eget.
+        namn: yta?.namn || UPPDRAG[slag] || ROLLNAMN[m.roll] || m.anvandarnamn,
+        beskrivning: yta?.beskrivning || nasta?.beskrivning || TYPTEXT[m.roll] || null,
+        rollnamn: ROLLNAMN[m.roll] || m.roll,
+        niva: RANGER[m.roll] || 0,
+      };
+    })
+    // Lägst rang först. Den som bara ska se sina pass är vanligast och ska
+    // inte behöva läsa förbi administratören för att hitta sin ruta.
+    .sort((a, b) => a.niva - b.niva || a.namn.localeCompare(b.namn, 'sv'))
+    // Två sektionstränare blir annars två rutor som båda heter
+    // "Sektionsansvarig", och då går det inte att välja rätt. Krockar
+    // skrivs ut med användarnamnet; unika namn lämnas i fred.
+    .map((t, _i, lista) => (lista.filter((a) => a.namn === t.namn).length > 1
+      ? { ...t, namn: `${t.namn} (${t.anvandarnamn})` }
+      : t));

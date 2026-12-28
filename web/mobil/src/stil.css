@@ -436,6 +436,41 @@ input[type='checkbox'] { width: 24px; height: 24px; min-height: 0; accent-color:
 }
 .kontoval button small { font-size: 0.75rem; font-weight: 400; color: var(--text-svag); }
 
+/* Rutorna med vad man ska göra. En kolumn: telefonen är smal och en
+   beskrivning i två ord per rad är ingen beskrivning. */
+.typval {
+  display: flex; flex-direction: column; gap: 7px;
+  padding: 10px; border: 1px solid var(--ram); border-radius: var(--radie);
+  background: var(--bak-2);
+}
+.typval .rubrik {
+  font-size: 0.7rem; font-weight: 600; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--text-svag);
+}
+.typval .rutor { display: flex; flex-direction: column; gap: 6px; }
+.typval .rutor button {
+  width: 100%; min-height: 52px; padding: 9px 12px;
+  display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  font-size: 1rem; line-height: 1.2; text-align: left; align-items: flex-start;
+}
+.typval .rutor button small {
+  font-size: 0.75rem; font-weight: 400; color: var(--text-svag); line-height: 1.3;
+}
+
+/* Kvittot på vald typ, ovanför lösenordsrutan: den som skriver ett
+   lösenord ska se vad hen loggar in som. */
+.valdtyp {
+  display: flex; flex-direction: column; gap: 1px;
+  padding: 9px 12px; border: 1px solid var(--ram); border-radius: var(--radie);
+  background: var(--bak-2); text-align: left;
+}
+.valdtyp .rubrik {
+  font-size: 0.68rem; font-weight: 600; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--text-svag);
+}
+.valdtyp strong { font-size: 1.05rem; }
+.valdtyp small { font-size: 0.78rem; color: var(--text-svag); line-height: 1.3; }
+
 /* Vägvalen under knappen: klubbkod, lösenord, filmerna. */
 .inloggval { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; }
 .inloggval button, .inloggval a {

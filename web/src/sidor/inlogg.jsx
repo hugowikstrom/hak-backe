@@ -1,20 +1,28 @@
-// Inloggningssidan: välj ditt namn, eller skriv användarnamn och lösenord.
+// Inloggningssidan: välj vad du ska göra, eller vem du är.
 //
-// VARFÖR TVÅ VÄGAR. Den som ska logga in står ofta i stugan med vantar på
-// och en skärm som är kall. Att stava ett användarnamn i den situationen
-// är ett hinder som inte fyller någon funktion – man vet vem man är.
-// Därför: en lista med klubbens konton, och ett tryck på sitt eget namn.
+// TRE VÄGAR IN, I TUR OCH ORDNING EFTER HUR OFTA DE ANVÄNDS.
 //
-// Men en kontolista är en matrikel. Den visas bara på en *känd* enhet,
-// alltså en där någon en gång har skrivit klubbkoden. En främmande
-// webbläsare ser ingen lista alls och loggar in med lösenord, som förut.
-// Servern gör samma bedömning på båda ställena – se server/enhet.mjs.
+// 1. TYPEN. De flesta loggar in *i en roll*, inte som sig själva: den som
+//    står i kiosken en lördag loggar in på kiosken, och nästa lördag är
+//    det någon annan. För dem är frågan inte "vem är du" utan "vad ska du
+//    göra". Rutorna bär inget personnamn och ligger därför öppet – se
+//    inloggningstyper() i server/auth.mjs.
+//
+// 2. NAMNET. På en *känd* enhet – en där någon en gång skrivit klubbkoden
+//    – visas också klubbens konton, och ett tryck på sitt eget namn är
+//    inloggningen. En kontolista är en matrikel, så en främmande
+//    webbläsare ser den aldrig. Servern gör samma bedömning: se
+//    server/enhet.mjs.
+//
+// 3. ANVÄNDARNAMNET. Kvar för den som har ett eget konto och kommer från
+//    en dator som klubben inte känner. Ligger hopfällt, för det är den
+//    väg som behövs minst ofta och den som är jobbigast med vantar på.
 import { useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { Logotyp } from '../../delad/marke.jsx';
 import { PRODUKT } from '../../delad/produkt.js';
 
-export function Inlogg({ klar, forening, provinlogg, enhet, konton, ga }) {
+export function Inlogg({ klar, forening, provinlogg, enhet, konton, typer, ga }) {
   const [anvandarnamn, sattAnv] = useState('');
   const [losenord, sattLos] = useState('');
   const [fel, sattFel] = useState(null);
@@ -27,11 +35,14 @@ export function Inlogg({ klar, forening, provinlogg, enhet, konton, ga }) {
   const [kandaKonton, sattKonton] = useState(null);
   const [kod, sattKod] = useState('');
   const [kodOppen, sattKodOppen] = useState(false);
-  const [losenOppet, sattLosenOppet] = useState(false);
+  const [egetOppet, sattEget] = useState(false);
   const [sok, sattSok] = useState('');
+  // Typen man valt och nu ska skriva lösenordet för. Null = inget valt än.
+  const [valdTyp, sattTyp] = useState(null);
 
   const lista = kandaKonton ?? (enhet?.kand ? konton || [] : []);
   const kand = lista.length > 0;
+  const typlista = typer || [];
 
   const loggaIn = async (anv, los) => {
     sattVantar(true);
@@ -51,6 +62,33 @@ export function Inlogg({ klar, forening, provinlogg, enhet, konton, ga }) {
     loggaIn(anvandarnamn, losenord);
   };
 
+  /**
+   * Ett tryck på en typ.
+   *
+   * På en känd enhet är trycket hela inloggningen – enheten är
+   * legitimationen, precis som i namnlistan. På en främmande enhet blir
+   * det i stället ett ifyllt användarnamn och en lösenordsruta med
+   * markören i: ett tryck och ett ord, inget stavande.
+   */
+  const valjTyp = (t) => {
+    sattFel(null);
+    if (kand) return loggaIn(t.anvandarnamn, null);
+    sattTyp(t);
+    sattAnv(t.anvandarnamn);
+    sattLos('');
+    sattEget(false);
+    // Rutan finns först efter omritningen, därav nästa tick.
+    setTimeout(() => losenruta.current?.focus(), 0);
+    return undefined;
+  };
+
+  const angra = () => {
+    sattTyp(null);
+    sattAnv('');
+    sattLos('');
+    sattFel(null);
+  };
+
   /** Klubbkoden gör enheten känd. Sedan är det listan som gäller. */
   const skrivKod = async (e) => {
     e.preventDefault();
@@ -61,6 +99,7 @@ export function Inlogg({ klar, forening, provinlogg, enhet, konton, ga }) {
       sattKonton(d.konton || []);
       sattKod('');
       sattKodOppen(false);
+      sattTyp(null);
     } catch (e2) {
       sattFel(e2.message);
     } finally {
@@ -82,10 +121,11 @@ export function Inlogg({ klar, forening, provinlogg, enhet, konton, ga }) {
    * sin egen telefon utan knapparna.
    */
   const valjProv = (konto) => {
+    sattTyp(null);
     sattAnv(konto.anvandarnamn);
     sattLos(konto.kod);
     sattFel(null);
-    sattLosenOppet(true);
+    sattEget(true);
     losenruta.current?.focus();
   };
 
@@ -106,9 +146,12 @@ export function Inlogg({ klar, forening, provinlogg, enhet, konton, ga }) {
     return ut;
   }, [lista, sok]);
 
+  // Vad formuläret skickar när man trycker Enter, och vad knappen heter.
+  const laget = kodOppen ? 'kod' : valdTyp ? 'typ' : egetOppet || (!kand && typlista.length === 0) ? 'eget' : 'val';
+
   return (
     <div className="inlogg">
-      <form onSubmit={kodOppen ? skrivKod : skicka}>
+      <form onSubmit={laget === 'kod' ? skrivKod : skicka}>
         {/* Här finns plats för hela logotypen, inte bara märket. */}
         <div className="logotyp">
           <Logotyp bredd={230} />
@@ -117,9 +160,41 @@ export function Inlogg({ klar, forening, provinlogg, enhet, konton, ga }) {
         {forening?.namn && <p className="hjalp" style={{ marginTop: -4 }}>{forening.namn}</p>}
         <p className="hjalp">Snöläggning, checklistor, ärenden och bemanning.</p>
 
-        {kand && (
+        {laget === 'typ' && (
+          <div className="valdtyp">
+            <span className="rubrik">Loggar in som</span>
+            <strong>{valdTyp.namn}</strong>
+            {valdTyp.beskrivning && <span className="under">{valdTyp.beskrivning}</span>}
+          </div>
+        )}
+
+        {laget === 'val' && typlista.length > 0 && (
+          <div className="typval">
+            <span className="rubrik">Vad ska du göra?</span>
+            <div className="rutor">
+              {typlista.map((t) => (
+                <button
+                  key={t.anvandarnamn}
+                  type="button"
+                  disabled={vantar}
+                  onClick={() => valjTyp(t)}
+                >
+                  <strong>{t.namn}</strong>
+                  {t.beskrivning && <span>{t.beskrivning}</span>}
+                </button>
+              ))}
+            </div>
+            <p className="hjalp">
+              {kand
+                ? 'Den här enheten är känd av klubben. Ett tryck, så är du inne.'
+                : 'Välj en ruta och skriv lösenordet.'}
+            </p>
+          </div>
+        )}
+
+        {laget === 'val' && kand && (
           <div className="kontoval">
-            <span className="rubrik">Vem är du?</span>
+            <span className="rubrik">… eller logga in som dig själv</span>
             {lista.length > 12 && (
               <input
                 className="sok"
@@ -149,13 +224,12 @@ export function Inlogg({ klar, forening, provinlogg, enhet, konton, ga }) {
               ))}
               {grupper.length === 0 && <p className="hjalp">Ingen med det namnet.</p>}
             </div>
-            <p className="hjalp">
-              Den här enheten är känd av klubben. Tryck på ditt namn, så är du inne.
-            </p>
           </div>
         )}
 
-        {provinlogg?.konton?.length > 0 && (
+        {/* Provrutan hör till valet, inte till lösenordet: har man redan
+            tryckt på en ruta ska nästa sak man ser vara den man skriver i. */}
+        {provinlogg?.konton?.length > 0 && (laget === 'val' || laget === 'eget') && (
           <div className="provinlogg">
             <span className="rubrik">Prova systemet</span>
             <div className="val">
@@ -176,32 +250,33 @@ export function Inlogg({ klar, forening, provinlogg, enhet, konton, ga }) {
           </div>
         )}
 
-        {(!kand || losenOppet) && (
-          <>
-            <label className="falt">
-              <span>Användarnamn</span>
-              <input
-                value={anvandarnamn}
-                onChange={(e) => sattAnv(e.target.value)}
-                autoFocus={!kand}
-                autoCapitalize="none"
-                autoComplete="username"
-              />
-            </label>
-            <label className="falt">
-              <span>Lösenord</span>
-              <input
-                ref={losenruta}
-                type="password"
-                value={losenord}
-                onChange={(e) => sattLos(e.target.value)}
-                autoComplete="current-password"
-              />
-            </label>
-          </>
+        {laget === 'eget' && (
+          <label className="falt">
+            <span>Användarnamn</span>
+            <input
+              value={anvandarnamn}
+              onChange={(e) => sattAnv(e.target.value)}
+              autoFocus={typlista.length === 0}
+              autoCapitalize="none"
+              autoComplete="username"
+            />
+          </label>
         )}
 
-        {kodOppen && (
+        {(laget === 'eget' || laget === 'typ') && (
+          <label className="falt">
+            <span>Lösenord</span>
+            <input
+              ref={losenruta}
+              type="password"
+              value={losenord}
+              onChange={(e) => sattLos(e.target.value)}
+              autoComplete="current-password"
+            />
+          </label>
+        )}
+
+        {laget === 'kod' && (
           <label className="falt">
             <span>Klubbkod</span>
             <input
@@ -216,7 +291,7 @@ export function Inlogg({ klar, forening, provinlogg, enhet, konton, ga }) {
 
         {fel && <div className="meddelande fel">{fel}</div>}
 
-        {kodOppen ? (
+        {laget === 'kod' && (
           <>
             <button className="primar" disabled={vantar || !kod}>
               {vantar ? 'Kontrollerar …' : 'Gör enheten känd'}
@@ -225,24 +300,38 @@ export function Inlogg({ klar, forening, provinlogg, enhet, konton, ga }) {
               Avbryt
             </button>
           </>
-        ) : (!kand || losenOppet) ? (
-          <button className="primar" disabled={vantar || !anvandarnamn}>
-            {vantar ? 'Loggar in …' : 'Logga in'}
-          </button>
-        ) : null}
+        )}
+
+        {(laget === 'eget' || laget === 'typ') && (
+          <>
+            <button className="primar" disabled={vantar || !anvandarnamn}>
+              {vantar ? 'Loggar in …' : 'Logga in'}
+            </button>
+            {laget === 'typ' && (
+              <button type="button" className="tom" onClick={angra}>
+                Välj något annat
+              </button>
+            )}
+          </>
+        )}
 
         <div className="inloggval">
-          {!kand && enhet?.mojlig && (
+          {laget === 'val' && !kand && enhet?.mojlig && (
             <button type="button" className="tom liten" onClick={() => { sattKodOppen(true); sattFel(null); }}>
               Visa klubbens konton
             </button>
           )}
-          {kand && !losenOppet && (
-            <button type="button" className="tom liten" onClick={() => sattLosenOppet(true)}>
-              Logga in med lösenord
+          {laget === 'val' && (
+            <button type="button" className="tom liten" onClick={() => { sattEget(true); sattFel(null); }}>
+              Eget användarnamn
             </button>
           )}
-          {kand && (
+          {laget === 'eget' && typlista.length > 0 && (
+            <button type="button" className="tom liten" onClick={() => { sattEget(false); angra(); }}>
+              Tillbaka till rutorna
+            </button>
+          )}
+          {kand && laget === 'val' && (
             <button type="button" className="tom liten" onClick={glom}>
               Glöm den här enheten
             </button>

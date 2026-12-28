@@ -266,6 +266,7 @@ export function App() {
         provinlogg={plattform?.provinlogg}
         enhet={plattform?.enhet}
         konton={plattform?.konton}
+        typer={plattform?.typer}
         ga={ga}
         klar={(m) => {
           // Ett konto kan ha en egen landningssida. Bara direkt efter

@@ -2468,6 +2468,78 @@ var och en som råkar ha bemanningsbehörighet. Därför:
 Granskning och beställning är två olika saker, och nu två olika
 behörigheter.
 
+## Vad ska du göra? — inloggningstyperna
+
+Kontolistan löste frågan "vem är du". Den visar sig vara fel fråga för
+de flesta.
+
+Den som står i kiosken en lördag loggar in på kiosken, och nästa lördag
+är det någon annan som gör det. Kassören loggar in för att bokföra, inte
+för att vara sig själv. För dem är frågan **vad ska du göra**, och den
+frågan har ett kort svar med ett tiotal alternativ — till skillnad från
+"vem är du", som har femtiofyra.
+
+Därför ligger ett rutnät överst på inloggningssidan: *Kassör*, *Kiosken*,
+*Medlem*, *Uthyrningen*, *Tränare*, *Backansvarig*, *Anläggningen*,
+*Ordföranden*, *Administratör*. Ett tryck fyller i användarnamnet och
+sätter markören i lösenordsrutan. På en känd enhet är trycket hela
+inloggningen, precis som i namnlistan.
+
+### Varför typerna får ligga öppet
+
+En kontolista är en matrikel och visas bara för en känd enhet. En
+typlista är det inte. Den bär inget personnamn, ingen e-post och inget
+telefonnummer — bara ett uppdrag och ett användarnamn som redan *är* en
+roll och inte en människa. Att `admin` finns i ett system är dessutom
+inget någon behöver gissa sig till.
+
+`inloggningstyper()` i `server/auth.mjs` skickas därför till alla i
+`/api/plattform`, medan `konton` fortfarande kräver en känd enhet.
+
+### Vad som räknas som en typ
+
+Ett aktivt konto vars användarnamn är en roll, ett uppdrag eller en
+arbetsyta — `admin`, `kassor`, `kiosk` — eller ett som uttryckligen bär
+kategorin `funktion`. Ingen människa heter `uthyrning`, så regeln skiljer
+konton från personer utan att någon behöver märka upp något för hand.
+Kategorin `system` räknas med flit **inte**: det är provinloggningarna,
+och de har en egen ruta med lösenordet utskrivet.
+
+### Varför rutan säger vad den säger
+
+Namnet och beskrivningen hämtas inte ur kontot utan ur det kontot
+faktiskt kommer till:
+
+1. Är kontot uppkallat efter en arbetsyta är ytans namn och beskrivning
+   svaret — `kiosk` blir "Kiosken, beställningar, försäljning och
+   sortiment".
+2. Annars namnger uppdraget rutan och den *första arbetsyta kontot har*
+   beskriver den — `kassor` blir "Kassör, bokföring, utlägg, plånböcker
+   och avgifter", inte "dina pass och dina ronder", som rollen `medlem`
+   hade gett.
+3. Administratören är undantaget. Hen har alla arbetsytor, och den första
+   i listan vore en lögn: "snöläggning" är inte vad man går till `admin`
+   för. Den får en egen text.
+
+Poängen är att rutan inte får lova något annat än vad man landar på.
+Trycker man på *Kassör* ska nästa sida vara ekonomin, och det är den.
+
+### Vad valet inte är
+
+Typen är ett ifyllt användarnamn, ingenting annat. Lösenordet är kvar
+som spärr på en främmande enhet, och inloggningen är strypt per avsändare
+sedan tidigare. Det som blir enklare är stavandet med vantar på, inte
+dörren.
+
+Men konsekvensen ska stå utskriven: när klubben kör med ett gemensamt
+lösenord är *Administratör* numera en synlig ruta, och då är det ordet
+det enda som står mellan internet och administratörskontot. Den som vill
+ha det annorlunda sätter ett eget lösenord på just de kontona:
+
+```
+node scripts/satt-losen.mjs --db=data/hak.db --konto=admin --nytt=<starkt>
+```
+
 ## Filmerna står utanför låset
 
 Genomgångsfilmerna har alltid varit öppna — de är projektsidans sätt att

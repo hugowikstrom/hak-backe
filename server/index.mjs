@@ -2,7 +2,7 @@
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
-import { inloggningskonton, medlemAvKaka, publikMedlem, RANG, stadaSessioner } from './auth.mjs';
+import { inloggningskonton, inloggningstyper, medlemAvKaka, publikMedlem, RANG, stadaSessioner } from './auth.mjs';
 import { far, grupperFor, minstRoll, uppdragFor } from './behorighet.mjs';
 import { notiser } from './notiser.mjs';
 import { fel, HttpFel, lasKropp, matcha, svar } from './http.mjs';
@@ -182,6 +182,9 @@ async function hanteraApi({ req, res, url, stig, forening }) {
       // kontolista är en matrikel, och den ligger inte öppet.
       enhet: { kand, mojlig: enhetskodPa() },
       konton: kand ? inloggningskonton() : [],
+      // Typerna följer med till alla. De bär inget namn och ingen uppgift om
+      // någon person – bara vad man kan logga in *som*. Se inloggningstyper().
+      typer: inloggningstyper(),
     });
   }
 
