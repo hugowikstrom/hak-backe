@@ -20,6 +20,10 @@ const DB = '/tmp/claude-1000/s/846413051227/scratchpad/sim.db';
 const slump = slumpare();
 const valj = (lista) => lista[Math.floor(slump() * lista.length)];
 const ibland = (p) => slump() < p;
+// Nivån som krävs för att kvittera en lift driftklar. Speglar RANG i
+// server/behorighet.mjs; importeras inte, för simuleringen ska prova
+// systemet utifrån och inte dela konstanter med det.
+const RANG_BACKANSVARIG = 3;
 
 // Personerna, med den roll de faktiskt har i fröet.
 const FOLK = {
@@ -294,19 +298,35 @@ async function enRond(v, d, mall, objekt, p) {
   // rondlistan.
   if (!k.kraver_kvittens) return;
 
-  // Regel 2: en vanlig medlem får inte kvittera driftklart. Prövas en gång
-  // i veckan, och ett godkännande är ett allvarligt fynd.
+  // Regel 2: den som inte har backansvarigs nivå får inte kvittera
+  // driftklart. Prövas en gång i veckan, och ett godkännande är ett
+  // allvarligt fynd.
+  //
+  // VEM SOM PRÖVAR FRÅGAS FÄRSKT. Provet stod länge på `sara`, för att
+  // hon heter vanlig medlem i persongalleriet. Men dag 2 delar
+  // `rollgolvetAdministrerar()` ut gruppen Liftansvariga till henne, och
+  // från den stunden *har* hon nivån – hennes kvittens är systemet som
+  // gör rätt. Trettio dagar rapporterade därför sexton behörighetshål
+  // som inte fanns, och sexton falska larm döljer ett riktigt. Nivån
+  // hämtas nu ur servern i samma sekund provet körs.
   if (d % 7 === 5) {
     const forra = v.jag;
-    v.somm('sara');
-    const smyg = await v.gor('POST', `/api/checklistor/korningar/${k.id}/kvittens`,
-      { beslut: 'driftklar' }, { fårMisslyckas: true });
-    if (smyg.ok)
-      v.notera('behörighetshål', 'En vanlig medlem kvitterade en lift som driftklar',
-        { korning: k.id, mall: mall.namn });
-    else if (smyg.status !== 403)
-      v.notera('fel avslag', `Medlemmens kvittens gav ${smyg.status}, väntade 403`, { korning: k.id });
-    v.somm(forra);
+    let vem = null;
+    for (const kandidat of ['medlem', 'sara', 'ingrid', 'emma']) {
+      // eslint-disable-next-line no-await-in-loop
+      if (await v.nivaNu(kandidat) < RANG_BACKANSVARIG) { vem = kandidat; break; }
+    }
+    if (vem) {
+      v.somm(vem);
+      const smyg = await v.gor('POST', `/api/checklistor/korningar/${k.id}/kvittens`,
+        { beslut: 'driftklar' }, { fårMisslyckas: true });
+      if (smyg.ok)
+        v.notera('behörighetshål', `${vem} kvitterade en lift som driftklar utan backansvarigs nivå`,
+          { korning: k.id, mall: mall.namn });
+      else if (smyg.status !== 403)
+        v.notera('fel avslag', `Kvittensen gav ${smyg.status}, väntade 403`, { korning: k.id, vem });
+      v.somm(forra);
+    }
   }
 
   const beslut = avvikare && ibland(0.4) ? 'ej_driftklar' : 'driftklar';
