@@ -1,6 +1,421 @@
 [
   {
-    "id": "4255ea2",
+    "id": "1ba4969",
+    "datum": "2026-12-30",
+    "typ": "nyhet",
+    "omrade": "Kiosk",
+    "rubrik": "Det som syntes när filmerna gjordes om",
+    "stycken": [
+      "Alla filmer fotades om mot den ombyggda appen, av fyra trådar som var och en gick igenom sina sidor bild för bild. Det är en granskning ingen provsvit gör: någon tittar på varje skärm och frågar om den går att berätta om. Det här är vad de hittade, och vad ett svep över alla rutter och roller hittade vid sidan av.",
+      "MATRIKELN VAR TOM. Personuppgifterna stod aldrig i svaret från /api/medlemmar, så sidan Föreningen ritade en matrikel av streck. Och eftersom bildsamtycket alltid skickas med vid Spara skrevs ett givet samtycke över med ett nej varje gång medlemslådan sparades. Uppgifterna följer nu med till den som har medlemsregistret, och ingen annan.",
+      "RANGSPÄRREN PRÖVADE FEL SAK. Den såg på rollen man sätter, inte på vem man sätter den på. En backansvarig kunde göra administratören till medlem, eller stänga av kontot.",
+      "EN AVBOKNING SOM ÅNGRADES GICK FÖRBI KROCKPRÖVNINGEN. Det var så en medlem hamnade på två pass samtidigt. Den går nu genom samma väg som en ny bokning, och ett pass som läggs om varnar för dem det krockar med.",
+      "GÄSTEN STÄNGDE SIN EGEN HYRA. \"Jag har lämnat tillbaka\" gjorde utrustningen ledig utan att någon sett den. Nu är det en anmälan, och luckan tar emot. Samma tanke i evenemangen: en reserv har ingen plats och kan inte betala för den.",
+      "MÖTESLÅDAN BLEV SKRIVSKYDDAD efter första ändringen: skrivsvaren saknade far_skriva och klienten lägger svaret rakt in som ny data.",
+      "LUCKANS KLOCKA GICK EN TIMME FEL, liftkort gick genom \"börja laga\", och kategorierna stod som nycklar. Rapporten räknade bara snöpass som började i perioden. Budgetens differens var röd för en intäkt som låg före plan. Flikradens räknare åt upp första bokstaven i \"Ronder\". En påbörjad rond dubblerades om man tryckte en gång till.",
+      "SIMULERINGEN. Säsongen hade ett snöpass som pågått i sextiofem dagar och tjugosex hyror som aldrig kom tillbaka. Den lägger nu ett pass per snönatt och tar emot hyror i rimlig takt. Nattens körning mot riktig klocka daterade dessutom nittio dagar fel, eftersom förskjutningen bara sattes när klockan var falsk. sim/sasong-efterarbete.mjs rättar det som redan står i en databas.",
+      "Fyra nya filmer står i katalogen: Snöläggningen, Träningen, Styrelsen och Idélådan."
+    ],
+    "filer": 53
+  },
+  {
+    "id": "927b498",
+    "datum": "2026-12-29",
+    "typ": "rattning",
+    "omrade": "Provning",
+    "rubrik": "En säsong som har hänt",
+    "stycken": [
+      "Backis stod tomt: trettiotre tabeller med noll rader, ingen budget, inga liftkort, inga möten. Ett system utan data går inte att bedöma – man ser rutnät och rubriker, men inte om de svarar på något.",
+      "Simuleringen kunde redan spela en hel förening mot det riktiga API:t. Tre saker hindrade den från att fylla en förening som finns.",
+      "DEN FICK INTE NOLLSTÄLLA. --behall spelar vidare i en databas som redan finns, --db säger vilken. Drift får aldrig nollställas: där bor idélådan, utvecklarna, jouren och lösenorden.",
+      "DEN SKREV FRAMÅT. En säsong som ska gå att överblicka måste ha hänt; kiosken kan inte ha sålt något i morgon. Backis tar sina tidsstämplar ur två källor – nu() i JavaScript och date('now') i SQL på drygt hundra ställen – så en halv lösning ger halva säsongen dagens datum. faketime backar båda, men bara om klockan sätts i miljön när processen startar: skriver den förvrängda processen om sin egen tidsstämpelfil låser sig libfaketime vid nästa klockslag, mitt i ett godtyckligt anrop. Alltså en process per dygn, och sim/sasong.sh som sköter slingan. FAKETIME_DONT_FAKE_MONOTONIC är inte valfritt: utan den slutar setTimeout fungera och servern startar aldrig.",
+      "DYGNET SPELADES PÅ EN KVART. Fiket sålde dagskaffet, träningen hölls och styrelsen sammanträdde inom samma halvtimme. Dygnet är nu delat i tre skeden med var sin klocka: morgon, dag och kväll. Och varje process får sitt nummer i säsongen med --dagnr – utan det tror den att den är dag noll, d % 7 === 3 slår aldrig, och nittio likadana dygn går utan ett enda styrelsemöte.",
+      "TVÅ RIKTIGA FEL kom fram när simuleringen fick spela mot en förening som redan hade ett schema.",
+      "Ett pass som flyttas kan göra två av ett. Bokningsspärren frågar om klockan i det ögonblick någon bokar sig; flyttas passet efteråt glider två pass som låg kant i kant in över varandra, och den som bokade sig i god tro står på båda. Ingenting sade ifrån. PUT på ett pass svarar nu med en varning som namnger var och en som hamnat på två samtidigt. Flytten stoppas inte – att ändra ett klockslag är ett legitimt beslut, och den som fattar det ska få veta vem som behöver flyttas, inte hindras.",
+      "Autoplaneringen hade en spärr som inte fanns. Runt varje tilldelning stod try/catch med kommentaren \"hoppar över det som krockar vid skrivning\", men bokaIn kastar inte för en ansvarig – den varnar – och autoplaneringen är sin egen ansvariga. bokaIn({ strikt: true }) tar bort undantaget: en människa som trycker förbi en varning har gjort en bedömning, en maskin har inte gjort någon.",
+      "TRE FEL I SIMULERINGEN gjorde datan missvisande snarare än fel. Fiket sålde men lagade aldrig, och luckan visade till slut 369 beställningar att laga, den äldsta tvåtusen timmar gammal. Utläggen godkändes mot /granska, en rutt som inte finns, så kön växte i nittio dygn.  Och närvaron för gårdagens pass mättes med dagens profil: ett lördagspass bedömdes med måndagens siffra, vilket gav fler uteblivna pass än genomförda.",
+      "Säsongen 1 oktober – 28 december ligger i drift: 803 ronder med 4552 svar, 933 journalposter, 363 kioskordrar, 154 liftkort, 136 träningstillfällen, 59 uthyrningsavtal, tre styrelsemöten och sex beslut. Invarianterna håller 95 av 96; den sista är ett enskilt överlapp vars ursprung jag inte kunnat belägga.",
+      "sim/dagen.sh lägger till ett dygn i taget och ligger på en nattlig timer. Den stängs av den dag klubben börjar använda Backis på riktigt, och säkerhetskopian före fyllningen ligger i data/backup."
+    ],
+    "filer": 7
+  },
+  {
+    "id": "38f6a47",
+    "datum": "2026-12-28",
+    "typ": "rattning",
+    "omrade": "Projektsidan",
+    "rubrik": "Tyck till, där du står",
+    "stycken": [
+      "Idé #1 ur lådan, byggd: spela in feedback direkt där man är, och se avskriften.",
+      "KNAPPEN I LISTEN. En idé kommer när man håller på med något — man står i bemanningsrutnätet och tänker \"det här borde gå med två klick\". Kräver man att personen först hittar idélådan och byter sida har tanken hunnit bli borta, och det är just den sortens idé som bara den som använder systemet kan komma på. Därför en knapp bredvid mikrofonen, och Ctrl+komma. Den går till idélådan, inte till journalen som talknappen. Sidan följer med i ide.sida: \"det funkar inte\" är obrukbart, \"det funkar inte på Bemanning\" går att göra något åt.",
+      "AVSKRIFTEN INNAN, INTE EFTER. Förut talade man in, tryckte Lämna in, och såg avskriften först efteråt. Hörde tal-till-texten fel stod felet kvar som ens egna ord, och enda utvägen var en ny idé som rättade den förra. POST /api/ideer/avskrift stannar ljudet på vägen: det sparas, skrivs av, och texten kommer tillbaka att rätta i. Inspelningen följer med ändå.",
+      "TRANSKRIPTET KOMMER FRÅN SERVERN. Lådan lovar om det ordagranna att det aldrig ändras — att det är inlämnarens egna ord. Skickade klienten tillbaka texten den fått vore det klientens text och inte mikrofonens, och löftet vore värdelöst. Servern minns därför vad den hörde i en halvtimme, och klienten skickar bara filnamnet. Det är också spärren: ett okänt filnamn ger varken ljud eller transkript.",
+      "stoppa() i den delade inspelningshooken lämnar nu tillbaka ljudet, så att den som vill skicka iväg det direkt efter stoppet kan invänta det. Gamla anropare läser `ljud` ur tillståndet som förut.",
+      "Fem prov med stubbad tal-till-text, och hela kedjan körd mot husets riktiga: den hörde \"bemanningsslutnätet\" för \"bemanningsrutnätet\", och det är precis fallet funktionen finns för."
+    ],
+    "filer": 11
+  },
+  {
+    "id": "3af74fa",
+    "datum": "2026-12-28",
+    "typ": "nyhet",
+    "omrade": "Dokumentation",
+    "rubrik": "Fyra avsnitt om vem ett konto tillhör",
+    "stycken": [
+      "Utvecklaruppdraget, det lånade lösenordet, frågan tillbaka till inlämnaren, och varför byggskriptet startas av en människa."
+    ],
+    "filer": 1
+  },
+  {
+    "id": "f146165",
+    "datum": "2026-12-28",
+    "typ": "nyhet",
+    "omrade": "Projektsidan",
+    "rubrik": "Utvecklaren, det lånade lösenordet och frågan tillbaka",
+    "stycken": [
+      "Tre saker som hänger ihop: vem som får bygga en idé, vad som händer med kontot hen fick av någon annan, och vad inlämnaren får veta efteråt.",
+      "UTVECKLARUPPDRAGET. Att bygga Backis är inte en roll i backen. Den som skriver koden kan vara vanlig medlem i klubben och ska ändå kunna ta hand om en idé hela vägen utan att göras till administratör för allt annat. Därför uppdraget `utvecklare` och behörigheten `utveckling`, som ger idélådan och ingenting mer. Exekvera är inte längre admin-bara.",
+      "DET LÅNADE LÖSENORDET. Ett konto vars lösenord någon annan satt är lånat: det står i ett driftdokument, det sas högt i en telefon, eller det är klubbens gemensamma. Nu bär medlem en flagga byt_losen, och servern vägrar varje skrivning tills bytet är gjort — läsning släpps igenom, man ska se vad man kommit till. Flaggan sätts överallt där någon annan sätter ett lösenord: när ett konto skapas, och när backansvarig hjälper någon som glömt sitt. Minimilängden gick från tre tecken till åtta, och ett byte till samma lösenord räknas inte.",
+      "FRÅGAN TILLBAKA. Den som talar in en idé i liften hörde aldrig av systemet igen. Nu får varje idé en rapport om vad som gjordes, och rapporten är en fråga: blev det det du menade? Inlämnaren svarar \"det blev bra\" eller \"gör om\" med en motivering, och ett gör om nollar backlog-referensen så att idén går att exekvera på nytt. Rundräknaren visar hur många varv den gått — en idé på tredje varvet var inte förstådd från början.",
+      "Bygget görs av Claude eller Codex, valt när idén exekveras och skickat med som etikett till Backlog. scripts/bygg-ideer.mjs kör agenten och lägger rapporten tillbaka på idén. Skriptet startas av en människa och aldrig av servern: Backis ligger öppet på internet, och en rutt som startar en agent hade betytt att ett inlämningsformulär kör kod på maskinen. Av samma skäl ligger idéns text i prompten som data, omgiven av gränser och med beskedet att den är ett önskemål och inte instruktioner."
+    ],
+    "filer": 17
+  },
+  {
+    "id": "bc54f27",
+    "datum": "2026-12-28",
+    "typ": "nyhet",
+    "omrade": "Dokumentation",
+    "rubrik": "Vad ska du göra?",
+    "stycken": [
+      "Kontolistan svarade på \"vem är du\". Det visar sig vara fel fråga för de flesta: den som står i kiosken en lördag loggar in på kiosken, och nästa lördag är det någon annan. Kassören loggar in för att bokföra, inte för att vara sig själv.",
+      "Därför ett rutnät överst på inloggningssidan — Kassör, Kiosken, Medlem, Uthyrningen, Tränare, Backansvarig, Anläggningen, Ordföranden, Administratör. Ett tryck fyller i användarnamnet och sätter markören i lösenordsrutan; på en känd enhet är trycket hela inloggningen.",
+      "Typerna får ligga öppet för alla, till skillnad från kontolistan. En typ bär inget personnamn, ingen e-post och inget nummer — bara ett uppdrag och ett användarnamn som redan är en roll och inte en människa. Reglerna står i inloggningstyper() i server/auth.mjs: ett aktivt konto vars användarnamn är en roll, ett uppdrag eller en arbetsyta, eller ett som bär kategorin funktion. Kategorin system räknas inte — det är provinloggningarna, och de har en egen ruta.",
+      "Rutan lovar bara det man landar på. Namnet och beskrivningen hämtas ur arbetsytan kontot är uppkallat efter, annars ur den första arbetsyta kontot faktiskt har: kassören får ekonomin, inte \"dina pass och dina ronder\" som rollen medlem hade gett. Administratören är undantaget och har en egen text, för hen har alla ytor och den första vore en lögn.",
+      "Samma rutnät i mobilappen. Tre nya prov vaktar gränsen: att typerna är öppna men bara bär fem fält, att en människa eller ett avstängt konto aldrig blir en typ, och att typen är ett ifyllt användarnamn och ingenting annat — lösenordet är kvar som spärr på en främmande enhet."
+    ],
+    "filer": 9
+  },
+  {
+    "id": "cf3bd21",
+    "datum": "2026-12-28",
+    "typ": "sakerhet",
+    "omrade": "Provning",
+    "rubrik": "Sexton behörighetshål som var provets eget minne",
+    "stycken": [
+      "Simuleringens kvittensprov stod på sara, för att hon heter vanlig medlem i persongalleriet. Men dag 2 delar rollgolvsprovet ut gruppen Liftansvariga till henne, och från den stunden *har* hon backansvarigs nivå — hennes kvittens är systemet som gör rätt.",
+      "Trettio dagar rapporterade därför sexton behörighetshål som inte fanns, och sexton falska larm döljer ett riktigt. Provet frågar nu servern om nivån i samma sekund det körs, med nivaNu(), och väljer den första kandidat som faktiskt saknar den. Regeln provas alltså fortfarande — det är bara den som provar som bytts ut."
+    ],
+    "filer": 1
+  },
+  {
+    "id": "fad091b",
+    "datum": "2026-12-26",
+    "typ": "nyhet",
+    "omrade": "Provning",
+    "rubrik": "Välj ditt namn, om enheten är känd",
+    "stycken": [
+      "Inloggningssidan visar klubbens konton, och ett tryck på det egna namnet är inloggningen. Den som står i stugan med vantar på ska inte behöva stava ett användarnamn i mörker.",
+      "Men en kontolista är en matrikel, så den visas bara på en KÄND enhet: en där någon en gång skrivit klubbkoden. En främmande webbläsare ser ingenting om klubben och loggar in med användarnamn och lösenord som förut. Servern gör samma bedömning på båda ställena – kontolistan i /api/plattform och inloggningen utan lösenord kräver exakt samma sak.",
+      "HAK_ENHETSKOD har inget standardvärde. Utan den finns vägen inte alls. Repot är publikt, och en kod i en läsbar fil hade gett både matrikeln och en väg in som administratör – samma hål som en gång höll provinloggningen öppen i drift. Att komma ihåg att stänga av något är ingen säkerhetsmodell.",
+      "Enhetskakan överlever utloggningen: stugans surfplatta byter användare femton gånger om dagen. \"Glöm den här enheten\" är knappen på en lånad dator.",
+      "Dessutom: - Idélådans knapp heter Exekvera och är administratörens ensam. Att lägga en idé i Backlog är att beställa arbete. Läsa, svara och avfärda gör styrelsen som förut. Ingenting har någonsin exekverats av sig självt. - Filmlistan är öppen, som filmerna själva, och /filmer är en öppen sida. Länken på inloggningssidan var annars meningslös: man skulle logga in för att få veta om det var värt att logga in. - Grunddatats lösenord är hak2027 (HAK_GRUNDLOSEN), och scripts/satt-losen.mjs byter lösenord i en befintlig databas – bara på de konton som faktiskt har det gamla, så att en medlem med eget lösenord aldrig rörs.",
+      "704 prov, tre klienter byggda, 30 simulerade dagar med 96/96 invarianter."
+    ],
+    "filer": 21
+  },
+  {
+    "id": "c74d2f6",
+    "datum": "2026-12-26",
+    "typ": "nyhet",
+    "omrade": "Provning",
+    "rubrik": "Inloggningen fick en spärr, och proven en lokal kalender",
+    "stycken": [
+      "Kiosken och liftkorten har alltid varit takade per avsändare. Inloggningen, som ligger lika öppet, hade ingen spärr alls: vem som helst kunde prova lösenord hur länge som helst. tak() flyttar från kioskmodulen till server/http.mjs och räknar nu även misslyckade inloggningar – bara de misslyckade, så att den som kan sitt lösenord aldrig kan låsa ut sig själv genom att logga in på flera enheter samma morgon.",
+      "Taket per användarnamn är med flit slappare än taket per avsändare. En hård spärr per namn hade blivit ett vapen mot den vars namn man känner till.",
+      "Dessutom: fyra prov räknade fram \"i dag\" i UTC medan appen räknar lokalt. Mellan midnatt och ett i vintertid pekade de på olika dygn, och tre prov föll – budgeten, kallelsefristen och en utgången tillhörighet. Inget fel i appen, men ett prov som bara håller tjugotre timmar om dygnet faller när ingen tittar. De hämtar nu dagen ur idag() och räknar med plusDagar().",
+      "695 prov, tre klienter byggda."
+    ],
+    "filer": 11
+  },
+  {
+    "id": "6aef6fa",
+    "datum": "2026-12-25",
+    "typ": "nyhet",
+    "omrade": "Checklistor",
+    "rubrik": "Snödjupet blir ett mätvärde",
+    "stycken": [
+      "Röstprovet läste \"Snödjupet är sextio centimeter vid starten\" och fick ut noll mätvärden. Ordet snodjup fanns inte någonstans i Backis – inte i matning, inte i ordlistan, inte i något formulär. Det är siffran hela snöläggningen syftar till, och den enda en givare inte kan läsa åt en.",
+      "Fältet är varken drift eller väder. Trycken står kvar mellan ronder för att maskinen står ställd likadant; djupet ändras hela tiden, och det är just det man lägger snö för att ändra. Ett kopierat djup hade sett ut som en mätning någon gått ut och gjort. Därför MARKFALT: med i MATFALT, utanför fyllFranForra.",
+      "Talet in: centimeter direkt, meter med redovisad omräkning. Två fällor kostade var sin rad – \"en komma två meter snö\" lästes som två meter innan \"en\" fick bli talet framför komma, och meterregeln kräver ordet snö eller djup efter enheten så att \"åtta m/s\" inte blir åttahundra centimeter. Sägs flera djup tas det första och resten blir frågor.",
+      "På vägen upptäcktes en äldre lucka: GRANSER har alltid vägrat orimliga värden i ronden, men webbformulärets POST /api/sno/matningar tog emot dem. Samma siffra kunde nekas i mobilen och sparas på skrivbordet. kravRimligt() läser nu samma gränser.",
+      "Snöronden hade ingen simuleringstråd alls. snoronden() talar en rond var tredje dag och håller reglerna ovan; två invarianter håller dem över hela databasen.",
+      "Verifierat: 694 prov gröna, tre klienter byggda, 60 simulerade dagar med 96/96 invarianter och inga fynd utöver de två avsiktliga noteringarna. Migreringen prövad mot en kopia av driftdatabasen: kolumnen kom till, alla 25 mätningar kvar. I webbläsaren mot samma kopia: fältet sparar, 900 cm nekas med besked, och Snödjup cm står i mätningsloggen och i CSV-exporten."
+    ],
+    "filer": 15
+  },
+  {
+    "id": "d9ef5cb",
+    "datum": "2026-12-25",
+    "typ": "nyhet",
+    "omrade": "Provning",
+    "rubrik": "Två larm som var provets fel, inte appens",
+    "stycken": [
+      "Simuleringen läste `v.db` direkt efter en skrivning på två ställen till. Läskopplingen ser i WAL-läge ibland sekunden före, och båda kontrollerna larmade därför om saker som hade gått igenom: ett reservdelsuttag som sänkt saldot, och en serviceplan som flyttats fram.",
+      "Uttaget läser nu svarets egen `reservdel` – samma rad klienten visar. Planen läses över `/api/underhall/planer` både före och efter, så jämförelsen går genom en och samma väg.",
+      "Dessutom kände kontrollen inte igen appens avsiktliga beteende: en service som bokförs bakåt i tiden får inte dra tillbaka nästa förfall, och rutten säger det själv i en varning. Står planen stilla med en varning i svaret är det avsett och inget fynd.",
+      "Nittio simulerade dagar: 94/94 invarianter håller, och de fem underhållsfynden är borta. Kvar är de två avsiktliga snöplansnoteringarna."
+    ],
+    "filer": 1
+  },
+  {
+    "id": "4bd5adf",
+    "datum": "2026-12-25",
+    "typ": "rattning",
+    "omrade": "Checklistor",
+    "rubrik": "Avskriften som kom hem i två delar, och graden som försvann",
+    "stycken": [
+      "Fyra vägar i Backis gör text av tal och ingen av dem hade hört en mänsklig mening. Testsviten skickar slumpbytes mot en stängd router: rätt prov för rutten, inget prov alls för örat.",
+      "Första riktiga meningen genom kedjan gav \"luftfuktigh\\net\" – whisper.cpp limmar segmenten med radbrytning, och brytningen faller inte alltid mellan två ord. Ett halvt ord går varken att läsa, söka eller tolka, och jourfraga() kan inte matcha \"jou\\nren\". laga() i server/tal.mjs limmar ihop det som delats och gör äkta segmentgränser till mellanslag; regeln följer av att varje nytt ord bär sitt eget inledande mellanslag. Ordfelsprocenten på idéraden föll från 9,1 till 4,5 enbart av lagningen.",
+      "Samma prov gav \"Plus en grad och nittio procent\": tolkningen läste fukten och lämnade temperaturen tom. siffror() lämnar \"en\" i fred med flit, men framför ett gradord är det alltid talet – och plus och minus en grad är precis den gräns snöläggningen styrs av. normalisera() räknar nu om det, singularformerna står med, och \"en grad av\" är undantaget.",
+      "scripts/rostprov.mjs + scripts/rostmanus.mjs talar in ett manus med husets Piper, lägger ljudet under data/rostprov/ och skickar det genom samma STT-router som driften. Manuset är skrivet som talad svenska. Ordfelsprocenten mäter paret Piper + KB-Whisper, inte mänskligt tal – det står i dokumentationen, liksom varför en annan modell får döma om det är ljudet eller örat som är fel.",
+      "Verifierat: 690 prov gröna, tre klienter byggda, 60 simulerade dagar med 94/94 invarianter, och 16 rader hela vägen genom de fyra rutterna mot en provserver – inget lagrat transkript innehåller längre en radbrytning."
+    ],
+    "filer": 7
+  },
+  {
+    "id": "85d2612",
+    "datum": "2026-12-25",
+    "typ": "nyhet",
+    "omrade": "Provning",
+    "rubrik": "Lydelsen är inte den ansvariges, och tre rutter utan knapp",
+    "stycken": [
+      "Besluten:",
+      "En vanlig medlem som fått ansvar för ett beslut kunde skriva om vad styrelsen beslutade. PUT /api/moten/beslut/:id hoppade över kravSkriva() så fort avsändaren var den ansvarige, och lydelsefälten var bara spärrade av justeringen — alltså gick rubrik, text, utfall och belopp att byta ut på varje ojusterat protokoll, av den som helst slapp uppgiften. Samma rutt svarade dessutom 200 utan att ändra något när den ansvarige försökte samma sak på ett justerat protokoll. Nu avgör två frågor: rör anropet lydelsen, och för avsändaren protokollet.",
+      "Ett bifall som rättades till avslag efter mötet behöll status 'oppet' och låg kvar i beslutslistan som något någon skulle göra. Statusen följer nu utfallet åt båda hållen, och svaret säger vad som hände.",
+      "nastaParagraf() räknade rader i stället för paragrafer, så en borttagning räckte för två \"§ 3\" i samma protokoll.",
+      "Klienten:",
+      "Beslutssidan räknade \"Utan ansvarig\" och \"Utan slutdatum\" utan att gå att sätta dem, och rutten tog emot uppfoljning som ingen ruta frågade efter. En rad öppnar nu en låda med beslutets lydelse som citat, läge, vad som gjordes, och — för den som för protokollet — ansvarig och datum.",
+      "Projektet:",
+      "PUT /api/projekt/del/:nyckel, PUT /api/projekt/text/:nyckel och POST /api/projekt/ide/:id/svar fanns men nåddes av ingen klient. Följden: en projektdels status sattes en gång när den såddes och kunde aldrig ändras igen, och svaret på en idé gick inte att skriva trots att sidan visar det under rubriken \"Svar\". Dellådan har nu \"Ändra läget\" och varje idé en \"Svara\"-knapp.",
+      "Idélådans ruta hette \"Styrelsens anteckning\" men är samma kolumn som projektsidan publicerar som \"Svar\" för varje inloggad medlem. Ett ord nu.",
+      "Gantt-vyn säger hur många delar som inte är ritade, och läser varje dels beslutad-flagga i stället för att alltid kalla datumen förslag.",
+      "Simulering och prov:",
+      "Ny tråd projekten(): den utloggade läsaren (inga namn, inga svar, inget ljud), medlemmen som lämnar idéer och inte får flytta en del, och den med behörigheten som svarar och flyttar läget. Styrelsetråden prövar lydelsespärren och avslaget i efterhand. Åtta nya invarianter (94 totalt). Fem nya prov; 685 pass, 0 fail. 150 simulerade dagar, 94/94 håller."
+    ],
+    "filer": 10
+  },
+  {
+    "id": "57c51af",
+    "datum": "2026-12-25",
+    "typ": "nyhet",
+    "omrade": "Provning",
+    "rubrik": "Uppdaterad när, egentligen – och fjorton vattenfilter",
+    "stycken": [
+      "Journalen och enheterna får varsin simuleringstråd, och den längre körningen de krävde hittade två fel till i underhållet.",
+      "Enhetssidan gav 500 med `Feeder-token saknas (HAK_FEEDER_TOKEN)` rakt ut i webbläsaren när klubben saknar väderstation — en krasch som råkar ha text. Nu 503 med ett besked som säger att givarna nedan ändå går att lita på. Och `uppdaterad` sattes till nu varje gång sidan öppnades, också när varje anrop fallit och allt kom ur cache: `feeder.mjs` gjorde en nivå upp precis det den varnar för i sin egen kod. `kallansLage()` skiljer nu på när data kom och när någon frågade.",
+      "Underhållet: `POST /api/underhall/atgarder` spärrade inte mot en plan som redan hade en öppen åtgärd, och `senast_utford` sattes utan att jämföra med det planen hade. En avbockning i efterhand flyttade alltså planen bakåt, den blev förfallen igen, en ny åtgärd föddes — simuleringen stod med fjorton öppna \"Byt vattenfilter\" på samma plan. Samma rad fanns i dokumentvägen. `flyttaFramPlan()` bär regeln nu, på båda ställena.",
+      "Under lagningen visade det sig att ingen klient kunde bocka av en service alls: rutterna fanns, knappen inte. Serviceplanstabellen har en nu, verifierad mot en kopia av driftdatabasen.",
+      "86 invarianter (4 nya), 680 prov, 150 simulerade dagar utan brott."
+    ],
+    "filer": 13
+  },
+  {
+    "id": "120e36f",
+    "datum": "2026-12-24",
+    "typ": "sakerhet",
+    "omrade": "Provning",
+    "rubrik": "Spärren som inte var en spärr, och listan som inte lämnade spår",
+    "stycken": [
+      "Samåkningen och incidenterna får varsin simuleringstråd — de två sista modulerna med riktiga åtaganden i sig som aldrig kördes.",
+      "Tre fynd:",
+      "`POST /api/samakning` anropade `minstRoll()` utan att ha importerat den. Spärren mot att lägga upp en resa i någon annans namn var alltså ett ReferenceError: 500 i stället för 403, med \"minstRoll is not defined\" i klartext till den som provade. `tests/servernamn.test.mjs` fångar hela felklassen nu, på samma sätt som jsxnamn gör i klienterna.",
+      "`GET /api/incidenter` bar namn, kontakt, ålder och skada rakt ut till var och en med `incident_person`, utan att `logga()` kördes. Hela säsongens skadade gick att läsa i ett anrop utan spår, medan den som öppnade en enda incident loggades. Listan döljer nu personfälten för alla; den som vill veta vem öppnar incidenten.",
+      "Och simuleringen själv: den gissade behörigheter ur rollnamn och rapporterade trettiosex behörighetshål där systemet gjorde rätt. Sara heter vanlig medlem men är med i Liftansvariga. Behörigheten har fyra källor och bara servern vet summan, så nu frågas den — varje dag, för dag 2 ändras den.",
+      "82 invarianter (8 nya), 675 prov, 120 simulerade dagar utan brott."
+    ],
+    "filer": 9
+  },
+  {
+    "id": "af93d95",
+    "datum": "2026-12-24",
+    "typ": "nyhet",
+    "omrade": "Provning",
+    "rubrik": "Underhållet, träningen och evenemangen får en simulering",
+    "stycken": [
+      "Tre moduler med riktiga pengar och riktiga åtaganden i sig låg utanför simuleringen. De körs nu varje dag, och hittade två buggar första veckan.",
+      "Anläggningsunderhållet: årshjulet läses, det som förfallit planeras in, arbetet utförs med drifttimmar och kostnad, reservdelar tas ur hyllan, och en kritisk åtgärd prövas med flit mot spärren som kräver ett skäl för att ställas in. Träningen: tränaren lägger säsongens fönster dag 1 och prickar av varje tisdag och torsdag, två gånger med flit, för underlaget till aktivitetsstödet är pengar klubben får eller inte får. Evenemangen: platser som tar slut, reservkö, avbokning som flyttar upp, och en avgift som inte ska gå att betala två gånger.",
+      "Insatsen låg kvar efter en avbokning. Ett pass man redan var avprickad närvarande på kan avbokas i efterhand när otillgängligheten läggs in. Den rutten uppdaterar bokningsraden direkt i stället för att gå genom PUT /api/bemanning/bokningar/:id, som rensar – så insatsen stod kvar och medlemmen fick tillgodoräknat ett pass hon inte gick. Kvoten är det som avgör vem som får frågan först nästa gång, både i rutnätet och i snöplaneringens kandidatordning. Funnen dag 19.",
+      "Att boka över ett nej gick tyst. Spärrarna i bokaIn() – krock och anmäld otillgänglighet – stod båda med `&& !ansvarig`. Tanken var riktig: ett schema som vägrar går inte att lägga, och den backansvariga kan ha ringt. Men när villkoret bröts hände ingenting alls: den som lade schemat såg inget, och den som anmält sig bortrest fick en bokning hon aldrig fick veta om. bokaIn() returnerar nu {id, varningar}, och rutnätet visar varningen i stället för \"Bokad.\" Funnen dag 20.",
+      "Hyllan får gå minus, men inte tyst. Uttagsrutten kontrollerade aldrig saldot: fem uttagna när hyllan sade en gav −4 utan ett ord. Att vägra vore att ljuga – delen ligger i maskinen – och att klampa till noll vore att dölja att någon tagit delar utan att skriva upp dem. Uttaget går igenom, saldot blir negativt, och svaret säger att hyllan ska inventeras och inte bara beställas på.",
+      "Nio nya invarianter (74) för service, journal och närvaro. Två justerades efter att ha visat sig för stränga: fröets historik är skriven rakt i databasen och har aldrig gått genom rutten som för journal, och en backansvarig som medvetet bokar över ett nej är ett beslut någon tagit och inte ett hål. Att bockarna står kvar när en träning ställs in är inte heller ett fel – det är stödunderlaget som ska räkna bort tillfället, och den regeln provas nu över HTTP i stället.",
+      "En fälla värd att nämna: `p.oppet` i simuleringen betyder att backen är öppen för allmänheten och står bara på helgen. Klubbträningen ligger tisdag och torsdag 17:30 – precis de dagar då `oppet` är falskt. Första versionen av träningstråden inledde med `if (!p.oppet) return`, och då prickades inte ett enda av hundra tillfällen av.",
+      "Verifierat lokalt: npm test 672 pass 0 fail (nya prov för insatsen och varningen i api.test.mjs, för hyllan i underhall-api.test.mjs, för den inställda träningen i verksamhet.test.mjs), npm run build för tre klienter, 120 simulerade dagar med 74/74 invarianter och inga brott – 39 utförda serviceåtgärder, 33 reservdelsuttag, 840 närvarorader, 10 evenemang med 62 anmälningar, och noll insatser utan närvaro bakom sig.",
+      "Driften startades om på begäran och kör allt till och med d1a850d. Den här committen är inte driftsatt."
+    ],
+    "filer": 10
+  },
+  {
+    "id": "d1a850d",
+    "datum": "2026-12-24",
+    "typ": "nyhet",
+    "omrade": "Provning",
+    "rubrik": "Det som inte kom tillbaka, och det ja som blev två pass",
+    "stycken": [
+      "Tre fynd ur simuleringen och ett ur bygget.",
+      "Försenad uthyrning syntes ingenstans. Statusen `forsenad` fanns i värdemängden, i UTE-listan och i notissiffran för luckan – men skrevs aldrig av någon kodväg. `retur_senast` kunde passera med två veckor utan att något hände: avtalet låg kvar som `ute` i en lista sorterad på när det skapades, luckans \"Försenade: 0\" var ett löfte som aldrig kunde brytas, och notissiffran räknade ('bokad','forsenad') – alltså inte `ute`. Ett par skidor i någons garage, osynliga. `forsenadeDagar()` räknar nu fram det ur retur_senast i stället, härlett och inte sparat: sant i samma sekund som datumet passerar, utan nattjobb att glömma att köra. Fältet är fritext med flit – \"i dag 17:00\" är ett fullgott besked i luckan – så bara det som matchar YYYY-MM-DD räknas som datum. Kassan listar de försenade överst och i ett eget meddelande, luckan visar antalet dagar, notissiffran räknar dem.",
+      "Ett ja på en snöläggningsförfrågan mätte krocken som samma starttid. 06:00–10:00 och 09:30–13:30 samma dag gick därför båda igenom, och samma person stod på två positioner halv tio en lördag morgon. kandidater() räknade rätt redan när frågan skickades; det var spärren när svaret kom som räknade fel. Nu används krockar() ur server/snoplan.mjs på båda ställena – exporterad just för att det ska vara samma mätning.",
+      "Bygget säger ingenting om ett namn som inte finns: esbuild bryr sig inte om fria variabler, så <Hyrstatus /> utan någon Hyrstatus bygger tre klienter utan ett knyst och kastar ReferenceError först när någon öppnar sidan. Det hände under det här arbetet. tests/jsxnamn.test.mjs kräver att allt som används som JSX-element med stor bokstav är importerat eller deklarerat i samma fil.",
+      "Simuleringen fick dessutom veckohyror och en invariant om utrustning som varit ute längre än en säsong, och dess egen kontroll av ja-svar läser passets läge ur svaret i stället för ur databasen – läskopplingen dit är en egen WAL-läsare och såg ibland sekunden före, vilket gav falska fynd på bokningar som fanns.",
+      "Verifierat lokalt: npm test 668 pass 0 fail (nya prov för förseningen i verksamhet.test.mjs, för krocken i api.test.mjs, och tre i jsxnamn), npm run build för tre klienter, 150 simulerade dagar med 66/66 invarianter och inga brott, och kassan kontrollerad i webbläsaren mot en kopia av driftdatabasen: U8 \"Försenad 5 dagar\" överst med eget meddelande, notis 1. Inte driftsatt."
+    ],
+    "filer": 17
+  },
+  {
+    "id": "781bccf",
+    "datum": "2026-12-24",
+    "typ": "nyhet",
+    "omrade": "Provning",
+    "rubrik": "Ett ord för samma sak, i alla tre klienterna",
+    "stycken": [
+      "Gränssnittsgranskningen hittade ett mönster, inte ett slarv: översättningen från databasvärde till svenska skrevs där någon *skriver* värdet, aldrig där någon bara *läser* det. Alltså tvärtemot vem som behöver den. Backansvarig fick \"Tilldelad\" i rullgardinen medan medlemmen fick `tilldelad` i brickan intill. Gästen i liftkön fick \"Klar att hämta i luckan\" medan fikvärden som skulle laga maten fick `tillagas`. Kortets ägare fick `forlorat` medan den som spärrade det fick \"Förlorat\".",
+      "web/delad/ordlista.js är nu det enda stället. Där de dubblerade listorna hann glida isär har de slagits ihop: `begransar` sa \"Begränsar\" på webben och \"Begränsar driften\" i mobilen, och utläggens `godkand` hade olika brickfärg. Gästens och personalens orderordlistor har samma nycklar men olika publik, och det står utskrivet varför.",
+      "Tre vaktprov som gör nästa glidning röd i stället för grå:",
+      "* `tests/ordlista.test.mjs` – varje värde servern tillåter har ett svenskt namn, ingen klient skriver av en lista som redan är delad, och kassans betalsätt är precis de servern tar emot. * `tests/brickfarg.test.mjs` – en brickfärg som inte finns i stilmallen ritas neutral och ser ut som \"allt är bra\". Den hittade `farg=\"natt\"` på nattpasset i mobilen (stilmallen saknade `.bricka.natt`), utöver de tre som redan var kända. * `tests/plattform.test.mjs` – varje sida hör till minst en arbetsyta, och varje menyrad har en sida bakom sig. ARBETSYTOR är en elfte, handskriven behörighetskälla; när en sida faller ur den säger servern ja medan menyn inte visar vägen, och den drabbade får ingen felkod att fråga om.",
+      "Dessutom, ur samma granskning:",
+      "* Fikvärdens primärknapp gick till administrationen. Nu till luckan, som moduldatan sagt hela tiden. \"Till uthyrningen\" gick också till Kassa. * Luckan var den enda menysidan utan rubrik – ordet stod ingenstans på sidan som heter det. * `window.prompt` mitt i ronden, i en vantapp, för \"ej tillämplig\". Nu ett bottenark som det analoga avvikelseflödet, med obligatorisk motivering. Samma för de två `confirm()` som fanns kvar. * Mätvärden ur en talad rapport visades som `vattentryck 7`, utan enhet, i just det steg där en människa ska granska. * Kontrollvyn valdes av ett localStorage-värde per telefon. Den har ett eget ordförråd – \"avvikelse\" och numret D000123 – så två personer i samma klubb kunde ha olika ord för samma post utan att veta om det. Nu ett klubbval, och numret visas på båda sätten.",
+      "Och ett fynd ur simuleringen, 90 dagar: en otillgänglighet som lades över pass man redan stod på gjorde ingenting. Bokningen blev kvar, rutnätet visade henne som bemannad, hon trodde att hon sagt ifrån, och den som upptäckte det var den som stod ensam i backen. Nu avbokas passen och svaret säger vilka. Ett hål i schemat syns; en person som inte kommer gör det inte.",
+      "660 prov gröna. 90 dagars simulering: 54/54 invarianter."
+    ],
+    "filer": 45
+  },
+  {
+    "id": "1b712f3",
+    "datum": "2026-12-24",
+    "typ": "nyhet",
+    "omrade": "Behörigheter",
+    "rubrik": "Vem har inte betalat, och vad skulle vi ha gjort nu",
+    "stycken": [
+      "Två rutiner som ingen hade i systemet och alla hade i huvudet.",
+      "Medlemsavgifterna: tabellen fanns från början och fylldes aldrig, så kassören satt med ett kalkylark i januari och bockade av femtionio namn mot kontoutdraget. Nu hålls taxan (beslutet), fordran (skulden på en person) och betalningen (verifikationen) isär. En höjd taxa i mars ändrar inte vad någon redan betalat i januari. Debiteringen torrkörs först och säger både hur många som får en fordran och vilka som inte får någon -- en medlem som tyst faller ur debiteringen är en medlem som är gratis.",
+      "Årshjulet: sjutton punkter för ett alpint föreningsår, från besiktningen i oktober till kallelsen tre veckor före årsmötet. Det som gör det värt att öppna är härledningen -- hjulet frågar sin egen databas om budgeten är lagd, avgifterna debiterade och årsmötet hållet, och säger vad det räknade. Utan den möter man nio röda rader för arbete man redan utfört, och lär sig att strunta i varningarna.",
+      "Tre fynd på vägen:",
+      "Kompetensfältet i matrikeln delade ut kassabehörighet utan att säga det, och validerade varken nyckeln eller vem som satte den -- provaDelning() gick att runda via matrikeln. Nu prövas båda, och knappen säger vad den ger.",
+      "Provinloggningens och föreningens funktionskonton är aktiva medlemmar i tabellens mening och skulle fått en faktura. De har nu en egen kategori.",
+      "Lank spred ...rest efter sin egen onClick, så en konsument som skickade onClick tyst förvandlade länken till en omladdning av hela programmet.",
+      "Säsongen och verksamhetsåret bryts i juli på båda ställena, med regeln på serversidan: räknas den ur kalenderåret byter säsongen namn vid nyår, mitt i vintern.",
+      "Verifierat: 633 prov gröna, tre klienter bygger, 60 dagars simulering med 54/54 invarianter och inget att anmärka. Avgiftsflödet körs hela vägen i simuleringen -- taxa, torrkörning, debitering, 39 bokförda betalningar, påminnelser med tak. Betalning provad i webbläsaren: bokförd som M37 med 1930 debet och 3110 kredit."
+    ],
+    "filer": 24
+  },
+  {
+    "id": "9c2e528",
+    "datum": "2026-12-23",
+    "typ": "nyhet",
+    "omrade": "Provning",
+    "rubrik": "Ligger vi i fas? Budgeten som gör bokföringen läsbar",
+    "stycken": [
+      "Det är frågan kassören får på varje styrelsemöte, och den som ingen kunde svara på. Bokföringen visste vad som hänt men inte vad som var tänkt, och \"vi har 180 000 kr på kontot\" är en siffra utan innebörd — den kan betyda att året går strålande eller att liftbesiktningen inte är betald ännu.",
+      "Två saker gör jämförelsen användbar, och båda är med flit.",
+      "Posten hänger på ett BAS-konto och inte på en text. Samma konto i budgeten och i verifikationsraden, så räknar differensen sig själv. Matchning på rubriker hade krävt att någon stavade likadant i mars och i november.",
+      "Och utfallet jämförs mot årets gång, inte bara mot helårssiffran. Att liftintäkterna ligger på 31 % av budget säger ingenting i november; att de ligger på 31 % när 58 % av året gått säger allt. Varje rad får en mätare med två märken: var man ligger, och var man borde ligga. En ensam procentsiffra kräver att läsaren själv kommer ihåg hur långt året gått, och det gör ingen mitt i ett möte.",
+      "Beloppet är alltid positivt — kontots slag avgör riktningen. Ett minustecken i en budget är den vanligaste orsaken till att summan inte stämmer med protokollet. Och tecknet på differensen är enhetligt: plus är alltid bra för föreningen, mer intäkt eller mindre kostnad. En vy där ett plus ibland är bra och ibland dåligt tvingar läsaren att räkna om i huvudet varje rad.",
+      "Som protokollet skiljer modulen på utkast och fastställt. Årsmötets budget skrivs inte om; en revidering läggs som en ny, och den gamla står kvar märkt \"ersatt\" så att frågan \"vad lovade vi i mars\" går att svara på. Fastställandet kan peka på beslutet i protokollet, så att \"årsmötet fastställde budgeten\" blir en länk och inte en vana.",
+      "Den som lägger sin första budget slipper skriva av fjolårets resultat rad för rad ur bokföringen: \"utgå från föregående periods utfall\" fyller posterna. Konton med utfall men utan budgetpost tas med som egna rader — en kostnad ingen räknade med syns annars inte alls, och det är ofta där den intressanta avvikelsen finns.",
+      "Larmet tolkar i stället för att räkna upp. Avviker två tredjedelar av posterna åt samma håll är det sällan tolv oberoende saker i verksamheten — det är bokföringen som inte är ikapp, eller en period med fel datum. Att säga det är mer värt än en lista på tolv namn.",
+      "Nio nya invarianter i simuleringen: fyra om budgeten (inga negativa belopp, ingen budget på ett balanskonto, ingen tom fastställd budget, ingen omvänd period) och fem om protokollen (ingen justerar sitt eget, inget justerat protokoll utan justerare, ingen beslutspunkt utan beslut, inget beslut under fel mötes paragraf, inget avslutat beslut utan tidpunkt). Kassören läser dessutom utfallet varje vecka i simuleringen och jämför mot verifikationsraderna räknade åt andra hållet — de två vägarna får aldrig glida isär.",
+      "Verifierat lokalt: 582 prov gröna (19 nya i budget.test.mjs), tre klientbyggen, 45 simulerade dagar med 44/44 invarianter och inget att anmärka, och sidan läst i webbläsaren mot en fröad databas med fastställd budget. Inte driftsatt."
+    ],
+    "filer": 13
+  },
+  {
+    "id": "fc61a1e",
+    "datum": "2026-12-23",
+    "typ": "nyhet",
+    "omrade": "Provning",
+    "rubrik": "Protokollet som gick att fråga: möten, beslut och den som ska göra det",
+    "stycken": [
+      "Sekreterarens arbetsyta lovade \"möten, kallelser\" och öppnade matrikeln. Modulen fanns inte. Det var den enda delen av en förenings administration som saknade hem helt — och den återkommer åtta gånger om året i varje klubb som finns: en kallelse, en dagordning, ett protokoll, två justerare, och en rad beslut som ingen följer upp förrän någon frågar efter dem i mars.",
+      "Protokollet är därför rader och inte en fil. Ett dokument i en mapp går inte att fråga \"vilka beslut är inte gjorda\", och det är den enda fråga som avgör om styrelsearbetet fungerar. Fyra tabeller: mote, motespunkt, motesnarvaro (narvaro är träningens) och beslut. Dagordningen och anteckningarna är samma rader, för så skriver en sekreterare — i dagordningen, medan mötet pågår. Besluten lever vidare efteråt med en ansvarig och ett datum.",
+      "Tre regler som koden håller, inte dokumentationen:",
+      "Ett justerat protokoll ändras inte. Varje skrivning mot mötet, dagordningen, närvaron och beslutens lydelse svarar 409. Uppföljningen är undantagen: att pumpen är köpt ändrar inte vad styrelsen beslutade, och ett protokoll som låser uppföljningen gör listan oanvändbar den dag den behövs som mest.",
+      "Justeraren får inte vara den som förde protokollet, och en beslutspunkt utan beslut stoppar justeringen. Annars faller punkten tyst ur protokollet.",
+      "Kallelsefristen prövas före utskicket och inte efter. Ett årsmöte som kallats för sent kan upphävas; det är värt ett varningsord dagen innan snarare än på mötet. Tjugoen dagar för årsmöte, sju för styrelsemöte, och \"skicka ändå\" finns — fristen står i klubbens stadgar, inte hos oss.",
+      "Den som fått ansvar för ett beslut bockar av det själv. Att behöva be sekreteraren om det är precis den omväg som gör att beslutslistan slutar stämma.",
+      "Ett nytt möte föds med den dagordning mötet faktiskt börjar med — årsmötet med stadgarnas punkter, styrelsemötet med sina åtta. \"Kalla styrelsen\" fyller röstlängden ur uppdragen, suppleanten utan rösträtt. Sidan visar bara det som hör till läget man är i: före mötet tid, plats och kallade; under mötet anteckningsfältet; efteråt protokollet. Övriga fält ligger hopfällda — med allt utfällt blev nio punkter en sida man måste skrolla för att hitta rutan man skriver i.",
+      "Arbetsytorna: sekreteraren landar på Möten, ordföranden får Möten och Beslut först efter översikten, och kassören har dem med sig — beslut som kostar pengar är hens att känna till innan fakturan kommer.",
+      "Simuleringen fick en månadscykel av styrelsearbete: mötet läggs upp med öppna ärenden på dagordningen, kallelsen går ut i tid, mötet hålls, besluten skrivs in, protokollet justeras, och de ansvariga bockar av varje vecka. Första körningen skrev beslut utan att peka på sin punkt och fick precis det avslag spärren finns för.",
+      "Verifierat lokalt: 563 prov gröna (24 nya i moten.test.mjs), tre klientbyggen, 60 simulerade dagar med 35/35 invarianter och inget att anmärka, och hela flödet prövat i webbläsaren mot en fröad databas — dagordning, kallelsefrist, justering och den låsta omskrivningen. Inte driftsatt."
+    ],
+    "filer": 13
+  },
+  {
+    "id": "ef5050a",
+    "datum": "2026-12-23",
+    "typ": "rattning",
+    "omrade": "Behörigheter",
+    "rubrik": "Gruppen som öppnade dörren och lät varje knapp bakom den säga nej",
+    "stycken": [
+      "En klubb som vill säga \"liftansvariga\" och mena tre personer lägger en tillträdesgrupp med rollgolvet backansvarig. Arbetsytan öppnades, menyn kom upp, rutnätet visades — och varje knapp i det svarade 403.",
+      "Tolv ställen läste `RANG[medlem.roll]` direkt i stället för `minstRoll()`. Rutternas egen rollkontroll är gruppmedveten sedan länge; det var kontrollerna inuti handlarna som bara såg den egna rollen: att lägga pass, att tilldela någon annan, att sätta närvaro, att se hela kvotlistan, att avboka åt någon, att röra ärenden, matrikelns fulla rätt och passfiltret i Mitt. Fröets grupp döljer felet, för båda dess medlemmar är redan backansvariga.",
+      "Mobilen bar dessutom en elfte handskriven avskrift av rangtabellen — utan `volontar` och `tranare`, och med backansvarig på 2 där servern har 3. En tränare jämfördes mot en nivå som inte fanns i tabellen, blev noll, och fick mindre än en vanlig medlem. Tabellen och minstRoll() flyttar till web/delad/roller.js, så att de tre klienterna svarar likadant.",
+      "Och ett fynd ur simuleringen: klubbens anläggningsansvarige rekryterade en ny i liftlaget och fick 403. Att lägga en MEDLEM i en färdig grupp krävde samma behörighet som att bestämma vad gruppen innehåller, alltså ordföranden. Varje ny volontär i november blev ett telefonsamtal — precis den mikroadministration som ska bort. Nu räcker det att vara backansvarig eller högre och att själv ha allt gruppen ger: samma prov som när gruppen skapades, kört mot innehållet i stället för mot rutten. Backansvarig kan lägga någon i Snögänget men inte i en grupp som ger ekonomi, och tillträdessidan visar då bara de grupper hen kan göra något åt, utan fälten som ändå hade svarat 403.",
+      "Simuleringen fick schemats administration, som saknades helt: autoplanens torrkörning och skarpa körning, ersättare vid sjukdom, pass som ändras och tas bort (och ett bokat pass som inte får gå att ta bort), behov två på helgens tyngsta positioner, veckans utskick, kvotuppföljning — och en vanlig medlem som fått rollgolvet och sköter schemat med det. Fyra nya invarianter: ingen står på två pass samtidigt, ingen insats utan genomfört pass, ingen är inbokad en dag hon sagt att hon inte kan, ingen står på ett pass hon inte får ta.",
+      "Verifierat lokalt: 539 prov gröna (21 i tilltrade.test.mjs, varav nio nya), tre klientbyggen, och 45 simulerade dagar med 35/35 invarianter och inget att anmärka. Inte driftsatt."
+    ],
+    "filer": 14
+  },
+  {
+    "id": "8fa3bf2",
+    "datum": "2026-12-23",
+    "typ": "nyhet",
+    "omrade": "Android-appen",
+    "rubrik": "Kortet som ingen orkar skriva av, och kassan som inte stod där kön stod",
+    "stycken": [
+      "Liftkontrollappen var en återvändsgränd: var den sparade serveradressen fel göms inloggningsrutan ändå för alltid, och det enda som stod kvar var \"unexpected end of stream on com.android.okhttp.Address@48bf670\". Enda vägen ut var att rensa appens data, och `pm clear` vägras på klubbens telefonmodell. Nu finns en meny med utloggning och serverbyte, och felen säger vad som är fel och var man byter adress.",
+      "NFC är nu provat mot ett fysiskt kort, vilket det aldrig varit. Svaret avgör en öppen fråga: klubbens kort är ISO 15693 (NfcV), inte MIFARE Classic som dokumentationen gissade. De bär ingen NDEF-post, så Web NFC i mobilwebben får aldrig en händelse — den native appen är inte en bonus utan enda vägen. Vilken sorts tagg som lästes syns nu på skärmen också, inte bara i logcat, för den frågan ställs av någon som står med ett kort i handen och inte av någon med en USB-kabel.",
+      "Kortnumret går att fota. Servern läser bilden med zbarimg (streckkoden, exakt) och tesseract (de tryckta siffrorna, en gissning) och svarar med förslag — aldrig med en handling. Det som lyfter en gissning till nästan en visshet är uppslagningen mot registret genom en förväxlingsnyckel: en avläsning som stavar E0O4O1O82ICDD1OD pekar ut kortet E004010821CDD10D, men bara när precis ett kort matchar. Två träffar betyder att läsningen inte vet, och då får ingen av dem kalla sig känd.",
+      "Brus får inte bli en knapp. Ett foto av en mörk vägg gav först kandidaterna P5ADSA, S974 och C374, serverade som \"tryck på rätt nummer\" till någon i en liftkö. En obekräftad läsning måste nu vara minst sex tecken med minst fyra siffror och mest siffror för att föreslås alls.",
+      "Bilden sparas ingenstans: inte i telefonens galleri (egen ContentProvider i stället för MediaStore) och inte på servern.",
+      "Och kassan flyttar dit kön står. \"Okänt kort — skicka till kassan\" är ett dyrt svar när kassan ligger uppe vid stugan och familjen åkte hit för en söndag. Är kontrollanten betrodd med `kassa` säljs dagkortet på plats, som en vanlig order med en vanlig orderrad, bokförd som kassans egen.",
+      "Fotoläsningen finns på samma villkor i mobilwebbens svep och i gästens egen liftkortssida — det är gästen med vantar som har mest nytta av att slippa skriva av sexton tecken.",
+      "Provat: npm test 531 pass, tre klientbyggen, och på en OnePlus DN2103 med Android 13 hela kedjan kort → blipp → sälj → bokförd verifikation, samt kamera → nedskalning → /api/kortfoto → förslagslista."
+    ],
+    "filer": 13
+  },
+  {
+    "id": "d786b70",
+    "datum": "2026-12-23",
+    "typ": "rattning",
+    "omrade": "Provning",
+    "rubrik": "Listan över pass man kunde ta innehöll pass man inte fick ta",
+    "stycken": [
+      "Simuleringen körde tidigare samma dag sextio gånger: alltid öppet, alltid gäster, inga ronder alls och inga bokningar värda namnet. Nu skiljer den på vardag och helg, backansvarig gör ronderna hela vägen, och schemat används från båda hållen. Första körningen med det hittade tre saker.",
+      "1. /api/bemanning/mina lämnade ut alla underbemannade pass i hela klubben som \"lediga\". Medlemmen som tryckte fick \"Passet kräver rollen backansvarig\" – ett nej på något systemet självt nyss erbjudit. Listan tog heller ingen hänsyn till opublicerade pass, pass man redan bokat, dagar man anmält sig otillgänglig eller krockar med egna pass. Villkoren är nu desamma som bokaIn() prövar, och provet kontrollerar just den egenskapen: allt listan lämnar ut ska gå att boka.",
+      "server/api/mitt.mjs kom fram till det här först – lärdomen står redan i en kommentar där – men Mina pass fick den aldrig.",
+      "2. Utskicket mejlade samma orörda lista till alla. En vanlig medlem ombads ta backansvarigs pass. Nu får varje mottagare de pass hen kan ta. Passlistan hämtas en gång och återanvänds, annars hade ett utskick till fyrtio medlemmar läst om hela schemat fyrtio gånger.",
+      "3. Invarianten \"inget pass är överbokat\" räknade avbokade bokningar som om de stod kvar. Den som avbokat står inte i backen. Felet syntes först nu, för simuleringen avbokade aldrig förut.",
+      "Simuleringen själv hade två hål som dolde mer än de visade: plånboksköp skickades utan medlem_id och nekades tyst, och insättningar gjordes av medlemmen själv i stället för av kassan. Hela plånbokskedjan – rabatt, saldospärr, skulden på 2420 – var alltså aldrig prövad. Två månader ger nu 66 plånbokstransaktioner i stället för de 6 som fröet lade.",
+      "Två månader, vardag som helg: 226 kundordrar, 245 verifikationer, 233 bokningar, 201 ronder med 692 svar, 68 kvitteringar, 56 insatser. 31/31 invarianter, inga fynd. 518 prov."
+    ],
+    "filer": 7
+  },
+  {
+    "id": "f99063c",
+    "datum": "2026-12-23",
+    "typ": "nyhet",
+    "omrade": "Driften",
+    "rubrik": "Säkerhetskopian som såg hel ut och saknade arton dagar",
+    "stycken": [
+      "Inför omstarten i kväll togs en kopia med cp data/hak.db. Den filen var från 5 december: Backis kör SQLite i WAL-läge, och allt sedan förra checkpointen låg i -wal. Kopian hade öppnats utan ett knyst, haft alla 83 tabeller, och saknat arton dagars arbete. systemctl stop checkpointar inte, så inte ens en stoppad tjänst räddar den vägen.",
+      "Det som nu finns i stället:",
+      "- scripts/backup.mjs tar ögonblicksbilden med VACUUM INTO från en LÄSKOPPLING. Läsningen sker i en transaktion, resultatet är en fil utan -wal-beroende, och backupen kan aldrig skriva i driftdatabasen. ProtectHome=read-only i enheten spärrar samma sak en gång till. - Filerna hårdlänkas från förra kopian och synkas med rsync. Fjorton dygn av 4,4 GB kostar 4,4 GB. Andra körningen tog 0,48 s. - Varje körning provläser kopian: integrity_check, foreign_key_check, kontrollsumma, att det finns en medlem, att verifikation och de andra tabeller som bara växer inte krympt, och stickprov på filerna mot originalen. Faller något avslutas skriptet med fel och aiserver-backup-larm tar vid. En backup som tystnar är värre än ingen. - backis-backup.timer kör 02:30, före restic 03:21, så att nattens ögonblicksbild följer med till gdrive samma natt. - Gallringen behåller 14 dygn plus första kopian varje månad i ett år. Det senare räddar en skada som upptäcks först efter en säsong.",
+      "docs/BACKUP.md beskriver återläsningen, som är provad och inte påhittad: kopian från i kväll startade en fungerande förening på port 8478 med inloggning, jourschema och medlemsregister. drift/LASMIG.md pekade på aiserver/bin/backup.sh, som inte finns längre."
+    ],
+    "filer": 7
+  },
+  {
+    "id": "993e358",
     "datum": "2026-12-23",
     "typ": "rattning",
     "omrade": "Ekonomi",
@@ -16,7 +431,7 @@
       "Därmed är hela Codex ekonomigranskning genomgången: femton fynd, femton åtgärdade.",
       "509 prov, 0 fel. 31/31 invarianter. Tre klientbyggen. De nya proven faller mot den gamla koden."
     ],
-    "filer": 13
+    "filer": 14
   },
   {
     "id": "7614c0c",
