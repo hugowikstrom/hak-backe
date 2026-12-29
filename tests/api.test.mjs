@@ -278,6 +278,32 @@ test('backansvarig kan skapa pass, autoplanera och markera närvaro', async () =
   assert.ok(lagen.some((l) => l.utfort > 0), 'närvaro ska bli en insats');
 });
 
+test('en passflytt som skapar en krock säger ifrån', async () => {
+  // Spärren vid bokningen tittar på klockan just då. Flyttas passet efteråt
+  // gäller inte det svaret längre – och förut sade ingenting ifrån.
+  const dagen = dag(12);
+  const morgon = await ok('POST', '/api/bemanning/pass', {
+    dagar: [dagen], positioner: [1], start: '06:00', slut: '10:00', behov: 1,
+  });
+  const senare = await ok('POST', '/api/bemanning/pass', {
+    dagar: [dagen], positioner: [1], start: '10:00', slut: '16:00', behov: 1,
+  });
+
+  // Kant i kant: båda går att boka, och det är riktigt.
+  await ok('POST', `/api/bemanning/pass/${morgon.ids[0]}/boka`, { medlem_id: 2 });
+  const andra = await ok('POST', `/api/bemanning/pass/${senare.ids[0]}/boka`, { medlem_id: 2 });
+  assert.ok(!andra.varning, 'två pass kant i kant krockar inte');
+
+  // Morgonpasset dras ut en timme. Nu överlappar de.
+  const flyttat = await ok('PUT', `/api/bemanning/pass/${morgon.ids[0]}`, { slut: '11:00' });
+  assert.match(flyttat.varning || '', /står nu också på/,
+    'den som flyttar passet ska få veta vem som hamnat på två samtidigt');
+
+  // En flytt som inte skapar någon krock säger ingenting.
+  const tyst = await ok('PUT', `/api/bemanning/pass/${morgon.ids[0]}`, { slut: '10:00' });
+  assert.equal(tyst.varning, undefined);
+});
+
 test('rapporterna svarar med siffror', async () => {
   const r = await ok('GET', `/api/rapport/samlad?fran=${dag(-30)}&till=${dag(30)}`);
   assert.ok(r.sno.summa.matningar >= 1);

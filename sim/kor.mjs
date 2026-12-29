@@ -10,13 +10,74 @@
 // om inget anrop klagade – och det är de buggarna som annars hittas av
 // en kassör i mars.
 
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { kontrollera, rapportera } from './invarianter.mjs';
-import { dag, helg, slumpare, Varld } from './varld.mjs';
+import { dag, helg, sattForskjutning, slumpare, Varld } from './varld.mjs';
 
-const DAGAR = Number(process.argv[2] || 14);
-const DB = '/tmp/claude-1000/s/846413051227/scratchpad/sim.db';
+const flagga = (n, d = null) => {
+  const a = process.argv.find((x) => x.startsWith(`--${n}=`));
+  return a === undefined ? d : a.slice(n.length + 3);
+};
+const finns = (n) => process.argv.includes(`--${n}`);
+const SKEDEN_NAMN = ['morgon', 'dag', 'kvall'];
+
+const DAGAR = Number(process.argv.slice(2).find((a) => /^\d+$/.test(a)) || flagga('dagar') || 14);
+const DB = flagga('db', '/tmp/claude-1000/s/846413051227/scratchpad/sim.db');
+const PORT = Number(flagga('port') || 8481);
+const LOSEN = flagga('losen', 'hak2027');
+/**
+ * `--behall` spelar vidare i en förening som redan finns i stället för att
+ * så en ny. Det är skillnaden mellan att PRÖVA systemet och att FYLLA det:
+ * drift får aldrig nollställas, där bor idélådan, utvecklarna och jouren.
+ */
+const BEHALL = finns('behall');
+/**
+ * `--fran=<datum>` skriver en säsong som har hänt i stället för en som
+ * kommer. Kräver att körningen sker under `faketime` med en
+ * tidsstämpelfil – serverns `nu()` och SQLites `date('now')` måste backas
+ * tillsammans, annars får hälften av raderna dagens datum.
+ */
+const FRAN = flagga('fran');
+/**
+ * `--dagnr=` säger vilket dygn i säsongen processen spelar.
+ *
+ * Utan det tror varje process att den är dag noll, och föreningens hela
+ * rytm faller: `d % 7 === 3` slår aldrig, `d === 5` slår aldrig, och
+ * `d % 7 === 0` slår varje dag i stället för varje vecka. Resultatet blev
+ * en säsong med nittio likadana dygn, utan ett enda styrelsemöte, utan
+ * budget och utan en enda träning.
+ *
+ * Numret skiljer sig från kalenderdygnet: klockan står redan på rätt
+ * datum, så `dag(n)` måste räknas från det dygn som spelas. Det är vad
+ * förskjutningen i varld.mjs gör.
+ */
+const DAGNR = Number(flagga('dagnr') || 0);
+/** `--skede=morgon|dag|kvall` spelar en del av dygnet. Utan flagga: hela. */
+const SKEDE = flagga('skede');
+if (SKEDE && !SKEDEN_NAMN.includes(SKEDE)) {
+  console.error(`Okänt skede: ${SKEDE}. Välj morgon, dag eller kvall.`);
+  process.exit(2);
+}
+if (FRAN && !process.env.FAKETIME) {
+  console.error('--fran kräver faketime. Kör via sim/sasong.sh, som sätter FAKETIME och LD_PRELOAD.');
+  process.exit(2);
+}
+if (FRAN && DAGAR !== 1) {
+  // Klockan sätts av miljön när processen startar och kan inte flyttas
+  // inifrån: libfaketime låser sig om den process den förvränger skriver
+  // om sin egen tidsstämpelfil. Alltså ett dygn per process, och
+  // sasong.sh som startar om för varje dygn.
+  console.error('--fran spelar ett dygn i taget. sim/sasong.sh sköter slingan.');
+  process.exit(2);
+}
+
+/** Datumet n dygn efter ett givet datum, lokal tid. */
+const datumEfter = (fran, n) => {
+  const d = new Date(`${fran}T12:00:00`);
+  d.setDate(d.getDate() + n);
+  return d.toLocaleDateString('sv-SE');
+};
 const slump = slumpare();
 const valj = (lista) => lista[Math.floor(slump() * lista.length)];
 const ibland = (p) => slump() < p;
@@ -50,22 +111,35 @@ const FOLK = {
 };
 
 async function main() {
-  for (const f of [DB, `${DB}-wal`, `${DB}-shm`]) if (existsSync(f)) rmSync(f);
-  console.log(`Sår en förening i ${DB} …`);
-  execFileSync('node', ['server/fro.mjs', '--nollstall'], { env: { ...process.env, HAK_DB: DB }, stdio: 'ignore' });
+  if (BEHALL) {
+    if (!existsSync(DB)) { console.error(`Databasen finns inte: ${DB}`); process.exit(2); }
+    console.log(`Spelar vidare i ${DB} – ingenting nollställs.`);
+  } else {
+    for (const f of [DB, `${DB}-wal`, `${DB}-shm`]) if (existsSync(f)) rmSync(f);
+    console.log(`Sår en förening i ${DB} …`);
+    execFileSync('node', ['server/fro.mjs', '--nollstall'], { env: { ...process.env, HAK_DB: DB }, stdio: 'ignore' });
+  }
 
-  const v = new Varld({ db: DB, port: 8481 });
+  const v = new Varld({ db: DB, port: PORT });
   await v.starta();
+  if (FRAN) console.log(`Klockan står på ${FRAN}. Säsongen spelas till ${datumEfter(FRAN, DAGAR - 1)}.`);
   console.log(`Servern uppe. Loggar in ${Object.keys(FOLK).length} personer …`);
+  let inne = 0;
   for (const namn of Object.keys(FOLK)) {
-    const losen = 'hak2027';
-    if (!(await v.loggaIn(namn, namn, losen))) console.log(`  ✖ ${namn} kom inte in`);
+    if (await v.loggaIn(namn, namn, LOSEN)) inne++;
+    else console.log(`  ✖ ${namn} kom inte in`);
+  }
+  if (!inne) {
+    console.error('Ingen kom in. Fel lösenord? Ange --losen=');
+    v.stoppa();
+    process.exit(2);
   }
 
   const db = v.oppnaDb();
   const brott = new Map();
 
-  for (let d = 0; d < DAGAR; d++) {
+  if (FRAN) sattForskjutning(DAGNR);
+  for (let d = DAGNR; d < DAGNR + DAGAR; d++) {
     await enDag(v, d);
     for (const k of kontrollera(db)) {
       if (k.ok) continue;
@@ -166,9 +240,61 @@ const profilFor = (d) => (helg(d)
     gastkop: [0, 2],
     oppet: false,
     snolaggning: 0.7,
-    narvaro: 0.4,
+    // Tre av fyra. Siffran stod på 0,4 och var tänkt att pröva kvotlogiken
+    // med många uteblivna, men över en säsong gav den fler uteblivna pass
+    // än genomförda – en förening som ser ut att inte bry sig. Kvoten
+    // prövas lika väl av var fjärde.
+    narvaro: 0.75,
     passPerPosition: 0,
   });
+
+/**
+ * Dygnets tre skeden.
+ *
+ * Klockan sätts en gång när processen startar och kan inte flyttas
+ * inifrån (se sim/sasong.sh). Spelades hela dygnet i en process hamnade
+ * allt mellan halv sju och sju: fiket sålde dagskaffet, träningen hölls
+ * och styrelsen sammanträdde inom samma kvart. Den som sedan läser dagen
+ * i Backis ser inte en förening utan en lista som ljuger om när saker
+ * sker.
+ *
+ * Alltså tre processer per dygn, var och en med sin egen klocka.
+ */
+const SKEDEN = {
+  // Gryningen: backen görs klar innan någon kommer.
+  morgon: async (v, d, idag, p) => {
+    await ronderna(v, d, idag, p);
+    await snoronden(v, d, idag, p);
+    await bemanningen(v, d, idag, p);
+    await schemaadministration(v, d, idag, p);
+  },
+  // Dagen: backen är öppen, fiket går, folk hyr och något går sönder.
+  dag: async (v, d, idag, p) => {
+    await uthyrningen(v, d, idag, p);
+    await underhallet(v, d, idag, p);
+    await enheterna(v, d, idag, p);
+    await kioskenSaljer(v, p);
+    await gasterKoper(v, d, p);
+    await svepIBacken(v, d, p);
+    await arendena(v, p);
+    await incidenterna(v, d, idag, p);
+    await samakningen(v, d, idag, p);
+    await snoplaneringen(v, d, idag, p);
+  },
+  // Kvällen: träningen, pappersarbetet och styrelsen i klubbstugan.
+  kvall: async (v, d, idag, p) => {
+    await traningen(v, d, idag, p);
+    await evenemangen(v, d, idag, p);
+    await utlaggen(v, idag, p);
+    await pengarna(v, d);
+    await styrelsen(v, d, idag);
+    await arshjulet(v, d);
+    await kassoren(v, d, idag);
+    await avgifterna(v, d, idag);
+    await journalen(v, d, idag, p);
+    await projekten(v, d, idag);
+  },
+};
 
 async function enDag(v, d) {
   const idag = dag(d);
@@ -180,30 +306,8 @@ async function enDag(v, d) {
   // rapporterat varje läsning hon gjorde som ett behörighetshål.
   await v.kartlaggBehorigheter();
 
-  await ronderna(v, d, idag, p);
-  await kioskenSaljer(v, p);
-  await gasterKoper(v, d, p);
-  await svepIBacken(v, d, p);
-  await bemanningen(v, d, idag, p);
-  await schemaadministration(v, d, idag, p);
-  await utlaggen(v, idag, p);
-  await arendena(v, p);
-  await pengarna(v, d);
-  await snoplaneringen(v, d, idag, p);
-  await snoronden(v, d, idag, p);
-  await uthyrningen(v, d, idag, p);
-  await styrelsen(v, d, idag);
-  await kassoren(v, d, idag);
-  await avgifterna(v, d, idag);
-  await arshjulet(v, d);
-  await underhallet(v, d, idag, p);
-  await traningen(v, d, idag, p);
-  await evenemangen(v, d, idag, p);
-  await samakningen(v, d, idag, p);
-  await incidenterna(v, d, idag, p);
-  await journalen(v, d, idag, p);
-  await enheterna(v, d, idag, p);
-  await projekten(v, d, idag);
+  // Ett skede om processen fått ett, annars hela dygnet i ordning.
+  for (const namn of SKEDE ? [SKEDE] : ['morgon', 'dag', 'kvall']) await SKEDEN[namn](v, d, idag, p);
 }
 
 // ---------------------------------------------------------------------------
@@ -462,9 +566,14 @@ async function bemanningen(v, d, idag, p) {
     const igar = dag(d - 1);
     const bokningar = v.db.prepare(
       `SELECT b.id FROM bokning b JOIN pass s ON s.id=b.pass_id
-        WHERE s.datum=? AND b.status='bokad'`).all(igar);
+        WHERE s.datum=? AND b.status IN ('bokad','tilldelad')`).all(igar);
+    // Gårdagens profil, inte dagens. Passen låg på gårdagen, och mättes
+    // ett lördagspass med måndagens närvaro blev fyra av tio uteblivna i
+    // stället för nästan alla närvarande. Över en säsong gav det fler
+    // uteblivna än närvarande, och en förening som ser ut att inte bry sig.
+    const igarsNarvaro = profilFor(d - 1).narvaro;
     for (const b of bokningar) {
-      const status = ibland(p.narvaro) ? 'narvarande' : 'uteblev';
+      const status = ibland(igarsNarvaro) ? 'narvarande' : 'uteblev';
       await v.gor('PUT', `/api/bemanning/bokningar/${b.id}`, { status });
     }
   }
@@ -589,9 +698,17 @@ async function schemaadministration(v, d, idag, p) {
     // Och ett klockslag flyttas: helgen börjar en timme senare i januari.
     const flytta = v.db.prepare(
       `SELECT id FROM pass WHERE datum > ? ORDER BY datum LIMIT 1`).all(dag(d + 7))[0];
-    if (flytta)
-      await v.gor('PUT', `/api/bemanning/pass/${flytta.id}`, { start: '10:00', slut: '16:00' },
+    if (flytta) {
+      const fore = v.db.prepare('SELECT start, slut FROM pass WHERE id=?').get(flytta.id);
+      const ut = await v.gor('PUT', `/api/bemanning/pass/${flytta.id}`, { start: '10:00', slut: '16:00' },
         { fårMisslyckas: true });
+      // Den som lägger schemat läser varningen. Står någon nu på två pass
+      // samtidigt flyttas passet tillbaka – det är vad en människa gör, och
+      // utan det bygger simuleringen krockar den själv anmält.
+      if (ut.ok && ut.data?.varning)
+        await v.gor('PUT', `/api/bemanning/pass/${flytta.id}`, { start: fore.start, slut: fore.slut },
+          { fårMisslyckas: true });
+    }
   }
 
   // --- Påminnelsen går ut --------------------------------------------------
@@ -2641,6 +2758,41 @@ async function kioskenSaljer(v, p) {
       await v.gor('PUT', `/api/fik/kassa/order/${order.data.id}`, { status: 'makulerad' }, { fårMisslyckas: true });
     }
   }
+
+  await kioskenStangerDagen(v);
+}
+
+/**
+ * Fiket arbetar av kön.
+ *
+ * Utan det här steget sålde simuleringen i nittio dygn utan att någonsin
+ * laga eller lämna ut något. Luckan visade till slut 369 beställningar att
+ * laga, den äldsta tvåtusen timmar gammal, och sidan som ska vara dagens
+ * arbetsyta var obrukbar. Det var inte fel i Backis – det var en
+ * simulering som bara spelade halva kiosken.
+ *
+ * Gårdagens och äldre beställningar lämnar kön helt: en kanelbulle från i
+ * förrgår är hämtad eller avbruten, aldrig "tillagas". Dagens får ligga
+ * kvar till en del, för en lucka mitt i passet har alltid några på gång.
+ */
+async function kioskenStangerDagen(v) {
+  v.somm('kiosk');
+  const kassa = await v.gor('GET', '/api/fik/kassa');
+  const oppna = kassa.data?.oppna || [];
+  const idag = kassa.data?.datum;
+  for (const o of oppna) {
+    const gammal = String(o.skapad || '').slice(0, 10) !== idag;
+    if (!gammal && ibland(0.4)) continue;        // några är på gång i luckan
+    // Den som inte betalat när hen hämtar betalar i luckan.
+    const betalsatt = o.betald_tid ? undefined
+      : (o.betalsatt && o.betalsatt !== 'ej_betald' ? o.betalsatt : valj(['kontant', 'swish', 'kort']));
+    // Några hämtas aldrig. Det händer, och de ska gå att skilja från de
+    // som står kvar för att ingen rört dem.
+    const slut = gammal && ibland(0.05) ? 'avbruten' : 'hamtad';
+    await v.gor('PUT', `/api/fik/kassa/order/${o.id}`,
+      slut === 'avbruten' ? { status: 'avbruten' } : { status: 'hamtad', betalsatt },
+      { fårMisslyckas: true });
+  }
 }
 
 /** En medlem som har pengar i plånboken, om någon har det. */
@@ -2702,18 +2854,43 @@ async function utlaggen(v, idag, p) {
   }, { fårMisslyckas: true });
   if (!u.ok) return;
   v.somm('kassor');
-  await v.gor('POST', `/api/utlagg/${u.data.id}/granska`, { status: 'godkand' }, { fårMisslyckas: true });
+  await v.gor('POST', `/api/utlagg/${u.data.id}/godkann`, {}, { fårMisslyckas: true });
   if (ibland(0.7)) await v.gor('POST', `/api/utlagg/${u.data.id}/betala`, {}, { fårMisslyckas: true });
 }
 
 async function arendena(v, p) {
-  if (!ibland(0.3)) return;
-  v.somm(valj(['annika', 'per', 'tobias']));
-  await v.gor('POST', '/api/arenden', {
-    rubrik: valj(['Liften låter', 'Lampa trasig vid nedfarten', 'Snökanon 3 startar inte']),
-    beskrivning: 'Upptäckt under ronden.',
-    prioritet: valj(['lag', 'normal', 'hog']),
-  }, { fårMisslyckas: true });
+  if (ibland(0.3)) {
+    v.somm(valj(['annika', 'per', 'tobias']));
+    await v.gor('POST', '/api/arenden', {
+      rubrik: valj(['Liften låter', 'Lampa trasig vid nedfarten', 'Snökanon 3 startar inte']),
+      beskrivning: 'Upptäckt under ronden.',
+      prioritet: valj(['lag', 'normal', 'hog']),
+    }, { fårMisslyckas: true });
+  }
+  await arendenaArbetasAv(v);
+}
+
+/**
+ * Någon tar hand om det som anmälts.
+ *
+ * Simuleringen anmälde fel i nittio dygn och lagade aldrig ett enda.
+ * Ärendesidan visade till slut åttiotre nya ärenden och åtta avslutade,
+ * vilket inte säger något om Backis utan om en simulering som bara spelade
+ * halva arbetet. En förening som fungerar stänger det den öppnar.
+ */
+async function arendenaArbetasAv(v) {
+  v.somm('jonas');
+  const lista = await v.gor('GET', '/api/arenden?status=ny', undefined, { fårMisslyckas: true });
+  const nya = (lista.data?.arenden || lista.data || []).filter((a) => a.status === 'ny');
+  // Två om dagen: kön ska krympa utan att en dag ser ut som en storstädning.
+  for (const a of nya.slice(0, 2)) {
+    const vem = valj(['jonas', 'annika', 'per']);
+    v.somm(vem);
+    await v.gor('PUT', `/api/arenden/${a.id}`, { status: 'pagar', ansvarig_id: null }, { fårMisslyckas: true });
+    await v.gor('POST', `/api/arenden/${a.id}/handelse`, { text: 'Tittat på det. Går att laga med det vi har.' }, { fårMisslyckas: true });
+    if (ibland(0.7))
+      await v.gor('PUT', `/api/arenden/${a.id}`, { status: 'stangd' }, { fårMisslyckas: true });
+  }
 }
 
 async function pengarna(v, d) {

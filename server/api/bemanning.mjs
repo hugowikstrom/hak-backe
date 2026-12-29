@@ -190,7 +190,7 @@ const lediga = (fran, till, medlem = null, oppna = oppnaPass(fran, till)) => {
 };
 
 /** Lägger till en bokning med alla kontroller. */
-function bokaIn({ pass_id, medlem_id, kalla, status, av, kommentar }) {
+function bokaIn({ pass_id, medlem_id, kalla, status, av, kommentar, strikt = false }) {
   const p = en(
     `SELECT p.*, pos.kravs_roll, pos.nyckel,
             (SELECT count(*) FROM bokning b WHERE b.pass_id=p.id AND b.status IN (${aktivaFragetecken})) AS bokade
@@ -219,18 +219,27 @@ function bokaIn({ pass_id, medlem_id, kalla, status, av, kommentar }) {
        AND p2.start < ? AND p2.slut > ?`,
     medlem_id, ...AKTIVA, p.datum, p.id, p.slut, p.start
   );
-  if (krock && !ansvarig)
+  if (krock && (!ansvarig || strikt))
     throw fel(409, `Krockar med ${krock.namn} ${krock.start}-${krock.slut}`);
 
   const otill = en(
     'SELECT * FROM otillganglighet WHERE medlem_id=? AND fran<=? AND till>=?',
     medlem_id, p.datum, p.datum
   );
-  if (otill && !ansvarig) throw fel(409, `Du är markerad otillgänglig ${otill.fran}–${otill.till}`);
+  if (otill && (!ansvarig || strikt))
+    throw fel(409, `Du är markerad otillgänglig ${otill.fran}–${otill.till}`);
 
   // Den ansvariga får boka över både krock och otillgänglighet – hon kan ha
   // ringt, och ett schema som vägrar går inte att lägga. Men tyst får det
   // inte gå.
+  //
+  // `strikt` tar bort det undantaget, och autoplaneringen kör strikt. En
+  // människa som trycker förbi en varning har gjort en bedömning; en
+  // maskin har inte gjort någon. Utan det skrev autoplaneringen in
+  // tilldelningar som krockade med pass den inte räknat med, och dess egen
+  // catch – "hoppar över det som krockar vid skrivning" – fick aldrig
+  // något att fånga, för bokaIn kastade inte för en ansvarig. Resultatet
+  // var ett schema där samma person stod på två pass samtidigt.
   //
   // Förut stod det bara `&& !ansvarig` på båda spärrarna, och då hände
   // ingenting alls när villkoret bröts: den som lade schemat såg inget, och
@@ -252,6 +261,40 @@ function bokaIn({ pass_id, medlem_id, kalla, status, av, kommentar }) {
     ? (uppdatera('bokning', fanns.id, { status: status || 'bokad', kalla, kommentar, tid: nu() }), fanns.id)
     : spara('bokning', { pass_id, medlem_id, status: status || 'bokad', kalla, kommentar });
   return { id, varningar };
+}
+
+/**
+ * Vilka som nu står på två pass samtidigt, efter att ett pass flyttats.
+ *
+ * Bokningsspärren tittar på klockan i det ögonblick någon bokar sig. Flyttas
+ * passet efteråt gäller inte det svaret längre: två pass som låg kant i kant
+ * glider in över varandra, och den som bokade sig i god tro står plötsligt
+ * på båda. Ingenting sade ifrån – varken till henne eller till den som
+ * flyttade passet.
+ *
+ * Simuleringen hittade det efter nittio dygn: en medlem bokad 10–16 och
+ * 13:30–17 samma dag, båda i sin ordning när de bokades.
+ *
+ * Flytten stoppas inte. Att ändra ett klockslag är ett legitimt beslut, och
+ * den som fattar det ska få veta vem som behöver flyttas – inte hindras.
+ */
+function krockarEfterFlytt(pass_id) {
+  const rader = alla(
+    `SELECT m.namn, pos.namn AS position, p2.start, p2.slut
+       FROM bokning b
+       JOIN pass p ON p.id=b.pass_id
+       JOIN medlem m ON m.id=b.medlem_id
+       JOIN bokning b2 ON b2.medlem_id=b.medlem_id AND b2.pass_id<>b.pass_id
+       JOIN pass p2 ON p2.id=b2.pass_id AND p2.datum=p.datum
+       JOIN position pos ON pos.id=p2.position_id
+      WHERE b.pass_id=? AND b.status IN (${aktivaFragetecken}) AND b2.status IN (${aktivaFragetecken})
+        AND p2.start < p.slut AND p2.slut > p.start`,
+    pass_id, ...AKTIVA, ...AKTIVA
+  );
+  if (!rader.length) return undefined;
+  return rader
+    .map((r) => `${r.namn} står nu också på ${r.position} ${r.start}–${r.slut}.`)
+    .join(' ');
 }
 
 export const rutter = [
@@ -314,7 +357,7 @@ export const rutter = [
       publicerad: bool(kropp.publicerad),
       anteckning: kropp.anteckning === undefined ? undefined : txt(kropp.anteckning),
     });
-    svar(res, 200, en('SELECT * FROM pass WHERE id=?', p.id));
+    svar(res, 200, { ...en('SELECT * FROM pass WHERE id=?', p.id), varning: krockarEfterFlytt(p.id) });
   }),
 
   rutt('DELETE', '/api/bemanning/pass/:id', 'medlem', ({ res, param, medlem }) => {
@@ -525,7 +568,7 @@ export const rutter = [
     transaktion(() => {
       for (const t of forslag.tilldelningar) {
         try {
-          bokaIn({ pass_id: t.pass_id, medlem_id: t.medlem_id, kalla: 'auto', status: 'tilldelad', av: medlem });
+          bokaIn({ pass_id: t.pass_id, medlem_id: t.medlem_id, kalla: 'auto', status: 'tilldelad', av: medlem, strikt: true });
           skrivna++;
         } catch { /* hoppar över det som krockar vid skrivning */ }
       }

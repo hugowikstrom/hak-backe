@@ -204,10 +204,24 @@ export class Varld {
   handelse(text) { this.handelser.push(text); }
 }
 
-/** Hjälp: ett datum n dagar från i dag, lokal tid. */
+/**
+ * Simuleringens dag noll, räknat mot systemklockan.
+ *
+ * Normalt noll: dag `n` ligger `n` dygn fram från i dag, och en körning
+ * fyller framtiden. Ska i stället en säsong som HAR hänt skrivas in måste
+ * serverns egen klocka backas (`faketime`), och då pekar systemklockan på
+ * det dygn som spelas just nu. Förskjutningen säger vilket dygn det är, så
+ * att `dag(n)` fortsätter betyda samma datum oavsett var klockan står.
+ *
+ * Utan förskjutning beter sig allt exakt som förut.
+ */
+let forskjutning = 0;
+export const sattForskjutning = (n) => { forskjutning = n; };
+
+/** Hjälp: ett datum n dagar från simuleringens dag noll, lokal tid. */
 export const dag = (n) => {
   const d = new Date();
-  d.setDate(d.getDate() + n);
+  d.setDate(d.getDate() + n - forskjutning);
   return d.toLocaleDateString('sv-SE');
 };
 
@@ -221,7 +235,7 @@ export const dag = (n) => {
  */
 export const helg = (n) => {
   const d = new Date();
-  d.setDate(d.getDate() + n);
+  d.setDate(d.getDate() + n - forskjutning);
   return d.getDay() === 0 || d.getDay() === 6;
 };
 

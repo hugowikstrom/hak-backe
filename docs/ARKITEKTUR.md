@@ -2683,6 +2683,118 @@ Det är också spärren: ett okänt filnamn ger varken ljud eller transkript,
 så `../../drift/hak.env` pekar inte ut någonting. Att slippa en andra tur
 till tal-till-texten för samma inspelning är en bonus, inte skälet.
 
+## En säsong som har hänt
+
+Backis stod tomt. Trettiotre tabeller hade noll rader: ingen budget,
+inga liftkort, inga blippar, inga möten, inga beslut, inga utlägg. Ett
+system utan data går inte att bedöma — man ser rutnät och rubriker, men
+inte om de svarar på något.
+
+Simuleringen i `sim/` kunde redan spela en hel förening mot det riktiga
+API:t. Tre saker hindrade den från att fylla en förening som finns.
+
+### Den fick inte nollställa
+
+`sim/kor.mjs` raderade sin databas och sådde en ny förening vid varje
+körning. Det är rätt för ett prov och förödande för drift, där idélådan,
+utvecklarna, jouren och lösenorden bor.
+
+`--behall` spelar i stället vidare i en förening som redan finns, och
+`--db=` säger vilken. Utan flaggorna beter sig allt som förut.
+
+### Den skrev framåt
+
+`dag(n)` betydde "n dygn från i dag", och en körning fyllde framtiden. En
+säsong som ska gå att överblicka måste ha hänt: kiosken kan inte ha sålt
+något i morgon.
+
+Att backa klockan räcker inte med en halvmesyr. Backis tar sina
+tidsstämplar ur **två** källor — `nu()` i JavaScript, och `date('now')` i
+SQL på drygt hundra ställen. Backas bara den ena får halva säsongen
+dagens datum, och historiken blir värdelös. `faketime` backar båda, för
+den sitter under dem bägge.
+
+Tre saker måste vara rätt:
+
+- `FAKETIME_DONT_FAKE_MONOTONIC=1`. Utan den förvrängs även den monotona
+  klockan, och då slutar `setTimeout` fungera: servern startar aldrig.
+- Klockan sätts i **miljön**, när processen startar. Skriver den
+  förvrängda processen om sin egen tidsstämpelfil låser sig libfaketime
+  vid nästa klockslag, mitt i ett godtyckligt anrop. Det kostade en
+  förmiddags felsökning, och symtomet var en process som hängde utan
+  utskrift och utan CPU.
+- Alltså **en process per dygn**, och `sim/sasong.sh` som sköter slingan.
+
+### Dygnet spelades på en kvart
+
+Ett dygn tar några sekunder. Gick klockan i egen takt hamnade allt mellan
+halv sju och sju: fiket sålde dagskaffet, träningen hölls och styrelsen
+sammanträdde inom samma kvart. Den som läser dagen i Backis ser då inte
+en förening utan en lista som ljuger om när saker sker.
+
+Därför är dygnet delat i tre skeden med var sin process och var sin
+klocka: `morgon` (ronder, snörond, bemanning), `dag` (uthyrning,
+underhåll, fiket, gästerna, ärenden, incidenter) och `kvall` (träning,
+utlägg, kassa, styrelse, journal). Ronderna hamnar i gryningen, fiket
+mitt på dagen, träningen på kvällen.
+
+### Ett dygn i taget, varje natt
+
+`sim/dagen.sh` spelar dagens dygn och ligger på en systemd-timer,
+`hak-sim-dagen.timer`, tjugo över midnatt. Den stoppar `hak.service` i tio
+sekunder medan den kör: simuleringen talar med en server den startar själv,
+och två servrar på samma SQLite-fil låser varandra i skrivögonblicket.
+
+Den släpper också `byt_losen` på de konton som bär det, och sätter tillbaka
+låset när dygnet är spelat — annars kunde Jonas inte lägga snö, eftersom
+hans konto är låst tills han valt eget lösenord. Återställningen sitter i en
+`trap`, så den körs även om dygnet avbryts.
+
+**Stäng av den dagen klubben börjar på riktigt:**
+
+```
+sudo systemctl disable --now hak-sim-dagen.timer
+```
+
+### Vad som ändå inte är sant
+
+Den simulerade säsongen är simulerad. Den ser riktig ut i varje graf och
+varje lista, och det är hela poängen — men ingen av personerna har varit
+i backen. Säkerhetskopian före fyllningen ligger i `data/backup/`, så
+dagen klubben börjar på riktigt går säsongen att tömma i ett steg.
+
+## Ett pass som flyttas kan göra två av ett
+
+Bokningsspärren frågar om klockan i det ögonblick någon bokar sig. Står du
+redan på ett pass som överlappar får du nej, och är du backansvarig får du
+en varning i stället — du kan ha ringt.
+
+Men svaret gäller bara i det ögonblicket. Flyttas passet efteråt — och det
+gör det, helgen börjar en timme senare i januari — glider två pass som låg
+kant i kant in över varandra. Den som bokade sig i god tro står plötsligt
+på båda, och **ingenting sade ifrån**: inte till henne, och inte till den
+som flyttade passet.
+
+Simuleringen hittade det efter nittio dygn. En medlem stod 10–16 och
+13:30–17 samma dag, båda bokade i sin ordning, månader isär.
+
+`PUT /api/bemanning/pass/:id` svarar därför nu med en `varning` som namnger
+var och en som hamnat på två pass samtidigt. Flytten stoppas inte: att
+ändra ett klockslag är ett legitimt beslut, och den som fattar det ska få
+veta vem som behöver flyttas — inte hindras.
+
+### Och autoplaneringen kör strikt
+
+Samma utredning visade en andra lucka. Autoplaneringen skriver sina
+tilldelningar genom `bokaIn()` med sig själv som ansvarig, och runt varje
+skrivning står `try { … } catch { /* hoppar över det som krockar */ }`.
+Men för en ansvarig kastar `bokaIn()` inte — den varnar. Så fanns det
+ingenting att fånga, och kommentaren beskrev en spärr som inte fanns.
+
+`bokaIn({ strikt: true })` tar bort undantaget, och autoplaneringen kör
+strikt. Skillnaden är inte formell: en människa som trycker förbi en
+varning har gjort en bedömning, och en maskin har inte gjort någon.
+
 ## Filmerna står utanför låset
 
 Genomgångsfilmerna har alltid varit öppna — de är projektsidans sätt att
