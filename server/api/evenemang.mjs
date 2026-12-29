@@ -268,6 +268,14 @@ export const rutter = [
     if (!egen && !far(medlem, 'kassa') && !far(medlem, 'ekonomi'))
       throw fel(403, 'Kräver kassabehörighet');
     if (a.betald_tid) throw fel(409, 'Avgiften är redan betald');
+    // Den som står i kö har ingen plats att betala för. Förut gick det, och
+    // då hade klubben pengar för en plats som kanske aldrig blev ledig –
+    // och en avbokningsspärr ("avgiften är betald") på någon som inte ens
+    // kommit med. Betalningen kommer när platsen gör det.
+    if (a.status !== 'anmald')
+      throw fel(409, a.status === 'reserv'
+        ? 'Anmälan står som reserv. Avgiften betalas när platsen finns.'
+        : 'Anmälan är avbokad');
     if (!e.avgift_ore) throw fel(400, 'Evenemanget är avgiftsfritt');
 
     const m = en('SELECT * FROM medlem WHERE id=?', a.medlem_id);

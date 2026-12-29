@@ -3,9 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, kronor } from '../api.js';
 import { Falt } from '../delar.jsx';
 
-const KATEGORINAMN = {
-  mat: 'Mat', dryck: 'Dryck', fika: 'Fika', godis: 'Gott', liftkort: 'Liftkort', ovrigt: 'Övrigt',
-};
+import { ARTIKELKATEGORI as KATEGORINAMN } from '../../../delad/ordlista.js';
 
 export function Meny({ ga }) {
   const [meny, sattMeny] = useState(null);

@@ -323,7 +323,7 @@ function KorningLada({ id, stang, notis }) {
   return (
     <Lada
       bred
-      titel={`${k.mall} – ${k.utrustning || k.omrade || 'allmänt'}`}
+      titel={`${k.mall} – ${k.plats || k.utrustning || k.omrade || 'allmänt'}`}
       stang={stang}
       fot={
         <>

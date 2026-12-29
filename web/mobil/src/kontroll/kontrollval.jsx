@@ -39,9 +39,12 @@ const startaRond = (mall, objekt, slag, i) =>
 const datum = (d) =>
   d ? new Date(`${d}T12:00`).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
 
+/** "1 dag", "3 dagar". Förut stod det "1 dagar". */
+const dagar = (n) => (n === 1 ? '1 dag' : `${n} dagar`);
+
 /** Raderna under namnet. Tom lista betyder att kortet inte har någon fot. */
 function fotrader(k) {
-  if (k.forsenad_dagar) return [['Utför om:', `${k.forsenad_dagar} dagar försenad`, 'sen']];
+  if (k.forsenad_dagar) return [['Utför om:', `${dagar(k.forsenad_dagar)} försenad`, 'sen']];
   if (k.timmar_kvar != null && k.timmar_kvar > 0)
     return [['Utförs tidigast vid', `${Math.round(k.tidigast_timmar)} h`, '']];
   if (k.timmar_kvar != null && k.timmar_kvar <= 0)
@@ -49,7 +52,7 @@ function fotrader(k) {
   if (k.aldrig) return [['Senast utförd:', 'Ingen gjord', '']];
   const ut = [];
   if (k.senast_datum) ut.push(['Utförs senast', datum(k.senast_datum), '']);
-  if (k.dagar_kvar != null) ut.push(['Utför om:', `${k.dagar_kvar} dagar`, 'kvar']);
+  if (k.dagar_kvar != null) ut.push(['Utför om:', k.dagar_kvar === 0 ? 'i dag' : dagar(k.dagar_kvar), 'kvar']);
   if (k.inom_dagar != null) ut.push(['Utför inom:', `${k.inom_dagar} dagar`, 'kvar']);
   return ut;
 }

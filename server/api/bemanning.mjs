@@ -319,6 +319,8 @@ export const rutter = [
     const start = klocka(kropp.start, 'Start') || (() => { throw fel(400, 'Start krävs'); })();
     const slut = klocka(kropp.slut, 'Slut') || (() => { throw fel(400, 'Slut krävs'); })();
     const skapade = [];
+    // Pass som redan fanns och fick nya tider: samma fråga som vid en flytt.
+    const andrade = [];
     transaktion(() => {
       for (const d of dagar) {
         for (const pos of positioner) {
@@ -334,13 +336,18 @@ export const rutter = [
           if (finns) {
             uppdatera('pass', finns.id, data);
             skapade.push(finns.id);
+            andrade.push(finns.id);
           } else {
             skapade.push(spara('pass', { datum: d, start, position_id: pos, ...data }));
           }
         }
       }
     });
-    svar(res, 201, { antal: skapade.length, ids: skapade });
+    const krockar = andrade.map(krockarEfterFlytt).filter(Boolean);
+    svar(res, 201, {
+      antal: skapade.length, ids: skapade,
+      varning: krockar.length ? krockar.join(' ') : undefined,
+    });
   }),
 
   rutt('PUT', '/api/bemanning/pass/:id', 'medlem', ({ res, param, kropp, medlem }) => {
@@ -393,7 +400,24 @@ export const rutter = [
     const status = ettAv(kropp.status, BOKNINGSSTATUS, 'Status');
     if (status && !ansvarig && !['avbokad', 'bokad'].includes(status))
       throw fel(403, 'Bara ansvariga sätter närvaro');
-    uppdatera('bokning', b.id, { status, kommentar: kropp.kommentar === undefined ? undefined : txt(kropp.kommentar) });
+    // En bokning som väcks till liv igen är en ny bokning och prövas som en.
+    //
+    // Förut skrevs statusen rakt in. Då gick det att boka ett pass, avboka
+    // det, boka ett annat som överlappar – och sedan ångra avbokningen. Ingen
+    // av spärrarna såg det, för de sitter i bokaIn och den här vägen gick
+    // förbi. Samma väg ledde in på ett pass som hunnit bli fullt, och förbi
+    // en anmäld bortovaro. Säsongssimuleringen lämnade exakt ett sådant
+    // överlapp, och det tog en vecka att se var det kom ifrån.
+    let varning;
+    if (status && AKTIVA.includes(status) && !AKTIVA.includes(b.status)) {
+      const { varningar } = bokaIn({
+        pass_id: b.pass_id, medlem_id: b.medlem_id, kalla: b.kalla, status, av: medlem,
+        kommentar: kropp.kommentar === undefined ? b.kommentar : txt(kropp.kommentar),
+      });
+      varning = varningar.length ? varningar.join(' ') : undefined;
+    } else {
+      uppdatera('bokning', b.id, { status, kommentar: kropp.kommentar === undefined ? undefined : txt(kropp.kommentar) });
+    }
     // Närvaro blir en insats i medlemmens historik.
     if (status === 'narvarande') {
       const p = en('SELECT * FROM pass WHERE id=?', b.pass_id);
@@ -406,7 +430,7 @@ export const rutter = [
     } else if (status) {
       kor(`DELETE FROM insats WHERE pass_id=? AND medlem_id=? AND slag='pass'`, b.pass_id, b.medlem_id);
     }
-    svar(res, 200, en('SELECT * FROM bokning WHERE id=?', b.id));
+    svar(res, 200, { ...en('SELECT * FROM bokning WHERE id=?', b.id), varning });
   }),
 
   rutt('DELETE', '/api/bemanning/bokningar/:id', 'medlem', ({ res, param, medlem }) => {

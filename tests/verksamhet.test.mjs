@@ -233,7 +233,10 @@ test('hyresbokning, utlämning med märkning och återlämning', async () => {
   // Kunden anmäler själv med sin kod.
   utloggad();
   const anmald = await ok('POST', `/api/uthyrning/avtal/${avtal.nummer}/anmal-retur?kod=${avtal.kod}`, {});
-  assert.equal(anmald.status, 'aterlamnad');
+  // Kundens ord räcker inte för att stänga hyran: den står kvar som ute,
+  // märkt som anmäld, tills personalen tagit emot utrustningen.
+  assert.notEqual(anmald.status, 'aterlamnad');
+  assert.ok(anmald.retur_anmald, 'anmälan ska synas på avtalet');
 
   const felKod = await anrop('POST', `/api/uthyrning/avtal/${avtal.nummer}/anmal-retur?kod=fel`, {});
   assert.equal(felKod.status, 404);

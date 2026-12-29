@@ -249,6 +249,13 @@ test('när platserna är slut hamnar nästa i reservkön, och kön tömmer sig s
   assert.equal(tredje.status, 'reserv');
   assert.equal(tredje.reserver, 1);
 
+  // En reserv har ingen plats att betala för. Förut gick avgiften att dra,
+  // och då satt klubben med pengar för en plats som kanske aldrig blev ledig.
+  const reserven = (await ok('GET', `/api/evenemang/${id.lager}`)).anmalningar.find((a) => a.status === 'reserv');
+  const forTidigt = await anrop('POST', `/api/evenemang/${id.lager}/anmalan/${reserven.id}/betald`, { betalsatt: 'kontant' });
+  assert.notEqual(forTidigt.status, 200, 'en reservplats går inte att betala');
+  assert.ok([403, 409].includes(forTidigt.status));
+
   // Eva hoppar av. Barnet flyttas upp automatiskt.
   await loggaIn('eva');
   const min = (await ok('GET', `/api/evenemang/${id.lager}`)).min_anmalan;
@@ -306,9 +313,13 @@ test('en annans avgift kvitteras bara av kassan', async () => {
   await loggaIn('per');
   await nekas('POST', `/api/evenemang/${id.lager}/anmalan/${evas.id}/betald`, { betalsatt: 'kontant' }, 403);
   await loggaIn('kassor');
+  // Eva kom in som reserv när lägret var fullt, och inte ens kassan tar
+  // betalt för en plats som inte finns.
+  assert.equal(ny.status, 'reserv');
+  await nekas('POST', `/api/evenemang/${id.lager}/anmalan/${evas.id}/betald`, { betalsatt: 'kontant' }, 409);
+  db.kor("UPDATE evenemangsanmalan SET status='anmald' WHERE id=?", evas.id);
   const r = await ok('POST', `/api/evenemang/${id.lager}/anmalan/${evas.id}/betald`, { betalsatt: 'kontant' });
   assert.ok(r.verifikation.rader.some((x) => x.konto === '1910'), 'kontanter går till kassakontot');
-  assert.equal(ny.status, 'reserv', 'Eva kom in som reserv när lägret var fullt');
 });
 
 test('sista anmälningsdag stänger för medlemmen men inte för arrangören', async () => {

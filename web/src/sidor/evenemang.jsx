@@ -195,7 +195,10 @@ function Evenemangskort({ e, arrangor, saldo_ore, oppna, uppdatera, notis }) {
             <Bricka farg={min.status === 'reserv' ? 'varning' : 'ok'}>
               {min.status === 'reserv' ? 'Du står som reserv' : 'Du är anmäld'}
             </Bricka>
-            {e.avgift_ore > 0 &&
+            {e.avgift_ore > 0 && min.status === 'reserv' && !min.betald_tid && (
+              <span className="svag liten">Avgiften betalas när du har fått en plats</span>
+            )}
+            {e.avgift_ore > 0 && (min.status !== 'reserv' || min.betald_tid) &&
               (min.betald_tid ? (
                 <Bricka farg="ok">Betald</Bricka>
               ) : saldo_ore != null && saldo_ore < e.avgift_ore ? (

@@ -19,16 +19,24 @@ import { api } from '../api.js';
 import { usePlattform } from '../app.jsx';
 import { Kort, Lada, Text, Tomt, useHamta, useNotis, Vanta } from '../delar/bitar.jsx';
 import { BETALSATT, BETALSATT_LUCKAN, far, idag, langDatum, namnet, valen } from '../nytta.js';
+import { ARTIKELKATEGORI } from '../../delad/ordlista.js';
 
 const kronor = (ore) => `${((ore || 0) / 100).toLocaleString('sv-SE')} kr`;
 
 /** Betalsätten som går att kvittera i luckan. Se web/delad/ordlista.js. */
 const LUCKANS = valen(BETALSATT).filter((b) => BETALSATT_LUCKAN.includes(b.varde));
 
-/** Hur länge sedan, i ord. En klocka i luckan säger mindre än "12 min". */
+/**
+ * Hur länge sedan, i ord. En klocka i luckan säger mindre än "12 min".
+ *
+ * Tiden tolkas som LOKAL. Servern stämplar i lokal tid (se tidskolumner i
+ * server/db.mjs); med ett påhängt Z lästes stämpeln som UTC, och då sade
+ * luckan en timme för lite om vintern och två om sommaren – en beställning
+ * som väntat i sjuttio minuter såg ut att ha väntat i tio.
+ */
 function sedan(tid) {
   if (!tid) return '';
-  const min = Math.round((Date.now() - new Date(`${tid}Z`).getTime()) / 60000);
+  const min = Math.round((Date.now() - new Date(String(tid).replace(' ', 'T')).getTime()) / 60000);
   if (min < 1) return 'nyss';
   if (min < 60) return `${min} min`;
   const h = Math.floor(min / 60);
@@ -174,7 +182,13 @@ function Fiket() {
 
 function Orderkort({ order, arbetar, sms, andra }) {
   const [mer, sattMer] = useState(false);
-  const nasta = NASTA[order.status];
+  // Ett liftkort lagas inte. En order med bara kort i gick förut genom
+  // samma kedja som en varm macka – "Börja laga", "Klar", "Hämtad" – tre
+  // tryck för att räcka fram ett kort. Nu är den ett tryck.
+  const baraKort = order.rader.length > 0 && order.rader.every((r) => r.kategori === 'liftkort');
+  const nasta = baraKort && order.status !== 'hamtad'
+    ? { status: 'hamtad', text: 'Lämna ut' }
+    : NASTA[order.status];
   const obetald = !order.betald_tid;
 
   return (
@@ -308,7 +322,7 @@ function Saljlada({ meny, stang, klar }) {
               <button className={kategori ? '' : 'pa'} onClick={() => sattKategori('')}>Allt</button>
               {kategorier.map((k) => (
                 <button key={k} className={kategori === k ? 'pa' : ''} onClick={() => sattKategori(k)}>
-                  {k}
+                  {ARTIKELKATEGORI[k] || k}
                 </button>
               ))}
             </div>
@@ -370,7 +384,7 @@ function Sortimentslada({ stang }) {
   };
   return (
     <Lada titel="Vad är slut i dag?" stang={stang} bred>
-      <p className="liten svag">Det du bockar i försvinner ur gästernas meny direkt.</p>
+      <p className="liten svag">Det du bockar i står kvar i gästernas meny, men grått och märkt Slut i dag.</p>
       {laddar && !data ? (
         <Vanta />
       ) : (
@@ -422,7 +436,7 @@ function Uthyrningen() {
       <div className="sidhuvud">
         <div>
           <h1>Luckan</h1>
-          <div className="undertext">Beställningar som väntar · {langDatum(idag())}</div>
+          <div className="undertext">Bokat, ute och tillbaka · {langDatum(idag())}</div>
         </div>
       </div>
       <div className="luckotopp">
@@ -489,10 +503,13 @@ function Hyreskort({ avtal, lamnaUt, taEmot }) {
         <div className="kolumn" style={{ gap: 2, flex: 1, minWidth: 0 }}>
           <strong className="plats">{avtal.namn || 'Utan namn'}</strong>
           <span className="liten svag">
-            {vantar ? `Bokad ${sedan(avtal.skapad)} sedan` : `Ute${avtal.retur_senast ? ` · åter ${avtal.retur_senast}` : ''}`}
+            {vantar ? `Bokad ${sedan(avtal.skapad)}` : `Ute${avtal.retur_senast ? ` · åter ${avtal.retur_senast}` : ''}`}
             {' · '}{avtal.belopp}
           </span>
         </div>
+        {avtal.retur_anmald && (
+          <span className="luckomarke">Kunden säger: inlämnad</span>
+        )}
         {forsenad && (
           <span className="luckomarke fara">
             {avtal.forsenad_dagar === 1 ? 'Försenad 1 dag' : `Försenad ${avtal.forsenad_dagar} dagar`}

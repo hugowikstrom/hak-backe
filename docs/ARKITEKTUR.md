@@ -2795,6 +2795,107 @@ ingenting att fånga, och kommentaren beskrev en spärr som inte fanns.
 strikt. Skillnaden är inte formell: en människa som trycker förbi en
 varning har gjort en bedömning, och en maskin har inte gjort någon.
 
+### En avbokning som ångras är en ny bokning
+
+Efter säsongen stod ett enda överlapp kvar som ingen spärr förklarade: en
+vanlig medlem på två pass samma eftermiddag, båda bokade av henne själv,
+med två dagar emellan. Bokningsrutten släpper inte igenom det. Vägen gick
+i stället genom `PUT /api/bemanning/bokningar/:id`, som skrev den nya
+statusen rakt in. Boka A, avboka A, boka B som överlappar, och ångra
+sedan avbokningen av A — då stod hon på båda, och ingen av kontrollerna
+hade körts, för de sitter i `bokaIn()` och den vägen gick förbi.
+
+Samma väg ledde in på ett pass som hunnit bli fullt och förbi en anmäld
+bortovaro. Nu går varje statusbyte *från* avbokad eller utebliven *till*
+en aktiv status genom `bokaIn()`, med samma svar som en ny bokning: 409
+för medlemmen, en varning för den ansvariga.
+
+Och ett pass som läggs upp en gång till med `POST /api/bemanning/pass`
+finns redan och ändras — det är en flytt, och svarar numera med samma
+varning som `PUT`.
+
+## Räknaren står på figuren, inte i ordet
+
+Mobilens flikrad är skriven för att aldrig växa ur telefonen:
+`minmax(0, 1fr)`, `overflow: hidden`, `white-space: nowrap`, och korta
+ord med flit. Sedan fick fliken Ronder antalet pågående ronder inskrivet i
+etiketten. "Ronder (3)" är bredare än sin cell, texten är centrerad, och
+då kapas den i *båda* ändar: det stod "onder (3" och såg ut att krocka med
+grannfliken. Felet syntes bara med åtta flikar och minst en pågående rond
+— alltså för backansvarig, mitt i arbetet.
+
+Räknaren är nu en bricka som ligger absolut placerad över flikens figur.
+Den tar ingen bredd, så raden rör sig inte, och `aria-label` säger antalet
+till den som lyssnar i stället för att se.
+
+Samma arv låg bakom ett fel i *Nytt i Backis*: varje rad är en knapp, och
+knappar är `nowrap` och centrerade. På en telefon stod rubriken därför på
+en enda rad, kapad i båda ändar. Rader som är knappar men bär en mening
+måste själva säga `white-space: normal` och börja från vänster.
+
+## En påbörjad rond fortsätts, den dubbleras inte
+
+En rond som pausas ligger kvar under *Pågående*. Men den som blev avbruten
+går sällan dit — hen gör om det hen gjorde första gången: väljer
+checklistan, väljer liften. Det gav en tom rond till, och den halvgjorda
+låg kvar med sin siffra på fliken tills någon tog bort den för hand.
+
+`nyRond()` i `web/mobil/src/ko.js` letar därför först efter en oavslutad
+rond för samma checklista på samma sak (enhet, position eller område) och
+lämnar tillbaka den, märkt `aterupptagen`, så att sidan kan säga "Du hade
+redan börjat". Regeln sitter i kön och inte på sidorna, eftersom tre olika
+sidor startar ronder.
+
+## Filmerna fotas mot en säsong, och varje gång från början
+
+Filmerna visar appen i bruk, så de fotas mot en kopia av driftdatabasen
+med den simulerade säsongen i — inte mot en tom provdatabas. Tre saker
+gör det repeterbart (`film/filma.sh`):
+
+- **Färsk kopia före varje körning.** En tagning klickar sig genom appen
+  och lämnar spår. Nästa körning möter då ett annat läge och klickar fel,
+  och felet ser ut som ett trasigt tagningsmanus.
+- **Ren Chrome-profil.** Ronder bor i telefonens `localStorage`, alltså i
+  profilen och inte i databasen. Gårdagens påbörjade ronder låg annars
+  kvar som *Pågående* i dagens bilder.
+- **Påhittad jour.** Filmerna är öppna för alla, och Mitt-sidan visar
+  jourens namn och nummer. Kopian får en påhittad jour innan något fotas.
+
+Rösten kommer från fonetiksidan i StreamX: samma röst och samma godkända
+uttal som instruktionsfilmerna där. `film/las.py` läser det läget utan att
+skriva i det, läser varje mening fyra gånger, och låter en taligenkännare
+välja den tagning som ligger närmast ordens kända uttal.
+
+## Gästen anmäler, luckan tar emot
+
+Gästens knapp "Jag har lämnat tillbaka" på retursidan stängde hyran. Ingen
+i uthyrningen hade sett utrustningen, och ändå stod avtalet som återlämnat
+och skidorna som lediga. Nu sätter knappen bara `hyresavtal.retur_anmald`.
+Avtalet står kvar i luckan med märket "Kunden säger: inlämnad" tills
+någon tar emot det, och det är mottagandet som gör utrustningen ledig.
+
+Samma tanke i evenemangen: en reserv har ingen plats och kan därför inte
+betala avgiften. Betalningen svarar 409 tills anmälan är `anmald`.
+
+## Matrikeln följer med behörigheten, inte med listan
+
+`GET /api/medlemmar` är namnlistan som schemat behöver, och den får alla
+medlemmar. Personuppgifterna – födelsedatum, adress, målsman, samtycke –
+läggs till bara när den som frågar har `medlemsregister`. Förut stod de
+inte i svaret alls, så sidan Föreningen ritade en matrikel av streck, och
+eftersom bildsamtycket alltid skickas med vid Spara skrevs ett givet
+samtycke över med ett nej varje gång medlemslådan sparades.
+
+Fälten står i `MATRIKELFALT` i `server/auth.mjs`. `publikMedlem()` lämnar
+dem aldrig ut, så inloggningssvaret och alla andra rutter är som förut.
+
+## Ett snöpass räknas i perioden det pågår under
+
+Rapporten frågade efter snöpass som *började* i perioden. Ett pass som
+startat kvällen före – det vanliga – föll utanför, och trettio dagar
+snöläggning kunde visa noll pass. Nu räknas ett pass om det överlappar
+perioden: start senast periodens slut, slut tidigast periodens början.
+
 ## Filmerna står utanför låset
 
 Genomgångsfilmerna har alltid varit öppna — de är projektsidans sätt att

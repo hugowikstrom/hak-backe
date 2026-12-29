@@ -93,7 +93,19 @@ a { color: var(--klubb); }
   font-size: 11px; font-weight: 600; min-width: 0; overflow: hidden;
   white-space: nowrap;
 }
-.botten a .fig { font-size: 20px; line-height: 1; }
+.botten a .fig { font-size: 20px; line-height: 1; position: relative; }
+/* Räknaren ligger OVANPÅ figuren och inte i etiketten. Skriven i texten
+   blev "Ronder" till "Ronder (3)", vilket är bredare än cellen – och då
+   kapade `overflow: hidden` ordet i båda ändar, så att det stod "onder (3"
+   och såg ut att krocka med grannfliken. En absolut placerad bricka tar
+   ingen bredd alls, och raden rör sig inte. */
+.botten a .raknare {
+  position: absolute; top: -5px; left: 50%; margin-left: 3px;
+  min-width: 15px; height: 15px; padding: 0 4px; box-sizing: border-box;
+  border-radius: 8px; background: var(--klubb); color: #fff;
+  font-size: 9px; font-weight: 700; font-style: normal;
+  line-height: 15px; text-align: center;
+}
 .botten a[aria-current='page'] { color: var(--klubb); }
 .botten a[aria-current='page'] .fig { transform: translateY(-1px); }
 
@@ -239,10 +251,12 @@ input[type='checkbox'] { width: 24px; height: 24px; min-height: 0; accent-color:
   padding-bottom: var(--botten); animation: upp .18s ease-out;
 }
 @keyframes upp { from { transform: translateY(14px); opacity: .6; } }
-.ark > header { padding: 14px 16px 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+/* Draghandtaget sitter fast i arkets överkant. Förut saknade det egen
+   höjdangivelse och hamnade mitt i huvudet – rakt över en rubrik på två rader. */
+.ark > header { position: relative; padding: 18px 16px 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .ark > header::before {
   content: ''; position: absolute; left: 50%; transform: translateX(-50%);
-  margin-top: -8px; width: 38px; height: 4px; border-radius: 999px; background: var(--ram);
+  top: 7px; width: 38px; height: 4px; border-radius: 999px; background: var(--ram);
 }
 .ark > .kropp { padding: 8px 16px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
 /* Barnen får inte krympa: en lista med saknade punkter klipptes till en
@@ -352,6 +366,9 @@ input[type='checkbox'] { width: 24px; height: 24px; min-height: 0; accent-color:
 .fraga .svarsknappar { margin-top: 10px; }
 .passrad { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--ram); }
 .passrad:last-child { border-bottom: 0; }
+/* Direkt i ett korts lista har raden ingen kropp omkring sig som ger luft,
+   och texten låg kant i kant med kortets ram. */
+.kort > .lista > .passrad { padding-left: 12px; padding-right: 12px; }
 .passrad .markor { width: 6px; border-radius: 3px; flex: none; align-self: stretch; }
 .passrad .txt { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 .passrad .person { display: flex; align-items: center; justify-content: space-between; padding-top: 4px; }

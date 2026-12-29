@@ -68,9 +68,15 @@ export function Avgifter() {
   };
 
   return (
-    <div className="sida">
-      <div className="rad hopp gap-16">
-        <h2>Medlemsavgifter</h2>
+    <>
+      {/* Samma sidhuvud som Budget och Kassa. Sidan hade en egen ram i ramen
+          och en h2 i stället för rubrik – den såg ut att höra till ett annat
+          program. */}
+      <div className="sidhuvud">
+        <div>
+          <h1>Medlemsavgifter</h1>
+          <div className="undertext">Vem som ska betala vad, och vem som har gjort det</div>
+        </div>
         <div className="knapprad">
           <Val
             varde={vald}
@@ -151,7 +157,7 @@ export function Avgifter() {
       {lada?.slag === 'avgift' && (
         <Avgiftslada a={lada.a} stang={() => sattLada(null)} gor={gor} />
       )}
-    </div>
+    </>
   );
 }
 

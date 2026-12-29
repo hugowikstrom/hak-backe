@@ -46,7 +46,7 @@ export function App() {
         <Marke />
         <div>
           <div className="namn">
-            {ruta.vy === 'uthyrning' ? 'Skiduthyrningen' : ruta.vy === 'liftkort' ? 'Liftkort' : 'Fiket'}
+            {ruta.vy === 'uthyrning' || ruta.vy === 'retur' ? 'Skiduthyrningen' : ruta.vy === 'liftkort' ? 'Liftkort' : 'Fiket'}
           </div>
           <div className="under">Härnösands Alpina</div>
         </div>

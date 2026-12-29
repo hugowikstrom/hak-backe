@@ -2,6 +2,7 @@
 //
 // Alla följer samma trappa som förlagan — arbetsställe, objekt, och
 // därefter det som hör till objektet. Trappan är den klubben kan.
+import { DOKUMENTSLAG } from '../../../delad/ordlista.js';
 import { useState } from 'react';
 import { api } from '../api.js';
 import { klockan, useHamta, useNotis, Vanta } from '../delar.jsx';
@@ -133,7 +134,7 @@ export function Dokumentlista({ vy }) {
             <Ikon namn="dokument" storlek={20} />
             <span className="txt">
               <strong>{x.namn}</strong>
-              <small>{[x.utrustning, x.slag, x.sidor ? `${x.sidor} sidor` : null].filter(Boolean).join(' · ')}</small>
+              <small>{[x.utrustning, DOKUMENTSLAG[x.slag] || x.slag, x.sidor ? `${x.sidor} sidor` : null].filter(Boolean).join(' · ')}</small>
             </span>
             <span aria-hidden="true">›</span>
           </a>

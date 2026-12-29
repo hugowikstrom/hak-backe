@@ -173,8 +173,29 @@ export const inloggningskonton = () =>
       || (RANGER[b.roll] || 0) - (RANGER[a.roll] || 0)
       || a.namn.localeCompare(b.namn, 'sv'));
 
-export const allaMedlemmar = () =>
-  alla('SELECT * FROM medlem ORDER BY aktiv DESC, namn').map(publikMedlem);
+/**
+ * Matrikelns fält: personuppgifter som bara medlemsansvariga ska se.
+ *
+ * De stod aldrig i svaret. Sidan Föreningen ritade en matrikel där varje
+ * kolumn var ett streck och "Saknar födelsedatum" var lika med antalet
+ * medlemmar – och medlemslådan öppnades tom. Värst var kryssrutan för
+ * bildsamtycke: den skickas alltid med, så varje Spara skrev över ett givet
+ * samtycke med ett nej.
+ */
+const MATRIKELFALT = [
+  'medlemsnummer', 'fornamn', 'efternamn', 'fodelsedatum', 'adress', 'postnummer', 'ort',
+  'kategori', 'intradesdatum', 'utradesdatum', 'malsman_namn', 'malsman_telefon', 'malsman_epost',
+  'nodkontakt_namn', 'nodkontakt_telefon', 'licens', 'licens_till', 'samtycke_bild', 'samtycke_tid',
+  'belastningsregister_visat',
+];
+
+/** Alla medlemmar. `medMatrikel` lägger till personuppgifterna – se ovan. */
+export const allaMedlemmar = ({ medMatrikel = false } = {}) =>
+  alla('SELECT * FROM medlem ORDER BY aktiv DESC, namn').map((m) => {
+    const ut = publikMedlem(m);
+    if (medMatrikel) for (const f of MATRIKELFALT) ut[f] = m[f] ?? null;
+    return ut;
+  });
 
 /**
  * Inloggningstyperna: "Kiosken", "Tränaren", "Ordföranden", "Administratör".

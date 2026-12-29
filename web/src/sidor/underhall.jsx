@@ -12,23 +12,12 @@ import {
 import { Tabell } from '../delar/tabell.jsx';
 import { Arshjul as Hjul } from '../delar/hjul.jsx';
 import { ALLVARLIGHET, idag, kortDatum, namnet } from '../nytta.js';
+import { DOKUMENTSLAG } from '../../delad/ordlista.js';
 
 const kronor = (ore) => `${Math.round((ore || 0) / 100).toLocaleString('sv-SE')} kr`;
 
-const SLAGNAMN = {
-  manual: 'Bruksanvisning',
-  servicemanual: 'Servicemanual',
-  reservdelslista: 'Reservdelslista',
-  sprangskiss: 'Sprängskiss',
-  elschema: 'Elschema',
-  ritning: 'Ritning',
-  datablad: 'Datablad',
-  sakerhetsdatablad: 'Säkerhetsdatablad',
-  protokoll: 'Protokoll',
-  intyg: 'Intyg',
-  garanti: 'Garanti',
-  ovrigt: 'Övrigt',
-};
+// Namnen bor i den delade ordlistan: kontrollvyn i mobilen visar samma dokument.
+const SLAGNAMN = DOKUMENTSLAG;
 
 const INTERVALLNAMN = {
   dagar: 'dagar', veckor: 'veckor', manader: 'månader',

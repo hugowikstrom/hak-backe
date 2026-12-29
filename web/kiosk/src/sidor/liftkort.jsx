@@ -100,15 +100,15 @@ function Kortsteg({ kod, sattKod, lage, provar, prova, utanKort }) {
         aria-label="Kortnummer"
       />
       <div className="knappar">
-        <button className="lagg" disabled={!kod.trim() || provar} onClick={prova}>
+        <button className="stor" disabled={!kod.trim() || provar} onClick={prova}>
           {provar ? 'Kollar …' : 'Fortsätt'}
         </button>
         {'BarcodeDetector' in window && (
-          <button className="tom" onClick={() => sattSkannar((v) => !v)}>
+          <button className="stor andra" onClick={() => sattSkannar((v) => !v)}>
             {skannar ? 'Stäng kameran' : 'Skanna'}
           </button>
         )}
-        <button className="tom" disabled={foto?.laser} onClick={() => filvaljare.current?.click()}>
+        <button className="stor andra" disabled={foto?.laser} onClick={() => filvaljare.current?.click()}>
           {foto?.laser ? 'Läser …' : 'Fota numret'}
         </button>
       </div>

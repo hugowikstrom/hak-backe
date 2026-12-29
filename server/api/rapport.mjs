@@ -67,8 +67,14 @@ export function snorapport(fran, till) {
     `SELECT s.*, m.namn AS ansvarig,
             (SELECT count(*) FROM matning WHERE snopass_id=s.id) AS antal_matningar
      FROM snopass s LEFT JOIN medlem m ON m.id=s.ansvarig_id
-     WHERE date(s.start) BETWEEN ? AND ? ORDER BY s.start DESC`,
-    fran, till
+     WHERE date(s.start) <= ? AND date(coalesce(s.slut, 'now')) >= ?
+     ORDER BY s.start DESC`,
+    // Ett pass hör till perioden om det PÅGICK under den, inte bara om det
+    // började i den. Med `start BETWEEN` föll ett pass som startat kvällen
+    // före periodens första dag bort – och ett som pågår just nu syntes
+    // inte alls i trettiodagarsrapporten, fast sidan bredvid sade att det
+    // kördes snö.
+    till, fran
   );
 
   return {

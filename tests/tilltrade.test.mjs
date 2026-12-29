@@ -98,6 +98,27 @@ after(() => {
   rmSync(katalog, { recursive: true, force: true });
 });
 
+test('matrikelns uppgifter når den medlemsansvariga, och ingen annan', async () => {
+  // Sidan Föreningen ritade en matrikel av streck: fälten stod aldrig i
+  // svaret. Och eftersom bildsamtycket alltid skickas med vid Spara skrevs
+  // ett givet samtycke över med ett nej varje gång någon öppnade lådan.
+  db.kor("UPDATE medlem SET fodelsedatum='2011-03-04', medlemsnummer='1042', samtycke_bild=1 WHERE anvandarnamn='viktor'");
+
+  const hela = await admin.ok('GET', '/api/medlemmar');
+  const viktor = hela.find((m) => m.anvandarnamn === 'viktor');
+  assert.equal(viktor.fodelsedatum, '2011-03-04');
+  assert.equal(viktor.medlemsnummer, '1042');
+  assert.equal(viktor.samtycke_bild, 1);
+
+  const vanlig = skapaKlient();
+  await vanlig.loggaIn('vera');
+  const namnlista = await vanlig.ok('GET', '/api/medlemmar');
+  const sedd = namnlista.find((m) => m.anvandarnamn === 'viktor');
+  assert.ok(sedd, 'namnlistan behövs för schemat');
+  assert.ok(!('fodelsedatum' in sedd), 'en vanlig medlem ska inte se någons födelsedatum');
+  assert.ok(!('adress' in sedd));
+});
+
 test('bara den som får styra tillträden kommer åt grupperna', async () => {
   // Kassören har ekonomin men inte nycklarna till systemet.
   const k = await kassor.anrop('GET', '/api/tilltrade');
@@ -493,6 +514,27 @@ test('backansvarig får lägga någon i en grupp hen själv kunde ha satt ihop',
   // Och ta ut igen.
   const ut = await bosse.anrop('DELETE', `/api/tilltrade/grupper/${grupp.id}/medlemmar/5`);
   assert.ok(ut.status < 400, `backansvarig skulle få ta ut någon, gav ${ut.status}`);
+});
+
+
+test('en backansvarig sänker inte administratören och stänger inte av kontot', async () => {
+  // Rangspärren prövade rollen man sätter, inte vem man sätter den på.
+  const bosse = skapaKlient();
+  await bosse.loggaIn('bosse', 'hemligt');
+  const adm = db.en("SELECT * FROM medlem WHERE anvandarnamn='admin'");
+
+  const sank = await bosse.anrop('PUT', `/api/medlemmar/${adm.id}`, { roll: 'medlem' });
+  assert.equal(sank.status, 403);
+  const av = await bosse.anrop('PUT', `/api/medlemmar/${adm.id}`, { aktiv: false });
+  assert.equal(av.status, 403);
+  const kvar = db.en('SELECT roll, aktiv FROM medlem WHERE id=?', adm.id);
+  assert.equal(kvar.roll, 'admin');
+  assert.equal(kvar.aktiv, 1);
+
+  // Oförändrad roll följer alltid med från lådan och ska inte stoppa en
+  // vanlig rättning.
+  const ratta = await bosse.anrop('PUT', `/api/medlemmar/${adm.id}`, { roll: 'admin', telefon: '070-000 00 00' });
+  assert.equal(ratta.status, 200);
 });
 
 test('backansvarig får INTE lägga någon i en grupp som ger mer än hen har', async () => {

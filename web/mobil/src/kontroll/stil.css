@@ -205,7 +205,9 @@ html.kontrollvy { color-scheme: light; }
 .kv-arende .nr { color: #1a73c7; font-size: .92rem; font-weight: 600; }
 /* Husets eget nummer bredvid vyns: "kolla D000123" ska gå att slå upp som
    ärende 123 vid datorn. Samma post, två nummer, inte två poster. */
-.kv-aven { color: var(--kv-svag); font-weight: 400; }
+.kv-aven { color: var(--kv-svag); font-weight: 400; white-space: nowrap; }
+/* Numret och "· ärende 92" hör ihop. Förut bröts de mitt itu på smala kort. */
+.kv-arende .nr { white-space: nowrap; }
 .kv-arende .tid { margin-left: auto; color: var(--kv-svag); font-size: .86rem; }
 .kv-arende h3 { margin: 0; padding: 0 14px; font-size: 1.1rem; font-weight: 700; }
 .kv-arende .objekt { padding: 2px 14px 12px; color: var(--kv-svag); font-size: 1rem; }

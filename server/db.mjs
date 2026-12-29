@@ -232,6 +232,9 @@ function migrera(db) {
     ['pass', 'snofonster_id', 'INTEGER'],
     // Förhandsanmälan: när gästen fyllt i sina uppgifter före besöket.
     ['hyresavtal', 'anmald', 'TEXT'],
+    // När kunden själv sagt att utrustningen är inlämnad. Ett påstående, inte
+    // en återlämning: det är personalen som tar emot.
+    ['hyresavtal', 'retur_anmald', 'TEXT'],
     ['hyresavtal', 'besok_datum', 'TEXT'],
     // Positionen i backen, vid sidan av maskinen. Ett fel under snöläggning
     // sitter oftast på platsen – vattenuttaget, slangen, elen – och inte på

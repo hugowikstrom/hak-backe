@@ -91,6 +91,16 @@ input, textarea, select {
   font: inherit; color: var(--text); background: var(--yta); border: 1px solid var(--ram);
   border-radius: var(--radie-s); padding: 13px; width: 100%; min-height: 50px;
 }
+/* Kryssrutor och radioknappar är inga textfält. Regeln ovan gjorde dem
+   femtio pixlar höga och lika breda som raden – "Hjälm" ritades som en
+   jättelik ruta med etiketten långt ut till höger. */
+input[type='checkbox'], input[type='radio'] {
+  width: 24px; height: 24px; min-height: 0; padding: 0; flex: none; accent-color: var(--klubb-ren);
+}
+/* Knapprader utanför varukorten – liftkortssidans Fortsätt och Fota numret
+   stod förut som webbläsarens grå standardknappar. */
+.knappar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.knappar > button.stor { flex: 1 1 160px; width: auto; }
 input:focus, textarea:focus { outline: 2px solid var(--klubb-ren); outline-offset: -1px; }
 button.stor {
   width: 100%; min-height: 56px; border-radius: 14px; border: 0; background: var(--klubb-ren);

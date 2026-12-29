@@ -94,6 +94,12 @@ export function skapaArende(data, medlem) {
   return hamtaArende(id);
 }
 
+// Händelsen läses av människor. Förut stod nyckeln i texten –
+// "Status: bekraftad → atgardad" – i en logg som annars är på svenska.
+const STATUSNAMN = {
+  ny: 'Ny', bekraftad: 'Bekräftad', pagar: 'Pågår', vantar: 'Väntar', atgardad: 'Åtgärdad', stangd: 'Stängd',
+};
+
 export const rutter = [
   rutt('GET', '/api/arenden', 'medlem', ({ res, fraga }) =>
     svar(res, 200, arendelista({
@@ -189,7 +195,7 @@ export const rutter = [
       stangd: nyStatus === 'stangd' ? nu() : undefined,
     });
     if (nyStatus && nyStatus !== a.status)
-      spara('arendehandelse', { arende_id: a.id, av_id: medlem.id, slag: 'status', text: `Status: ${a.status} → ${nyStatus}` });
+      spara('arendehandelse', { arende_id: a.id, av_id: medlem.id, slag: 'status', text: `Status: ${STATUSNAMN[a.status] || a.status} → ${STATUSNAMN[nyStatus] || nyStatus}` });
     if (nyTilldelad !== undefined && nyTilldelad !== a.tilldelad_id) {
       const m = nyTilldelad ? en('SELECT * FROM medlem WHERE id=?', nyTilldelad) : null;
       spara('arendehandelse', {

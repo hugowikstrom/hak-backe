@@ -302,6 +302,48 @@ test('en passflytt som skapar en krock säger ifrån', async () => {
   // En flytt som inte skapar någon krock säger ingenting.
   const tyst = await ok('PUT', `/api/bemanning/pass/${morgon.ids[0]}`, { slut: '10:00' });
   assert.equal(tyst.varning, undefined);
+
+  // Samma sak när passet läggs upp en gång till med ett senare slut: det
+  // finns redan, så det ändras – och ändringen är en flytt.
+  const omlagt = await ok('POST', '/api/bemanning/pass', {
+    dagar: [dagen], positioner: [1], start: '06:00', slut: '11:30', behov: 1,
+  });
+  assert.match(omlagt.varning || '', /står nu också på/);
+  await ok('PUT', `/api/bemanning/pass/${morgon.ids[0]}`, { slut: '10:00' });
+});
+
+test('en avbokning som ångras prövas som en ny bokning', async () => {
+  // Säsongssimuleringen lämnade ett enda överlapp som ingen spärr förklarade:
+  // samma medlem på två pass samtidigt, båda bokade av henne själv. Vägen
+  // dit gick genom ångra-knappen. Boka A, avboka A, boka B som överlappar –
+  // och ångra sedan avbokningen av A. Statusbytet skrevs rakt in, utan
+  // någon av de kontroller en bokning går igenom.
+  const dagen = dag(14);
+  const a = await ok('POST', '/api/bemanning/pass', {
+    dagar: [dagen], positioner: [1], start: '09:00', slut: '16:00', behov: 1,
+  });
+  const b = await ok('POST', '/api/bemanning/pass', {
+    dagar: [dagen], positioner: [1], start: '13:30', slut: '17:30', behov: 1,
+  });
+
+  await ok('POST', '/api/logga-in', { anvandarnamn: 'ove', losenord: 'hemligt' });
+  const forsta = await ok('POST', `/api/bemanning/pass/${a.ids[0]}/boka`, {});
+  await ok('PUT', `/api/bemanning/bokningar/${forsta.id}`, { status: 'avbokad' });
+  const andra = await ok('POST', `/api/bemanning/pass/${b.ids[0]}/boka`, {});
+
+  const angrad = await anrop('PUT', `/api/bemanning/bokningar/${forsta.id}`, { status: 'bokad' });
+  assert.equal(angrad.status, 409, 'att ångra avbokningen får inte ställa henne på två pass');
+  assert.match(angrad.kropp.fel, /Krockar med/);
+
+  // Och platsen kan ha gått till någon annan under tiden.
+  await ok('PUT', `/api/bemanning/bokningar/${andra.id}`, { status: 'avbokad' });
+  await ok('POST', '/api/logga-in', { anvandarnamn: 'ida', losenord: 'hemligt' });
+  await ok('POST', `/api/bemanning/pass/${a.ids[0]}/boka`, {});
+  await ok('POST', '/api/logga-in', { anvandarnamn: 'ove', losenord: 'hemligt' });
+  const full = await anrop('PUT', `/api/bemanning/bokningar/${forsta.id}`, { status: 'bokad' });
+  assert.equal(full.status, 409, 'ett pass som blivit fullt går inte att ångra sig in på');
+
+  await ok('POST', '/api/logga-in', { anvandarnamn: 'chef', losenord: 'hemligt' });
 });
 
 test('rapporterna svarar med siffror', async () => {
@@ -310,6 +352,21 @@ test('rapporterna svarar med siffror', async () => {
   assert.ok(r.arenden.oppna_totalt >= 1);
   assert.ok(r.bemanning.summa.pass >= 5);
   assert.ok(Object.hasOwn(r.bemanning.rattvisa, 'andel_std'));
+});
+
+test('ett snöpass som pågår räknas i perioden det pågår under', async () => {
+  // Passet började långt före perioden och pågår än. Rapporten frågade
+  // förut efter pass som STARTAT i perioden och svarade noll.
+  const pass = await ok('POST', '/api/sno/pass', { start: `${dag(-40)} 21:30`, anteckning: 'Lång kyla' });
+  const under = await ok('GET', `/api/rapport/sno?fran=${dag(-7)}&till=${dag(0)}`);
+  assert.ok(under.pass.some((p) => p.id === pass.id), 'ett pågående pass hör till veckan');
+
+  // Avslutat före perioden: då hör det inte dit.
+  await ok('PUT', `/api/sno/pass/${pass.id}`, { status: 'avslutat', slut: `${dag(-39)} 06:30` });
+  const efter = await ok('GET', `/api/rapport/sno?fran=${dag(-7)}&till=${dag(0)}`);
+  assert.ok(!efter.pass.some((p) => p.id === pass.id), 'ett pass som slutade för en månad sedan hör inte till veckan');
+  const da = await ok('GET', `/api/rapport/sno?fran=${dag(-39)}&till=${dag(-38)}`);
+  assert.ok(da.pass.some((p) => p.id === pass.id), 'men till dagen det slutade');
 });
 
 test('utskick loggas även när sändning är avstängd', async () => {

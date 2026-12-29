@@ -351,7 +351,7 @@ label.falt { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px;
 label.falt > span.krav::after { content: ' *'; color: var(--fara); }
 input, select, textarea, button { font: inherit; color: inherit; }
 input[type='text'], input[type='number'], input[type='date'], input[type='time'],
-input[type='password'], input[type='email'], select, textarea {
+input[type='password'], input[type='email'], input[type='search'], input[type='tel'], input[type='url'], select, textarea {
   background: var(--bak); border: 1px solid var(--ram-stark); border-radius: var(--radie-s);
   padding: 4px 7px; min-height: 28px; color: var(--text); width: 100%;
 }
@@ -1294,9 +1294,15 @@ table.data tr.sakerhetsrad { background: color-mix(in srgb, var(--fara) 5%, tran
   display: flex; align-items: center; gap: 10px; width: 100%;
   background: none; border: 0; padding: 11px 14px; cursor: pointer;
   text-align: left; font: inherit; color: inherit;
+  /* Raden är en knapp, och knappar ärver `white-space: nowrap` och
+     centrering. För en etikett är det rätt; för en rubrik på en mening
+     betydde det att den stod på en enda rad, centrerad och kapad i båda
+     ändar på en telefon – "tten, klippet och dagsrapporten: de tre sista
+     ur granskni". Här ska texten få radbrytas och börja från vänster. */
+  white-space: normal; justify-content: flex-start;
 }
 .nytttopp:hover { background: var(--yta-hover, rgba(0,0,0,.03)); }
-.nyttrubrik { flex: 1; font-weight: 600; }
+.nyttrubrik { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .nyttpil { color: var(--text-svag); }
 .nyttkropp { padding: 2px 14px 14px; border-top: 1px solid var(--kant); }
 .nyttkropp p { margin: 10px 0; max-width: 72ch; line-height: 1.55; }
@@ -1397,6 +1403,7 @@ table.data tr.sakerhetsrad { background: color-mix(in srgb, var(--fara) 5%, tran
 
 /* Rött datum på det som passerat sitt slutdatum. */
 .farotext { color: var(--fara); font-weight: 600; }
+.oktext { color: var(--ok, var(--klubb)); font-weight: 600; }
 
 /* ---- Budget mot utfall ---- */
 /*

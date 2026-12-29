@@ -31,6 +31,12 @@ const STATUS = {
   gor_om: { namn: 'Görs om', farg: 'fara' },
   avfard: { namn: 'Avfärdad', farg: '' },
 };
+// "Väntar på ditt svar" gäller den som lämnade idén. Alla andra såg
+// samma ord och trodde att frågan var ställd till dem.
+const statusnamn = (ide, jag) =>
+  ide.status === 'levererad' && ide.skapad_av_id !== jag?.id
+    ? 'Väntar på inlämnarens svar'
+    : STATUS[ide.status]?.namn;
 const UTFORARNAMN = { claude: 'Claude', codex: 'Codex', manuell: 'För hand' };
 // En idé som beställts men inte rapporterats, eller rapporterats men inte
 // besvarats, är inte klar. Används för att veta när Exekvera ska visas.
@@ -105,7 +111,7 @@ export function Ideer() {
             { falt: 'kategori', rubrik: 'Gäller', visa: (i) => KATEGORINAMN[i.kategori] || i.kategori },
             { falt: 'skapad_av', rubrik: 'Av' },
             { falt: 'ljudfil', rubrik: 'Ljud', visa: (i) => (i.ljudfil ? <Bricka>🎤</Bricka> : '') },
-            { falt: 'status', rubrik: 'Status', visa: (i) => <Bricka farg={STATUS[i.status]?.farg}>{STATUS[i.status]?.namn}</Bricka> },
+            { falt: 'status', rubrik: 'Status', visa: (i) => <Bricka farg={STATUS[i.status]?.farg}>{statusnamn(i, jag)}</Bricka> },
             { falt: 'backlog_ref', rubrik: 'Backlog', visa: (i) => (i.backlog_ref ? <span className="num">{i.backlog_ref}</span> : '–') },
           ]}
         />
@@ -287,7 +293,11 @@ function IdeLada({ ide, farGranska, farExekvera, stang, uppdaterat }) {
             <button className="fara" onClick={() => spara({ status: 'avfard' })}>Avfärda</button>
           )}
           <span className="vaxa" />
-          <button onClick={() => spara({ status: 'granskad' })}>Spara</button>
+          {/* Spara märker en NY idé som läst – när den som läser är någon som
+              granskar. Förut sattes "Läst" alltid: även när inlämnaren
+              rättade ett stavfel i sin egen idé, och även på en idé som
+              redan var klar. */}
+          <button onClick={() => spara(farGranska && ide.status === 'ny' && !minEgen ? { status: 'granskad' } : {})}>Spara</button>
           {/* Rapporten skrivs när bygget är gjort. Knappen finns bara när
               det finns något att rapportera om. */}
           {farExekvera && PAGANG.has(ide.status) && (
@@ -347,7 +357,7 @@ function IdeLada({ ide, farGranska, farExekvera, stang, uppdaterat }) {
       )}
 
       <div className="rad hopp">
-        <Bricka farg={STATUS[ide.status]?.farg}>{STATUS[ide.status]?.namn}</Bricka>
+        <Bricka farg={STATUS[ide.status]?.farg}>{statusnamn(ide, jag)}</Bricka>
         <Bricka>{KATEGORINAMN[ide.kategori] || ide.kategori}</Bricka>
         <span className="liten svag">Inlämnad {tidpunkt(ide.skapad)} av {ide.skapad_av}</span>
         {ide.sida && <Bricka>Från {ide.sida}</Bricka>}

@@ -309,14 +309,17 @@ export function App() {
                   key={f.namn}
                   href="#"
                   aria-current={vy.namn === f.namn ? 'page' : undefined}
+                  aria-label={f.namn === 'hem' && pagaende > 0 ? `${f.text}, ${pagaende} pågående` : undefined}
                   onClick={(e) => {
                     e.preventDefault();
                     ga(f.namn);
                   }}
                 >
-                  <span className="fig" aria-hidden="true">{f.fig}</span>
+                  <span className="fig" aria-hidden="true">
+                    {f.fig}
+                    {f.namn === 'hem' && pagaende > 0 ? <i className="raknare">{pagaende}</i> : null}
+                  </span>
                   {f.text}
-                  {f.namn === 'hem' && pagaende > 0 ? ` (${pagaende})` : ''}
                 </a>
               ))}
             </nav>}

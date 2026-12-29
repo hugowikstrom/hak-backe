@@ -23,13 +23,14 @@ import {
  * här skulle de två glida isär, och rutorna lova något menyn inte håller.
  */
 const IKON = {
-  start: '🏔', oversikt: '🗺', bemanning: '📋', snoplan: '🗓', jour: '📞',
+  start: '🏔', oversikt: '🗺', bemanning: '📋', snoplan: '🌨', jour: '📞',
   snolaggning: '❄', enheter: '🎛', checklistor: '✅', journal: '📓',
   arenden: '🔧', incidenter: '🚑', underhall: '🛠', register: '🗂',
   luckan: '🪟', kassa: '💳', liftkort: '🎟', planbok: '👛', ekonomi: '📊',
   utlagg: '🧾', forening: '👥', traning: '🎿', evenemang: '🏁',
   samakning: '🚗', ideer: '💡', rapporter: '📈', projekt: '🚧',
   nytt: '✨', hjalp: '❓', mina: '🙋', tilltrade: '🔑',
+  moten: '🪑', beslut: '⚖', budget: '🧮', avgifter: '🪪', arshjul: '🗓',
 };
 
 function Rutor() {

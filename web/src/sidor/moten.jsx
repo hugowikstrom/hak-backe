@@ -274,7 +274,7 @@ function MotesLada({ id, medlemmar, stang, uppdaterat }) {
             ['beslut', `Beslut (${m.beslut.length})`],
             ['protokoll', 'Protokoll'],
           ].map(([n, t]) => (
-            <button key={n} className={aktiv === n ? 'aktiv' : ''} onClick={() => sattFlik(n)}>{t}</button>
+            <button key={n} aria-selected={aktiv === n} onClick={() => sattFlik(n)}>{t}</button>
           ))}
         </nav>
 

@@ -8,6 +8,13 @@ import { ALLVARLIGHET, ARENDESTATUS, ARENDETYP, initialer, minstRoll, PRIORITET,
 
 const PRIOVAL = Object.entries(PRIORITET).map(([v, p]) => ({ varde: v, text: `${v} ${p.namn}` }));
 
+/**
+ * Äldre statushändelser sparades med nyckeln i texten: "bekraftad → atgardad".
+ * Nya skrivs på svenska av servern; de gamla översätts här när de visas.
+ */
+const statustext = (t) =>
+  String(t || '').replace(/\b(ny|bekraftad|pagar|vantar|atgardad|stangd)\b/g, (n) => ARENDESTATUS[n]?.namn || n);
+
 export function Arenden() {
   const jag = useJag();
   const notis = useNotis();
@@ -225,7 +232,7 @@ function Arende({ id, jag, medlemmar, stang, notis }) {
             <span className="num liten svag">{tidpunkt(h.tid)}</span>
             <span>
               {h.slag === 'atgard' && <Bricka farg="ok">Åtgärd</Bricka>}{' '}
-              {h.text}
+              {h.slag === 'status' ? statustext(h.text) : h.text}
               <span className="liten svagare"> — {h.av || 'systemet'}</span>
             </span>
           </div>

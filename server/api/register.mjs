@@ -73,7 +73,10 @@ function kravKompetens(medlem, kompetens) {
 
 export const rutter = [
   // ---- medlemmar ----
-  rutt('GET', '/api/medlemmar', 'medlem', ({ res }) => svar(res, 200, allaMedlemmar())),
+  // Alla får namnlistan – schemat behöver den. Personuppgifterna följer
+  // bara med till den som har hand om medlemsregistret.
+  rutt('GET', '/api/medlemmar', 'medlem', ({ res, medlem }) =>
+    svar(res, 200, allaMedlemmar({ medMatrikel: far(medlem, 'medlemsregister') }))),
 
   rutt('POST', '/api/medlemmar', 'backansvarig', ({ res, kropp, medlem }) => {
     const anvandarnamn = kravTxt(kropp.anvandarnamn, 'Användarnamn', 40).toLowerCase();
@@ -103,7 +106,18 @@ export const rutter = [
   rutt('PUT', '/api/medlemmar/:id', 'backansvarig', ({ res, param, kropp, medlem }) => {
     const m = en('SELECT * FROM medlem WHERE id=?', param.id);
     if (!m) throw fel(404, 'Medlemmen finns inte');
-    kravRang(medlem, kropp.roll);
+    // Rangspärren gäller den roll man SÄTTER. Den sa ingenting om vem man
+    // sätter den på: en backansvarig kunde göra administratören till medlem,
+    // eller stänga av kontot. Den som står över en rör man varken roll
+    // eller aktiv på. Oförändrad roll släpps igenom – lådan skickar alltid
+    // med rollen, och annars gick inte ens telefonnumret att rätta.
+    const over = rollNiva(m) > rollNiva(medlem);
+    const byterRoll = kropp.roll !== undefined && kropp.roll !== m.roll;
+    if (over && byterRoll)
+      throw fel(403, 'Du kan inte ändra rollen på någon med högre behörighet än din egen');
+    if (over && kropp.aktiv !== undefined && !kropp.aktiv && m.aktiv)
+      throw fel(403, 'Du kan inte stänga av någon med högre behörighet än din egen');
+    if (byterRoll) kravRang(medlem, kropp.roll);
     // Rangspärren ovan gäller bara fältet `roll`. Lösenordsvägen gick
     // förbi den: man höjer inte sin egen roll, man tar över ett konto som
     // redan har högre. Därför samma spärr på den som byts.

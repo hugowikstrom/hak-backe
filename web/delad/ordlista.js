@@ -238,3 +238,32 @@ export const MEDLEMSKATEGORI = {
   aktiv: 'Aktiv', stod: 'Stödmedlem', familj: 'Familj', heders: 'Hedersmedlem',
   ledare: 'Ledare', provapa: 'Prova på', funktion: 'Funktionskonto', system: 'Systemkonto',
 };
+
+/**
+ * Kioskens varugrupper, som gästen och luckan ska se dem.
+ *
+ * Kiosken hade sin egen lista och luckan ingen: där stod nycklarna råa –
+ * "mat", "godis" – på knapparna, medan gästen såg "Mat" och "Gott".
+ */
+export const ARTIKELKATEGORI = {
+  mat: 'Mat', dryck: 'Dryck', fika: 'Fika', godis: 'Gott', liftkort: 'Liftkort', ovrigt: 'Övrigt',
+};
+
+/**
+ * Vad ett dokument är. Webben hade listan för sig själv, och kontrollvyn
+ * i mobilen skrev därför nyckeln rakt av: "ovrigt", "sakerhetsdatablad".
+ */
+export const DOKUMENTSLAG = {
+  manual: 'Bruksanvisning',
+  servicemanual: 'Servicemanual',
+  reservdelslista: 'Reservdelslista',
+  sprangskiss: 'Sprängskiss',
+  elschema: 'Elschema',
+  ritning: 'Ritning',
+  datablad: 'Datablad',
+  sakerhetsdatablad: 'Säkerhetsdatablad',
+  protokoll: 'Protokoll',
+  intyg: 'Intyg',
+  garanti: 'Garanti',
+  ovrigt: 'Övrigt',
+};

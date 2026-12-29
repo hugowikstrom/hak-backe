@@ -20,6 +20,9 @@ import {
 const klockan = (t) => (t || '').slice(11, 16);
 const dagOchTid = (t) => `${kortDatum((t || '').slice(0, 10))} ${klockan(t)}`;
 
+/** Timmar med decimalkomma. Förut stod det "5.8" i en svensk tabell. */
+const svTal = (n) => (n == null ? '–' : Number(n).toLocaleString('sv-SE', { maximumFractionDigits: 1 }));
+
 export function Snoplan() {
   const [flik, sattFlik] = useState('fonster');
   const underskott = useHamta(() => api.hamta('/api/snoplan/underskott'), [flik]);
@@ -118,7 +121,7 @@ function Fonster() {
             kolumner={[
               { falt: 'fran', rubrik: 'Från', visa: (p) => dagOchTid(p.fran) },
               { falt: 'till', rubrik: 'Till', visa: (p) => dagOchTid(p.till) },
-              { falt: 'timmar', rubrik: 'Timmar', sifra: true },
+              { falt: 'timmar', rubrik: 'Timmar', sifra: true, visa: (p) => svTal(p.timmar) },
               { falt: 'lagsta', rubrik: 'Lägsta wetbulb', sifra: true, visa: (p) => `${tal(p.lagsta)} °C` },
               {
                 falt: 'sparat',
@@ -299,7 +302,7 @@ function GorPass({ fonster, klar }) {
                 { falt: 'datum', rubrik: 'Datum', visa: (p) => kortDatum(p.datum) },
                 { falt: 'start', rubrik: 'Start' },
                 { falt: 'slut', rubrik: 'Slut' },
-                { falt: 'timmar', rubrik: 'Timmar', sifra: true },
+                { falt: 'timmar', rubrik: 'Timmar', sifra: true, visa: (p) => svTal(p.timmar) },
                 { falt: 'slag', rubrik: 'Slag' },
                 { falt: 'behov', rubrik: 'Behov', sifra: true },
                 { falt: 'finns', rubrik: '', sortlos: true, visa: (p) => (p.finns ? <Bricka farg="varning">finns redan</Bricka> : '') },

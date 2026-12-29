@@ -79,7 +79,7 @@ export async function uppmatt() {
   try {
     kalldata = await feederEnheter();
   } catch (e) {
-    kallfel = String(e.message || e);
+    kallfel = begripligt(e, 'Givarna hos Feeder');
   }
 
   const perId = new Map((kalldata?.enheter || []).map((e) => [e.device_id, e]));
@@ -94,7 +94,7 @@ export async function uppmatt() {
   try {
     station = await stationer();
   } catch (e) {
-    station = { fel: String(e.message || e), punkter: [], ej_med: [] };
+    station = { fel: begripligt(e, 'Väderstationerna'), punkter: [], ej_med: [] };
   }
   const stationspunkter = (station?.punkter || [])
     .map((p) => franVaderpunkt(p, { plats: backen }))
@@ -120,6 +120,23 @@ export async function uppmatt() {
         antal: stationspunkter.length, ej_med: station?.ej_med || [] },
     ],
   };
+}
+
+/**
+ * Källans fel, sagt så att den som läser sidan kan göra något med det.
+ *
+ * Förut gick felets råa text ända ut: "Feeder-token saknas
+ * (HAK_FEEDER_TOKEN) · vader-servern svarade 401 på /api/sno". Det är
+ * rätt upplysning till den som sköter servern och fel till alla andra –
+ * namnet på en miljövariabel hör inte hemma på en sida en medlem läser.
+ * Originalet hamnar i loggen, där det hör hemma.
+ */
+function begripligt(e, namn) {
+  const ra = String(e?.message || e);
+  console.warn(`[givare] ${namn}: ${ra}`);
+  if (/saknas/i.test(ra)) return `${namn} är inte anslutna till klubben.`;
+  if (/\b(401|403)\b/.test(ra)) return `${namn} släpper inte in Backis just nu. Den som sköter servern behöver förnya nyckeln.`;
+  return `${namn} svarar inte just nu.`;
 }
 
 export const rutter = [

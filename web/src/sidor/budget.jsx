@@ -274,11 +274,20 @@ function Postlista({ poster, budget, las, gor }) {
         },
         {
           falt: 'differens_ore',
-          rubrik: 'Differens',
+          // Kvar till helårsbudgeten, sagt i ord. Som ren differens blev en
+          // intäktspost som låg FÖRE årets gång – grön mätare, hälften inne
+          // när en fjärdedel av året gått – ändå röd och minus, för att hela
+          // årets intäkt inte kommit in än. Rött betyder nu en enda sak: en
+          // kostnad som gått över sin budget.
+          rubrik: 'Kvar till budget',
           sifra: true,
-          visa: (p) => (p.belopp_ore
-            ? <span className={p.differens_ore < 0 ? 'farotext' : undefined}>{p.differens}</span>
-            : <span className="svagare">–</span>),
+          visa: (p) => {
+            if (!p.belopp_ore) return <span className="svagare">–</span>;
+            const d = p.differens_ore;
+            if (p.slag === 'intakt')
+              return d < 0 ? `${kr(-d)} kvar` : <span className="oktext">{kr(d)} över</span>;
+            return d >= 0 ? `${kr(d)} kvar` : <span className="farotext">{kr(-d)} över</span>;
+          },
         },
         ...(las ? [] : [{
           falt: 'red',

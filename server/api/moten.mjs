@@ -229,6 +229,14 @@ const harUppdrag = (medlem) => !!uppdragen(medlem).length;
 const farSeUtkast = (medlem) =>
   harUppdrag(medlem) || minstRoll(medlem, 'backansvarig') || medlem?.roll === 'admin';
 
+/**
+ * Mötet som en skrivrutt svarar med. Den som fick skriva får skriva – men
+ * svaret saknade `far_skriva`, och klienten lägger svaret rakt in som ny
+ * data. Efter första ändringen försvann därför lägesknapparna, närvarovalen
+ * och kallelsen ur lådan tills man stängde och öppnade den igen.
+ */
+const skrivsvar = (id) => ({ ...motet(id), far_skriva: true });
+
 export const rutter = [
   rutt('GET', '/api/moten', 'medlem', ({ res, fraga, medlem }) => {
     const lista = motena({
@@ -288,7 +296,7 @@ export const rutter = [
     // och ett tomt möte är ingen hjälp alls.
     for (const [i, rubrik] of standardpunkter(slag).entries())
       spara('motespunkt', { mote_id: id, ordning: (i + 1) * 10, rubrik });
-    svar(res, 201, motet(id));
+    svar(res, 201, skrivsvar(id));
   }),
 
   rutt('PUT', '/api/moten/:id', 'medlem', ({ res, param, kropp, medlem }) => {
@@ -315,7 +323,7 @@ export const rutter = [
       anteckning: kropp.anteckning === undefined ? undefined : txt(kropp.anteckning, 4000),
       uppdaterad: nu(),
     });
-    svar(res, 200, motet(m.id));
+    svar(res, 200, skrivsvar(m.id));
   }),
 
   rutt('DELETE', '/api/moten/:id', 'medlem', ({ res, param, medlem }) => {
@@ -355,7 +363,7 @@ export const rutter = [
     uppdatera('mote', m.id, {
       status: 'justerat', justerat_tid: nu(), justerat_av_id: medlem.id, uppdaterad: nu(),
     });
-    svar(res, 200, motet(m.id));
+    svar(res, 200, skrivsvar(m.id));
   }),
 
   // ---- dagordningen ----
@@ -374,7 +382,7 @@ export const rutter = [
       arende_id: heltal(kropp.arende_id) ?? null,
       ide_id: heltal(kropp.ide_id) ?? null,
     });
-    svar(res, 201, { ...motet(m.id), ny_punkt: id });
+    svar(res, 201, { ...skrivsvar(m.id), ny_punkt: id });
   }),
 
   rutt('PUT', '/api/moten/punkter/:id', 'medlem', ({ res, param, kropp, medlem }) => {
@@ -390,7 +398,7 @@ export const rutter = [
       anteckning: kropp.anteckning === undefined ? undefined : txt(kropp.anteckning, 8000),
       foredragande_id: kropp.foredragande_id === undefined ? undefined : (heltal(kropp.foredragande_id) ?? null),
     });
-    svar(res, 200, motet(p.mote_id));
+    svar(res, 200, skrivsvar(p.mote_id));
   }),
 
   rutt('DELETE', '/api/moten/punkter/:id', 'medlem', ({ res, param, medlem }) => {
@@ -399,7 +407,7 @@ export const rutter = [
     if (!p) throw fel(404, 'Punkten finns inte');
     kravOjusterat(motesrad(p.mote_id));
     kor('DELETE FROM motespunkt WHERE id=?', p.id);
-    svar(res, 200, motet(p.mote_id));
+    svar(res, 200, skrivsvar(p.mote_id));
   }),
 
   // ---- röstlängden ----
@@ -424,7 +432,7 @@ export const rutter = [
         rostratt: kropp.rostratt === false ? 0 : 1,
         roll: txt(kropp.roll, 40),
       });
-    svar(res, 200, motet(m.id));
+    svar(res, 200, skrivsvar(m.id));
   }),
 
   rutt('DELETE', '/api/moten/:id/narvaro/:medlem_id', 'medlem', ({ res, param, medlem }) => {
@@ -432,7 +440,7 @@ export const rutter = [
     const m = motesrad(param.id);
     kravOjusterat(m);
     kor('DELETE FROM motesnarvaro WHERE mote_id=? AND medlem_id=?', m.id, param.medlem_id);
-    svar(res, 200, motet(m.id));
+    svar(res, 200, skrivsvar(m.id));
   }),
 
   /**
@@ -464,7 +472,7 @@ export const rutter = [
         lagda++;
       }
     });
-    svar(res, 200, { ...motet(m.id), lagda });
+    svar(res, 200, { ...skrivsvar(m.id), lagda });
   }),
 
   // ---- besluten ----
@@ -490,7 +498,7 @@ export const rutter = [
       // uppgift. Det hände, och det är allt.
       status: ['bordlagt', 'avslag'].includes(kropp.utfall) ? 'avskrivet' : 'oppet',
     });
-    svar(res, 201, { ...motet(m.id), nytt_beslut: id });
+    svar(res, 201, { ...skrivsvar(m.id), nytt_beslut: id });
   }),
 
   /**

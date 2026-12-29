@@ -111,6 +111,7 @@ const publiktAvtal = (a) => ({
   utlamnad_tid: a.utlamnad_tid,
   retur_senast: a.retur_senast,
   retur_tid: a.retur_tid,
+  retur_anmald: a.retur_anmald || null,
   skapad: a.skapad,
   rader: a.rader.map((r) => ({ namn: r.namn, antal: r.antal, pris_ore: r.pris_ore, markning: r.markning, aterlamnad: !!r.aterlamnad })),
   anmald: a.anmald || null,
@@ -255,12 +256,13 @@ export const rutter = [
     tak(`retur:${req.socket.remoteAddress}`, 30);
     const a = en('SELECT * FROM hyresavtal WHERE nummer=?', param.nummer);
     if (!a || a.returkod !== (fraga.get('kod') || kropp.kod)) throw fel(404, 'Avtalet finns inte');
-    if (UTE.includes(a.status))
-      uppdatera('hyresavtal', a.id, {
-        status: 'aterlamnad',
-        retur_tid: nu(),
-        anteckning: [a.anteckning, 'Kunden anmälde återlämning själv'].filter(Boolean).join(' · '),
-      });
+    // Kundens knapp är ett påstående, inte en återlämning. Förut satte den
+    // avtalet till återlämnat direkt, och då försvann hyran ur luckan utan
+    // att någon i personalen sett utrustningen – medan kundens sida lovade
+    // att "personalen prickar av den när de tagit emot den". Nu märks
+    // avtalet som anmält och står kvar tills någon tar emot det.
+    if (UTE.includes(a.status) && !a.retur_anmald)
+      uppdatera('hyresavtal', a.id, { retur_anmald: nu() });
     svar(res, 200, publiktAvtal(hamtaAvtal(a.id)));
   }),
 

@@ -145,6 +145,7 @@ export function Mitt() {
         omrade: val?.slag === 'omrade' ? val : null,
         snoplats: val?.slag === 'snoplats' ? { ...val, under: val.maskin } : null,
       });
+      if (ny.aterupptagen) notis('Du hade redan börjat – fortsätter där du var.');
       synka().catch(() => {});
       ga('rond', { lokalId: ny.lokalId });
     } catch (e) {

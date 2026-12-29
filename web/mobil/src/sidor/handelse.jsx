@@ -69,7 +69,7 @@ export function Handelse() {
       <header>
         <h2>Rapportera händelse</h2>
         <p className="liten svag" style={{ margin: '4px 0 12px' }}>
-          Prata på som du skulle berättat det för Jonas. Du får läsa igenom innan något sparas.
+          Prata på som du skulle berättat det för en kollega. Du får läsa igenom innan något sparas.
         </p>
       </header>
 

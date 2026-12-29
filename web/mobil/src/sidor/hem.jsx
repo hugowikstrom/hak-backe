@@ -55,6 +55,7 @@ export function Hem({ vy, ronder }) {
       snoplats: objekt?.slag === 'snoplats' ? objekt.post : null,
     });
     sattVald(null);
+    if (rond.aterupptagen) notis('Du hade redan börjat – fortsätter där du var.');
     synka().catch(() => {});
     ga('rond', { lokalId: rond.lokalId });
   };

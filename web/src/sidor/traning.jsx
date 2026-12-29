@@ -26,7 +26,9 @@ export function Traning() {
         flikar={[
           { nyckel: 'tillfallen', text: 'Tillfällen och närvaro' },
           { nyckel: 'stod', text: 'Aktivitetsstöd' },
-          { nyckel: 'rapport', text: 'Medlemsrapport' },
+          // Rapporten är matrikeluppgifter. Utan behörigheten ledde fliken
+          // bara till ett nej.
+          ...(far(jag, 'medlemsregister') ? [{ nyckel: 'rapport', text: 'Medlemsrapport' }] : []),
         ]}
         aktiv={flik}
         satt={sattFlik}

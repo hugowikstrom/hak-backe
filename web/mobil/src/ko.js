@@ -24,7 +24,35 @@ export const prenumerera = (fn) => {
   return () => lyssnare.delete(fn);
 };
 
+/**
+ * Den påbörjade ronden för samma checklista på samma sak, om det finns en.
+ *
+ * En rond som pausas ligger kvar under Pågående. Men den som blev avbruten
+ * går sällan dit – hen gör om det hen gjorde första gången: väljer
+ * checklistan, väljer liften. Det gav en tom rond till, och den halvgjorda
+ * låg kvar för alltid med sin siffra på fliken. Tre tryck senare stod samma
+ * lift tre gånger i listan.
+ */
+export function pagaendeRond({ mall, utrustning, omrade, snoplats }) {
+  const lika = (a, b) => (a ?? null) === (b ?? null);
+  return (
+    laddaRonder().find(
+      (r) =>
+        !r.klar &&
+        r.mall_id === mall.id &&
+        lika(r.utrustning_id, utrustning?.id) &&
+        lika(r.snoplats_id, snoplats?.id) &&
+        // Området hör bara till saken när ronden gäller ett område; en
+        // utrustningsrond ärver sitt område och ska inte skiljas på det.
+        (utrustning || snoplats || lika(r.omrade_id, omrade?.id))
+    ) || null
+  );
+}
+
 export function nyRond({ mall, utrustning, omrade, snoplats, avvikelser, foregaende }) {
+  // Fortsätt där du var. `aterupptagen` låter sidan säga det.
+  const pagar = pagaendeRond({ mall, utrustning, omrade, snoplats });
+  if (pagar) return { ...pagar, aterupptagen: true };
   const rond = {
     lokalId: `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     mall_id: mall.id,

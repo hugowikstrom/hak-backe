@@ -75,7 +75,7 @@ export function Projekt() {
       {/* ---- Delarna ---- */}
       <Kort
         titel="Så här är det byggt"
-        undertext="Varje del har en film. Tryck på den du är nyfiken på."
+        undertext="Tryck på den del du är nyfiken på. De flesta har en film."
         tat
       >
         <div className="delrutnat">

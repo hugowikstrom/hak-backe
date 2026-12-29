@@ -57,7 +57,7 @@ export function Retur({ ruta, ga }) {
         </div>
       </div>
 
-      {!inne && (
+      {!inne && !avtal.retur_anmald && (
         <div className="kort mitten">
           <p className="liten svag">
             Lämna utrustningen i uthyrningen och tryck här. Personalen prickar av den när de tagit emot den.
@@ -65,6 +65,12 @@ export function Retur({ ruta, ga }) {
           <button className="stor" onClick={anmal} disabled={skickar}>
             {skickar ? 'Skickar …' : 'Jag har lämnat tillbaka'}
           </button>
+        </div>
+      )}
+      {!inne && avtal.retur_anmald && (
+        <div className="kort mitten">
+          <p><strong>Tack – uthyrningen har fått besked.</strong></p>
+          <p className="liten svag">Hyran är klar när personalen har tagit emot utrustningen.</p>
         </div>
       )}
 

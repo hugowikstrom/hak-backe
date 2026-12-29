@@ -71,11 +71,13 @@ function Medlemmar() {
             { falt: 'telefon', rubrik: 'Telefon', redigera: { spara: (m, v) => spara(m, { telefon: v }) } },
             {
               falt: 'roll', rubrik: 'Roll',
+              // Alla roller står i listan, så att raden visar vad medlemmen
+              // faktiskt är. Förut saknades rollerna över ens egen, och en
+              // administratör stod då som "Medlem" för en backansvarig.
+              // Servern nekar det man inte får sätta.
               redigera: {
                 typ: 'val',
-                poster: Object.entries(ROLLNAMN)
-                  .filter(([v]) => minstRoll(jag, v))
-                  .map(([v, t]) => ({ varde: v, text: t })),
+                poster: Object.entries(ROLLNAMN).map(([v, t]) => ({ varde: v, text: t })),
                 spara: (m, v) => spara(m, { roll: v }),
               },
             },
@@ -177,7 +179,7 @@ function MedlemLada({ medlem, positioner, jag, stang, klar }) {
       <div className="faltrad">
         <Val
           etikett="Roll" varde={f.roll} satt={satt('roll')} tomtext={null}
-          poster={Object.entries(ROLLNAMN).filter(([v]) => minstRoll(jag, v)).map(([v, t]) => ({ varde: v, text: t }))}
+          poster={Object.entries(ROLLNAMN).filter(([v]) => minstRoll(jag, v) || v === medlem.roll).map(([v, t]) => ({ varde: v, text: t }))}
         />
         <Text etikett="Egen kvot (timmar)" typ="number" varde={f.kvot_timmar} satt={satt('kvot_timmar')} placeholder="säsongens kvot" />
         <Text etikett={medlem.ny ? 'Lösenord' : 'Nytt lösenord'} varde={f.losenord} satt={satt('losenord')} placeholder={medlem.ny ? 'hak' : 'lämna tomt'} />

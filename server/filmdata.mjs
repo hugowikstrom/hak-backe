@@ -56,7 +56,7 @@ export const FILMER = [
     nyckel: 'medlem',
     titel: 'För dig som är medlem',
     beskrivning:
-      'Dina pass, dina ronder och läget i backen. Boka pass, gör en rond, rapportera ett fel och använd mobilappen.',
+      'Dina pass och din kvot, schemat, plånboken, samåkning – och hur du säger vad du tycker, där du står.',
     for: 'Alla medlemmar',
     modul: null,
     ordning: 1,
@@ -65,7 +65,7 @@ export const FILMER = [
     nyckel: 'backansvarig',
     titel: 'För dig som är backansvarig',
     beskrivning:
-      'Dagens drift: ronder och kvittens, ärenden, bemanning, snöläggning och driftjournal.',
+      'Dagens drift: hela läget, bemanning, ronder, ärenden, driftjournal, incidenter och jour.',
     for: 'Backansvarig',
     modul: 'checklistor',
     ordning: 2,
@@ -74,7 +74,7 @@ export const FILMER = [
     nyckel: 'fiket',
     titel: 'För dig som står i fiket',
     beskrivning:
-      'Luckan: ta emot beställningar, kvittera betalning, sälj direkt och håll sortimentet aktuellt.',
+      'Gästens beställning i kiosken och personalens lucka: ta betalt, laga, lämna ut, sälj direkt och håll sortimentet aktuellt.',
     for: 'Kioskvärdar',
     modul: 'kiosk',
     ordning: 3,
@@ -83,7 +83,7 @@ export const FILMER = [
     nyckel: 'uthyrningen',
     titel: 'För dig som sköter uthyrningen',
     beskrivning:
-      'Prislistan, utlämning med märkning, och återlämning. Pjäxorna provas alltid i luckan.',
+      'Gästen bokar och anger storlekar i förväg. Luckan lämnar ut med märkning, tar emot, och ser vad som är försenat.',
     for: 'Uthyrningen',
     modul: 'uthyrning',
     ordning: 4,
@@ -92,7 +92,7 @@ export const FILMER = [
     nyckel: 'anlaggningsansvarig',
     titel: 'För dig som är anläggningsansvarig',
     beskrivning:
-      'Hela systemet i en följd: snöläggning, planering, underhåll och årshjul, incidenter och register.',
+      'Snöläggning och prognos, snöplanering, underhåll med serviceplaner och manualer, register och rapporter.',
     for: 'Anläggningsansvarig',
     modul: 'underhall',
     ordning: 5,
@@ -115,9 +115,9 @@ export const FILMER = [
   },
   {
     nyckel: 'pengar',
-    titel: 'Plånbok och utlägg',
-    beskrivning: 'Fota kvittot, kassören godkänner och betalar ut — till banken eller rakt in i plånboken.',
-    for: 'Alla medlemmar och kassören',
+    titel: 'Utlägg, plånbok och klubbens pengar',
+    beskrivning: 'Fota kvittot, kassören godkänner och betalar ut. Plånboken, medlemsavgifterna, bokföringen och budgeten.',
+    for: 'Alla medlemmar, kassören och styrelsen',
     modul: 'utlagg',
     ordning: 8,
   },
@@ -128,6 +128,38 @@ export const FILMER = [
     for: 'Tränare och medlemmar',
     modul: 'evenemang',
     ordning: 9,
+  },
+  {
+    nyckel: 'snolaggningen',
+    titel: 'Snöläggningen',
+    beskrivning: 'Från klartecken till rapport: mätvärden och prognos, snöpass, planeringen av positioner och snöronden i telefonen.',
+    for: 'Snöläggare och anläggningsansvarig',
+    modul: 'snolaggning',
+    ordning: 10,
+  },
+  {
+    nyckel: 'traningen',
+    titel: 'Träningen',
+    beskrivning: 'Grupper, tillfällen och närvaro – tränarens vecka, från terminsplan till underlaget för aktivitetsstöd.',
+    for: 'Tränare och sektionsansvariga',
+    modul: 'traning',
+    ordning: 11,
+  },
+  {
+    nyckel: 'styrelsen',
+    titel: 'Styrelsen',
+    beskrivning: 'Möten, beslut och årets gång: från kallelse och protokoll till ett beslut som faktiskt följs upp.',
+    for: 'Styrelsen',
+    modul: 'moten',
+    ordning: 12,
+  },
+  {
+    nyckel: 'ideladan',
+    titel: 'Idélådan',
+    beskrivning: 'Tyck till där du står. Hur en tanke mitt i arbetet blir en idé, och hur idén blir något som byggs.',
+    for: 'Alla medlemmar',
+    modul: 'ideer',
+    ordning: 13,
   },
 ];
 

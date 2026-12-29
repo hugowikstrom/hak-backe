@@ -27,7 +27,13 @@ export const meny = () =>
     pris_ore: a.pris_ore, pris: kronor(a.pris_ore), emoji: a.emoji, slut: !!a.slut,
   }));
 
-export const orderrader = (id) => alla('SELECT * FROM orderrad WHERE order_id=? ORDER BY id', id);
+// Kategorin följer med raden: luckan behöver veta om något ska lagas alls.
+export const orderrader = (id) =>
+  alla(
+    `SELECT r.*, a.kategori FROM orderrad r LEFT JOIN artikel a ON a.id=r.artikel_id
+      WHERE r.order_id=? ORDER BY r.id`,
+    id
+  );
 
 export const hamtaOrder = (id) => {
   const o = en('SELECT * FROM kundorder WHERE id=?', id);

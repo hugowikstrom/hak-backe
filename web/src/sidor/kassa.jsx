@@ -89,7 +89,7 @@ function Fiket() {
         </Kort>
       </div>
 
-      <Kort titel="Öppna beställningar" undertext="Nyast överst · uppdateras av sig själv" tat>
+      <Kort titel="Öppna beställningar" undertext="Den som väntat längst överst · uppdateras av sig själv" tat>
         {kassa.data.oppna.length ? (
           <div className="kolumn" style={{ padding: 10 }}>
             {kassa.data.oppna.map((o) => (
@@ -98,7 +98,8 @@ function Fiket() {
                   <div className="rad-mellan">
                     <div className="rad">
                       <span className="stortal" style={{ fontSize: 22 }}>{o.nummer}</span>
-                      <Bricka farg={fargen(STATUS, o.status)}>{namnet(STATUS, o.status)}</Bricka>
+                      {/* "Betald" som status säger samma sak som betalbrickan bredvid. */}
+                      {o.status !== 'betald' && <Bricka farg={fargen(STATUS, o.status)}>{namnet(STATUS, o.status)}</Bricka>}
                       {o.betald_tid ? <Bricka farg="ok">Betald · {namnet(BETALSATT, o.betalsatt)}</Bricka> : <Bricka farg="fara">Obetald</Bricka>}
                       {o.kanal === 'qr' && <Bricka>QR</Bricka>}
                       {o.plats && <Bricka>{o.plats}</Bricka>}

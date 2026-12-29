@@ -138,7 +138,10 @@ async function main() {
   const db = v.oppnaDb();
   const brott = new Map();
 
-  if (FRAN) sattForskjutning(DAGNR);
+  // Dag noll är alltid "i dag minus dagnumret". Förut sattes förskjutningen
+  // bara när klockan var falsk, så nattens körning mot riktig klocka
+  // daterade snöpass och journalrader nittio dagar fram i tiden.
+  sattForskjutning(DAGNR);
   for (let d = DAGNR; d < DAGNR + DAGAR; d++) {
     await enDag(v, d);
     for (const k of kontrollera(db)) {
@@ -265,6 +268,7 @@ const SKEDEN = {
   morgon: async (v, d, idag, p) => {
     await ronderna(v, d, idag, p);
     await snoronden(v, d, idag, p);
+    await snopassetSlutar(v);
     await bemanningen(v, d, idag, p);
     await schemaadministration(v, d, idag, p);
   },
@@ -293,6 +297,7 @@ const SKEDEN = {
     await avgifterna(v, d, idag);
     await journalen(v, d, idag, p);
     await projekten(v, d, idag);
+    await snopassetBorjar(v, d, idag);
   },
 };
 
@@ -1223,6 +1228,41 @@ async function snoplaneringen(v, d, idag, p) {
  * kopieras från förra ronden – trycken står kvar för att maskinen står
  * ställd likadant, men djupet är det man lägger snö för att ändra.
  */
+/**
+ * Snöpasset: börjar på kvällen, slutar i gryningen.
+ *
+ * Säsongen hade ett enda snöpass, det som fröet lade – och ingen avslutade
+ * det. Efter sextiofem dygn stod det fortfarande "snöpass pågår" på
+ * översikten, och rapporten räknade ett pass på hela vintern. En förening
+ * som kör snö tre nätter i veckan har ett pass per natt.
+ *
+ * Passet läggs kvällen före en morgon med snörond, så att rondens
+ * mätningar hamnar i ett pass som pågår.
+ */
+async function snopassetBorjar(v, d, idag) {
+  const imorgon = profilFor(d + 1);
+  if (imorgon.oppet || (d + 1) % 3 !== 1) return;
+  const pagar = (await v.gor('GET', '/api/sno/pass', undefined, { fårMisslyckas: true })) || [];
+  if (Array.isArray(pagar) && pagar.some((x) => x.status === 'pagar')) return;
+  v.somm(valj(v.med('anlaggning', ['per', 'jonas', 'tobias'])) ?? 'jonas');
+  const r = await v.gor('POST', '/api/sno/pass', {
+    start: `${idag} 21:30`,
+    anteckning: valj(['Kyla i natt. Lansarna i stora backen först.', 'Kör fläktarna nere vid liften.',
+      'Bra våttemperatur. Alla lansar som går.', 'Påbättring inför helgen.']),
+  }, { fårMisslyckas: true });
+  if (r?.id) v.notera('snöpass: startat', `#${r.id}`);
+}
+
+async function snopassetSlutar(v) {
+  const alla = (await v.gor('GET', '/api/sno/pass', undefined, { fårMisslyckas: true })) || [];
+  if (!Array.isArray(alla)) return;
+  for (const x of alla.filter((y) => y.status === 'pagar')) {
+    v.somm('jonas');
+    await v.gor('PUT', `/api/sno/pass/${x.id}`, { status: 'avslutat' }, { fårMisslyckas: true });
+    v.notera('snöpass: avslutat', `#${x.id}`);
+  }
+}
+
 async function snoronden(v, d, idag, p) {
   if (p.oppet || d % 3 !== 1) return;
   v.somm('jonas');
@@ -1322,7 +1362,10 @@ async function uthyrningen(v, d, idag, p) {
   }
 
   // Det som blivit kvar hos någon lämnas tillbaka dagen eller dagarna efter.
-  if (ibland(0.5)) {
+  // Förut var det här en halv chans om dagen på högst två avtal, och då
+  // växte högen: efter säsongen stod tjugosex hyror som försenade, den
+  // äldsta i åttiosju dagar. En uthyrning ringer efter sina skidor.
+  {
     v.somm('karin');
     // Bara det som faktiskt skulle ha kommit tillbaka. En veckohyra som
     // lämnas igen dagen efter provar varken förseningen eller brickan –
@@ -1331,9 +1374,9 @@ async function uthyrningen(v, d, idag, p) {
       `SELECT id FROM hyresavtal
         WHERE status IN ('ute','forsenad')
           AND (retur_senast IS NULL OR substr(retur_senast, 1, 10) <= ?)
-        ORDER BY utlamnad_tid LIMIT 2`).all(idag);
+        ORDER BY utlamnad_tid LIMIT 6`).all(idag);
     for (const a of kvar)
-      if (ibland(0.6)) await v.gor('POST', `/api/uthyrning/avtal/${a.id}/retur`, {}, { fårMisslyckas: true });
+      if (ibland(0.8)) await v.gor('POST', `/api/uthyrning/avtal/${a.id}/retur`, {}, { fårMisslyckas: true });
   }
 
   // Personalen tittar igenom det som är ute. Listan ska gå att läsa varje

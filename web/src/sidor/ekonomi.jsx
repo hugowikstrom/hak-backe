@@ -294,7 +294,13 @@ function Dagsrapport() {
         <div className="rad gap-16 hopp">
           <Nyckeltal etikett="Omsättning" varde={data.summa} />
           <Nyckeltal etikett="Verifikationer" varde={data.verifikationer} />
-          <Nyckeltal etikett="Moms" varde={data.moms} />
+          {/* Dagens nettomoms. Ett minus betyder att klubben betalat mer moms än
+              den tagit in – ett utlägg med kvitto en dag utan försäljning. Som
+              "Moms −97,80 kr" såg det ut som ett fel; nu sägs vilket håll. */}
+          <Nyckeltal
+            etikett={data.moms_ore < 0 ? 'Moms att få tillbaka' : 'Moms att betala'}
+            varde={data.moms_ore < 0 ? data.moms.replace(/^[−-]\s*/, '') : data.moms}
+          />
         </div>
       </Kort>
       <div className="tva">

@@ -69,8 +69,10 @@ const SIDOR = [
   { nyckel: 'evenemang', stig: '/evenemang', text: 'Läger och tävling', komp: Evenemang },
   { nyckel: 'moten', stig: '/moten', text: 'Möten', komp: Moten },
   { nyckel: 'beslut', stig: '/beslut', text: 'Beslut', komp: Beslut },
-  { nyckel: 'budget', stig: '/budget', text: 'Budget', komp: Budget },
-  { nyckel: 'avgifter', stig: '/avgifter', text: 'Medlemsavgifter', komp: Avgifter },
+  // Budget och medlemsavgifter läser kassörens rutter. Utan behörigheten
+  // här fick varje medlem en ruta på startsidan som ledde till ett nej.
+  { nyckel: 'budget', stig: '/budget', text: 'Budget', komp: Budget, behorighet: 'ekonomi_las' },
+  { nyckel: 'avgifter', stig: '/avgifter', text: 'Medlemsavgifter', komp: Avgifter, behorighet: 'ekonomi_las' },
   { nyckel: 'arshjul', stig: '/arshjul', text: 'Årshjulet', komp: Arshjul },
   { nyckel: 'samakning', stig: '/samakning', text: 'Samåkning', komp: Samakning },
   { nyckel: 'forening', stig: '/forening', text: 'Föreningen', komp: Forening },
