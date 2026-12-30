@@ -1,5 +1,39 @@
 [
   {
+    "id": "86c0f5a",
+    "datum": "2026-12-30",
+    "typ": "nyhet",
+    "omrade": "Dokumentation",
+    "rubrik": "Wetbulb även i projektsidan och kontrollvyns kort",
+    "stycken": [
+      "Projektdelens sammanfattning och kontrollvyns kort för snöläggningen sa fortfarande våtkula."
+    ],
+    "filer": 3
+  },
+  {
+    "id": "0586d40",
+    "datum": "2026-12-30",
+    "typ": "rattning",
+    "omrade": "Checklistor",
+    "rubrik": "i-fliken ur vägen, fotoraden som knapp, ärendeformuläret på två rader",
+    "stycken": [
+      "Rondens i-flik satt mitt på kortets kant och hamnade över väljarens pil. Den sitter nu i kortets övre hörn, och frågan lämnar plats åt den.",
+      "Ny avvikelse i kontrollvyn visade webbläsarens egen filknapp, liten och på engelska. Hela raden är knappen: \"Ta ett foto\", sedan \"Byt foto\".",
+      "Nytt ärende hade fem fält på en rad, så väljarnas texter kapades. Var felet sitter står på en rad, vem och när på nästa.",
+      "Wetbulb förklaras som våttemperaturen där mätningen skrivs in och i snörondens kurva, så att ordet på skärmen och i filmerna möts."
+    ],
+    "filer": 6
+  },
+  {
+    "id": "9119ab7",
+    "datum": "2026-12-30",
+    "typ": "nyhet",
+    "omrade": "Backis",
+    "rubrik": "Nytt i Backis: wetbulb och närvaro",
+    "stycken": [],
+    "filer": 1
+  },
+  {
     "id": "0ace654",
     "datum": "2026-12-30",
     "typ": "nyhet",
