@@ -127,12 +127,12 @@ export const PROJEKTDELAR = [
   {
     nyckel: 'snolaggning',
     rubrik: 'Snöläggning',
-    sammanfattning: 'Mätningar, våtkula och prognos för just Vårdkasbacken.',
+    sammanfattning: 'Mätningar, wetbulb och prognos för just Vårdkasbacken.',
     varfor:
       'Snö går bara att tillverka i rätt väder, och fönstren är korta. Att veta när ' +
       'avgör hur mycket snö vi får för pengarna.',
     text:
-      'Temperatur och fuktighet räknas om till våtkula direkt, och systemet ger ett ' +
+      'Temperatur och fuktighet räknas om till wetbulb direkt, och systemet ger ett ' +
       'klartecken med rekommenderad vattenmängd. Prognosen hämtas från YR och SMHI för ' +
       'backens egen punkt. Snöplaneringen visar var produktionsfönstren ligger — men ' +
       'beslutet att bemanna dem är en människas.',

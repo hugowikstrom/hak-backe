@@ -622,7 +622,7 @@ export const GENVAGAR = [
   { namn: 'Bemanningslista Vårdkasen', url: '/mobil/#passet', intern: 1, ordning: 1,
     beskrivning: 'Vem som står var i dag' },
   { namn: 'Snöproduktion Vårdkasen', url: '/snolaggning', intern: 1, ordning: 2,
-    beskrivning: 'Mätningar, våtkula och klartecken' },
+    beskrivning: 'Mätningar, wetbulb och klartecken' },
   { namn: 'Vindriktning och styrka (Toppen)', url: '/snolaggning', intern: 1, ordning: 3,
     beskrivning: 'Prognosen för backens egen punkt' },
   { namn: 'Väderstation och Lenko-fläktarna', url: '/snolaggning', intern: 1, ordning: 4,

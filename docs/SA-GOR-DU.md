@@ -94,7 +94,7 @@ byts; ett trasigt munstycke följer med kanonen.
 ## 5. Snöläggning
 
 Under **Snöläggning** rapporterar du mätningen: temperatur, fuktighet, tryck
-och flöde. Våtkulan räknas ut direkt och du får ett klartecken med
+och flöde. Wetbulb räknas ut direkt och du får ett klartecken med
 rekommenderad vattenmängd. Prognosen hämtas från YR och SMHI för just
 Vårdkasbacken.
 
