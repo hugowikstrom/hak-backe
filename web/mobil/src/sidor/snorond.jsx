@@ -541,7 +541,7 @@ function Grafark({ prognos, stang }) {
       {/* Källorna var för sig säger ingenting om varandra. Den här raden
           gör det. */}
       <p className="liten svag" style={{ margin: 0 }}>
-        Linjen är wetbulb, inte lufttemperaturen – det är den snön läggs
+        Linjen är wetbulb, våttemperaturen, inte lufttemperaturen – det är den snön läggs
         efter. Strecket ligger på {komma(GRANS)} °C, där produktionen slutar
         vara möjlig. Går kurvorna isär är natten osäker.
       </p>

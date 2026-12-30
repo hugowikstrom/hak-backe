@@ -112,7 +112,7 @@ export function Snolaggning() {
       </div>
 
       <div className="tva">
-        <Kort titel="Ny mätning" undertext="Temperatur och fukt räknas om till wetbulb direkt">
+        <Kort titel="Ny mätning" undertext="Temperatur och fukt räknas om till wetbulb, våttemperaturen, direkt">
           <form onSubmit={skicka} className="kolumn">
             <div className="faltrad">
               <Val

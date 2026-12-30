@@ -275,7 +275,7 @@ function Punktrad({ punkt, oppen, klar, svar, tidigare, foregaende, oppna, svara
   const baraGodkann = punkt.svarstyp === 'val' || punkt.svarstyp === 'varde' || punkt.svarstyp === 'text';
 
   return (
-    <div className={`punktkort oppen ${lage}`}>
+    <div className={`punktkort oppen ${lage}${punkt.hjalptext ? ' medinfo' : ''}`}>
       <div className="fraga">
         {punkt.text}
         {!!punkt.obligatorisk && <span className="kravs" aria-label="obligatorisk"> *</span>}

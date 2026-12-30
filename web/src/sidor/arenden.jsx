@@ -363,6 +363,8 @@ function ArendeFormular({ utrustning, omraden, medlemmar, stang, klar }) {
           etikett="Område" varde={f.omrade_id} satt={satt('omrade_id')} tomtext="– inget –"
           poster={omraden.map((o) => ({ varde: o.id, text: o.namn }))}
         />
+      </div>
+      <div className="faltrad">
         <Val
           etikett="Tilldela" varde={f.tilldelad_id} satt={satt('tilldelad_id')} tomtext="– ingen –"
           poster={medlemmar.filter((m) => m.aktiv).map((m) => ({ varde: m.id, text: m.namn }))}

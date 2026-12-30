@@ -562,11 +562,15 @@ input[type='checkbox'] { width: 24px; height: 24px; min-height: 0; accent-color:
 
 /* Infofliken i kanten: hjälptexten utan att ta plats förrän den frågas efter. */
 .punktkort.oppen .infoflik {
-  position: absolute; right: -6px; top: 50%; transform: translateY(-50%);
-  width: 46px; height: 46px; border-radius: 50%; border: 0;
+  position: absolute; right: 10px; top: 10px;
+  width: 44px; height: 44px; border-radius: 50%; border: 0;
   background: var(--bak-2); color: var(--text-svag);
   font-size: 19px; font-style: italic; min-height: 0; padding: 0;
 }
+
+/* Fliken sitter i kortets övre hörn. Mitt på kanten hamnade den över
+ * väljarens pil och över fält man skulle trycka i. */
+.punktkort.oppen.medinfo .fraga { padding-right: 48px; }
 
 /* Lägesväljaren i ronden: full bredd, egen rad. */
 .segment.rondlage { width: 100%; margin: 12px 0 4px; }

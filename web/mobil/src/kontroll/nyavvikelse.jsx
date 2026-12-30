@@ -121,7 +121,10 @@ export function NyAvvikelse({ vy, ga }) {
       </label>
       <label className="kv-falt">
         <span>Foto</span>
-        <input className="kv-valj" type="file" accept="image/*" capture="environment"
+        {/* Webbläsarens egen filknapp är liten, på engelska och hamnar lätt
+            under hemknappen. Hela raden är knappen i stället. */}
+        <div className={`kv-valj${bild ? '' : ' tom'}`}>{bild ? 'Byt foto' : 'Ta ett foto'} <span aria-hidden="true">›</span></div>
+        <input type="file" accept="image/*" capture="environment" hidden
           onChange={async (e) => {
             const fil = e.target.files?.[0];
             if (fil) sattBild(await krympBild(fil));
