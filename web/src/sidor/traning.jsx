@@ -191,7 +191,7 @@ function NarvaroLada({ id, jag, stang }) {
                 Här
               </button>
               <button
-                className={!d.narvarande ? 'liten fara' : 'liten'}
+                className="liten"
                 disabled={!far(jag, 'traning')}
                 onClick={() => satt(d.medlem_id, false, d.roll)}
               >

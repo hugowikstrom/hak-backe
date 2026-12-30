@@ -191,7 +191,7 @@ export function Givare() {
             },
             { falt: 'temp', rubrik: 'Temp', sifra: true, sortlos: true, visa: (g) => grader(g.temp) },
             {
-              falt: 'wetbulb', rubrik: 'Våttemp', sifra: true, sortlos: true,
+              falt: 'wetbulb', rubrik: 'Wetbulb', sifra: true, sortlos: true,
               visa: (g) => (g.wetbulb != null ? <span className="num">{tal(g.wetbulb)} °C</span> : '–'),
             },
             {

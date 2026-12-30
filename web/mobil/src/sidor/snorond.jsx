@@ -461,7 +461,7 @@ function Laget({ lage, laddar, fel }) {
       <div className="kropp">
         <div className="grad">
           <strong className="num">{vk == null ? '–' : komma(vk)}</strong>
-          <span className="enhet">°C<br /><span className="liten svag">våtkula</span></span>
+          <span className="enhet">°C<br /><span className="liten svag">wetbulb</span></span>
           <span className="kalla liten svag">
             {visat ? `${visat.antal} givare i backen` : p ? 'ur prognosen' : 'ingen källa'}
           </span>
@@ -541,7 +541,7 @@ function Grafark({ prognos, stang }) {
       {/* Källorna var för sig säger ingenting om varandra. Den här raden
           gör det. */}
       <p className="liten svag" style={{ margin: 0 }}>
-        Linjen är våtkulan, inte lufttemperaturen – det är den snön läggs
+        Linjen är wetbulb, inte lufttemperaturen – det är den snön läggs
         efter. Strecket ligger på {komma(GRANS)} °C, där produktionen slutar
         vara möjlig. Går kurvorna isär är natten osäker.
       </p>
@@ -549,7 +549,7 @@ function Grafark({ prognos, stang }) {
   );
 }
 
-/** Våtkulan över tolv timmar, med produktionsgränsen som streck. */
+/** Wetbulb över tolv timmar, med produktionsgränsen som streck. */
 function Kurva({ punkter, skala = null, hojd = 92 }) {
   const med = punkter.filter((p) => p.wetbulb != null);
   if (med.length < 2) return <p className="liten svag">För få timmar att rita.</p>;
@@ -574,7 +574,7 @@ function Kurva({ punkter, skala = null, hojd = 92 }) {
     .join(' ');
 
   return (
-    <svg className="kurva" viewBox={`0 0 ${b} ${hojd + 16}`} role="img" aria-label="Våtkula timme för timme">
+    <svg className="kurva" viewBox={`0 0 ${b} ${hojd + 16}`} role="img" aria-label="Wetbulb timme för timme">
       <line x1="0" x2={b} y1={y(GRANS)} y2={y(GRANS)} className="gransen" />
       <path d={bana} className="linjen" />
       {punkter.map((p, i) =>

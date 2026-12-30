@@ -31,7 +31,11 @@ export function Rapporter() {
         <div className="knapprad">
           <div className="segment">
             {snabbval.map(([text, dagar]) => (
-              <button key={text} onClick={() => sattPeriod({ fran: plusDagar(idag(), -dagar), till: idag() })}>
+              <button
+                key={text}
+                aria-pressed={period.till === idag() && period.fran === plusDagar(idag(), -dagar)}
+                onClick={() => sattPeriod({ fran: plusDagar(idag(), -dagar), till: idag() })}
+              >
                 {text}
               </button>
             ))}
@@ -104,7 +108,7 @@ function SnoRapport({ r, period }) {
             poster={r.per_utrustning.slice(0, 12).map((x) => ({
               etikett: x.utrustning,
               varde: x.vattenvolym_m3,
-              text: `${x.vattenvolym_m3.toLocaleString('sv-SE')} m³`,
+              text: `${x.vattenvolym_m3.toLocaleString('sv-SE')}\u00a0m³`,
             }))}
           />
         </Kort>
