@@ -239,6 +239,9 @@ export function Kontrollstart({ vy, ga }) {
     if (!mall) return notis('Checklistan gick inte att hämta – prova igen när telefonen har täckning.', 'fel');
     const rond = startaRond(mall, vy.objekt, slag, i);
     synka().catch(() => {});
+    // Startsidan har gjort sitt. Den som lämnar ronden som pågående ska
+    // tillbaka till enhetens kontroller, inte till en ny startknapp.
+    ga('tillbaka');
     gaApp('rond', { lokalId: rond.lokalId });
   };
 

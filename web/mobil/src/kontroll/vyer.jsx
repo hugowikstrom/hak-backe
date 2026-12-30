@@ -3,7 +3,7 @@
 // Alla följer samma trappa som förlagan — arbetsställe, objekt, och
 // därefter det som hör till objektet. Trappan är den klubben kan.
 import { DOKUMENTSLAG } from '../../../delad/ordlista.js';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { klockan, useHamta, useNotis, Vanta } from '../delar.jsx';
 import { Ikon } from './skal.jsx';
@@ -263,6 +263,12 @@ export function Pafyllning({ vy, ga }) {
   const [arbetar, sattArbetar] = useState(false);
   const satt = (k) => (v) => sattF((g) => ({ ...g, [k]: v }));
   const typer = (data(d).vatsketyper || []).filter((t) => !vy.slag || t.slag === vy.slag);
+  // Väljaren visar första raden när förvalet inte finns i listan, men
+  // sparade förvalet. Det som syns ska vara det som skickas.
+  const forsta = typer[0]?.nyckel;
+  useEffect(() => {
+    if (forsta && !typer.some((t) => t.nyckel === f.vatsketyp)) sattF((g) => ({ ...g, vatsketyp: forsta }));
+  }, [forsta]);
 
   const spara = async () => {
     const mangd = Number(String(f.mangd).replace(',', '.'));
