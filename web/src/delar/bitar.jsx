@@ -251,3 +251,7 @@ export const useHamta = (hamtare, nycklar = []) => {
   }, [...nycklar, rakna]);
   return { data, laddar, fel, uppdatera: () => sattRakna((n) => n + 1), sattData };
 };
+
+/** Filmens svenska textning. På från början: många tittar utan ljud. */
+export const Textning = ({ src }) =>
+  src ? <track kind="captions" srcLang="sv" label="Svenska" src={src} default /> : null;

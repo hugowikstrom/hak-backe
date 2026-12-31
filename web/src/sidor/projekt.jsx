@@ -12,7 +12,7 @@ import { useEffect, useState } from 'react';
 import { useInspelning } from '../../delad/inspelning.js';
 import { api } from '../api.js';
 import { useJag } from '../app.jsx';
-import { Bricka, Falt, Kort, Lada, Ruta, Text, Tomt, useHamta, useNotis, Val, Vanta } from '../delar/bitar.jsx';
+import { Textning, Bricka, Falt, Kort, Lada, Ruta, Text, Tomt, useHamta, useNotis, Val, Vanta } from '../delar/bitar.jsx';
 import { langDatum } from '../nytta.js';
 
 const STATUSFARG = {
@@ -61,7 +61,9 @@ export function Projekt() {
             preload="metadata"
             poster={`/api/hjalp/affisch/${data.film.nyckel}`}
             src={`/api/hjalp/film/${data.film.nyckel}`}
-          />
+          >
+            <Textning src={data.film.textning} />
+          </video>
         )}
         <div className="rad gap-8 hopp" style={{ marginTop: 4 }}>
           <Bricka farg="ok">{idrift} delar i drift</Bricka>
@@ -202,7 +204,9 @@ function Del({ nyckel, stang, andrat, jag }) {
           preload="metadata"
           poster={`/api/hjalp/affisch/${data.film.nyckel}`}
           src={`/api/hjalp/film/${data.film.nyckel}`}
-        />
+        >
+          <Textning src={data.film.textning} />
+        </video>
       )}
 
       {data.varfor && (

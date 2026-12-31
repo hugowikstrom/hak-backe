@@ -4,7 +4,7 @@
 // går det inte att spola i en film: webbläsaren laddar hem hela filen för
 // att hoppa till minut tre, och på en telefon i backen är det skillnaden
 // mellan att titta och att låta bli.
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { closeSync, createReadStream, existsSync, openSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROT } from '../db.mjs';
 import { modulPa } from '../moduldata.mjs';
@@ -17,6 +17,31 @@ export const FILMKATALOG = process.env.HAK_FILMKATALOG || join(ROT, 'data', 'fil
 
 const fil = (nyckel, andelse) => join(FILMKATALOG, `${nyckel}.${andelse}`);
 
+/** Adressen till filmens textning, eller null när den saknas. */
+export const textning = (nyckel) =>
+  existsSync(fil(nyckel, 'vtt')) ? `/api/hjalp/text/${nyckel}` : null;
+
+/**
+ * Filmens längd i sekunder, läst ur mp4-huvudet (mvhd). Står i listan innan
+ * någon trycker på spela. Filmerna är byggda med huvudet först i filen; hittas
+ * det inte där blir svaret null, och längden syns först när filmen startat.
+ */
+function langd(sokvag) {
+  const f = openSync(sokvag, 'r');
+  try {
+    const b = Buffer.alloc(65536);
+    const last = b.subarray(0, readSync(f, b, 0, b.length, 0));
+    const i = last.indexOf('mvhd', 0, 'latin1');
+    if (i < 0 || i + 36 > last.length) return null;
+    const ny = last[i + 4] === 1; // version 1 har 64-bitars tider
+    const skala = last.readUInt32BE(i + (ny ? 24 : 16));
+    const tid = ny ? Number(last.readBigUInt64BE(i + 28)) : last.readUInt32BE(i + 20);
+    return skala && tid ? Math.round((tid / skala) * 10) / 10 : null;
+  } finally {
+    closeSync(f);
+  }
+}
+
 /** Filmerna som finns på disk och hör till påslagna moduler. */
 const tillgangliga = (forening) =>
   FILMER.filter((f) => modulPa(forening, f.modul) && existsSync(fil(f.nyckel, 'mp4')))
@@ -26,8 +51,10 @@ const tillgangliga = (forening) =>
       return {
         ...f,
         storlek: size,
+        langd: langd(fil(f.nyckel, 'mp4')),
         affisch: existsSync(fil(f.nyckel, 'jpg')) ? `/api/hjalp/affisch/${f.nyckel}` : null,
         film: `/api/hjalp/film/${f.nyckel}`,
+        textning: textning(f.nyckel),
       };
     });
 
@@ -97,5 +124,11 @@ export const rutter = [
     const f = film(param.nyckel);
     if (!f || !modulPa(forening, f.modul)) throw fel(404, 'Bilden finns inte');
     return strommaMedRange(req, res, fil(f.nyckel, 'jpg'), 'image/jpeg');
+  }),
+
+  rutt('GET', '/api/hjalp/text/:nyckel', 'oppen', ({ req, res, param, forening }) => {
+    const f = film(param.nyckel);
+    if (!f || !modulPa(forening, f.modul)) throw fel(404, 'Textningen finns inte');
+    return strommaMedRange(req, res, fil(f.nyckel, 'vtt'), 'text/vtt; charset=utf-8');
   }),
 ];

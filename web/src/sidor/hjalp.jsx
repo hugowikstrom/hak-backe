@@ -10,7 +10,7 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import { Lank } from '../app.jsx';
-import { Kort, Tomt, useHamta, Vanta } from '../delar/bitar.jsx';
+import { Kort, Textning, Tomt, useHamta, Vanta } from '../delar/bitar.jsx';
 
 const minuter = (sekunder) => {
   if (!sekunder) return null;
@@ -28,7 +28,6 @@ const minuter = (sekunder) => {
 export function Hjalp({ oppen = false }) {
   const { data, laddar } = useHamta(() => api.hamta('/api/hjalp'));
   const [spelar, sattSpelar] = useState(null);
-  const [langder, sattLangder] = useState({});
 
   if (laddar && !data) return <Vanta />;
   const filmer = data?.filmer || [];
@@ -68,7 +67,7 @@ export function Hjalp({ oppen = false }) {
                     <p className="svag">{f.beskrivning}</p>
                     <div className="rad liten svag hopp">
                       <span className="filmfor">{f.for}</span>
-                      {langder[f.nyckel] && <span className="num">{minuter(langder[f.nyckel])}</span>}
+                      {f.langd && <span className="num">{minuter(f.langd)}</span>}
                     </div>
                   </div>
                   <button className="stor" onClick={() => sattSpelar(pa ? null : f.nyckel)}>
@@ -87,13 +86,9 @@ export function Hjalp({ oppen = false }) {
                       autoPlay
                       playsInline
                       preload="metadata"
-                      // e.target och inte e.currentTarget: mediahändelser
-                      // når handlern efter att React nollat currentTarget.
-                      onLoadedMetadata={(e) => {
-                        const d = e.target?.duration;
-                        if (d) sattLangder((l) => ({ ...l, [f.nyckel]: d }));
-                      }}
-                    />
+                    >
+                      <Textning src={f.textning} />
+                    </video>
                   </div>
                 )}
               </Kort>

@@ -20,6 +20,7 @@ const INNEHALL = Buffer.from(
   'utf8'
 );
 writeFileSync(join(filmer, 'medlem.mp4'), INNEHALL);
+writeFileSync(join(filmer, 'medlem.vtt'), 'WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nHej\n');
 writeFileSync(join(filmer, 'medlem.jpg'), Buffer.from('affisch'));
 // fiket.mp4 lämnas med flit obefintlig: en film som inte finns ska inte
 // listas, även om den står i katalogen.
@@ -79,6 +80,29 @@ test('hjälpen listar bara filmer som finns på disk', async () => {
   assert.equal(f.film, '/api/hjalp/film/medlem');
   assert.equal(f.affisch, '/api/hjalp/affisch/medlem');
   assert.ok(f.titel && f.beskrivning && f.for, 'katalogtexten ska följa med');
+});
+
+test('textningen följer med filmen', async () => {
+  const lista = await anrop('GET', '/api/hjalp');
+  assert.equal(lista.kropp.filmer[0].textning, '/api/hjalp/text/medlem');
+  const r = await anrop('GET', '/api/hjalp/text/medlem');
+  assert.equal(r.status, 200);
+  assert.match(r.huvuden.get('content-type'), /^text\/vtt/);
+  assert.match(r.kropp, /^WEBVTT/);
+  assert.equal((await anrop('GET', '/api/hjalp/text/fiket')).status, 404);
+});
+
+test('längden läses ur filmens huvud, och saknas den blir det null', async () => {
+  const utan = await anrop('GET', '/api/hjalp');
+  assert.equal(utan.kropp.filmer[0].langd, null);
+  const huvud = Buffer.alloc(40);
+  huvud.write('mvhd', 4, 'latin1');
+  huvud.writeUInt32BE(1000, 20);
+  huvud.writeUInt32BE(154500, 24);
+  writeFileSync(join(filmer, 'medlem.mp4'), huvud);
+  const med = await anrop('GET', '/api/hjalp');
+  writeFileSync(join(filmer, 'medlem.mp4'), INNEHALL);
+  assert.equal(med.kropp.filmer[0].langd, 154.5);
 });
 
 test('hela filmen svarar 200 och säger att den tar intervall', async () => {

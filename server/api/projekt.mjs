@@ -11,6 +11,7 @@ import { far } from '../behorighet.mjs';
 import { revidera } from '../bokforing.mjs';
 import { PROJEKTDELAR, PROJEKTTEXTER } from '../projektdata.mjs';
 import { FILMER } from '../filmdata.mjs';
+import { textning } from './hjalp.mjs';
 import { instans } from '../foreningar.mjs';
 import { modulPa } from '../moduldata.mjs';
 import { datum, ettAv, fel, heltal, kravTxt, rutt, svar, text, txt } from '../http.mjs';
@@ -66,7 +67,10 @@ export function sakerstallProjekt() {
   return { delar: en('SELECT count(*) AS n FROM projektdel').n };
 }
 
-const filmFor = (nyckel) => (nyckel ? FILMER.find((f) => f.nyckel === nyckel) || null : null);
+const filmFor = (nyckel) => {
+  const f = nyckel && FILMER.find((x) => x.nyckel === nyckel);
+  return f ? { ...f, textning: textning(f.nyckel) } : null;
+};
 
 /** Antal inlämnade idéer per del. Siffran visas för att visa att det går. */
 const ideantal = () => {
